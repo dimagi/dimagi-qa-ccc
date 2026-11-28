@@ -192,6 +192,11 @@ def test_vv_01_land_and_bulk_approve(connect, test_data):
     visits.verify_worker_visits_table_headers_present()
     visits.verify_worker_visits_tabs_present()
 
+    if visits.has_visits_tasks_tabs():
+        skip_needs_data(
+            "WORKER_VISITS_TASKS switch is ON for this opportunity - the plain visit table has no "
+            "bulk Approve All / Reject All controls (they belong to the tabbed verification table)."
+        )
     if not visits.has_visit_rows():
         skip_needs_data(
             f"No visits to approve for '{data['worker_name']}' in "
