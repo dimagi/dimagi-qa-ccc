@@ -9,8 +9,6 @@ OLP_2, so the daily limit is reachable in one device session.
 import os
 from dataclasses import dataclass
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-
 from flows.olp_setup import (
     PM_ORG,
     create_program_with_nm_handshake,
@@ -19,13 +17,9 @@ from flows.olp_setup import (
 )
 from pages.connect_home_page import ConnectHomePage
 from pages.connect_opportunities_page import ConnectOpportunitiesPage
-from pages.connect_opportunity_list_page import ConnectOpportunityListPage
 from pages.connect_programs_page import ConnectProgramsPage
 from pages.connect_workers_page import ConnectWorkersPage
 from utils.helpers import parse_org_and_opp
-
-
-CREATE_ATTEMPTS = 3
 
 
 @dataclass
@@ -70,36 +64,15 @@ def create_ldvp_opportunity(page, config, settings, test_data, days=None):
     opportunities = ConnectOpportunitiesPage(connect_page)
     # Named "LDVP Opportunity_<time>" so LDVP runs stand out on prod.
     opp_data = {**olp1_data, "opportunity_name": ldvp["opportunity_name"]}
-    org_url = f"{config.get('connect_url')}/a/{PM_ORG.lower()}"
-    opportunity_name = None
-    for attempt in range(1, CREATE_ATTEMPTS + 1):
-        opportunities.opp_full_name = None
-        try:
-            ConnectProgramsPage(connect_page).open_create_opportunity_form(program_name, olp1_data["network_manager"])
-            # fill_opportunity_form directly, not create_opportunity_in_connect_page:
-            # that one re-submits once on its own, with no duplicate check.
-            connect_page.locator(opportunities.OPP_NAME_INPUT).first.wait_for(state="visible", timeout=30000)
-            opportunity_name = opportunities.fill_opportunity_form(
-                opp_data, learn_app_name, delivery_app_name, env, network_manager=olp1_data["network_manager_slug"]
-            )
-            # A created opportunity leaves the form page.
-            connect_page.wait_for_url(lambda url: "opportunity-init" not in url, timeout=60000)
-            break
-        except PlaywrightTimeoutError:
-            # Staging HQ is sometimes slow to fill the app dropdowns. The form
-            # submits inside the call, so retry only if nothing was created - after
-            # giving an in-flight submit time to land.
-            if opportunities.opp_full_name:
-                connect_page.wait_for_timeout(15000)
-            if opportunities.opp_full_name and _opportunity_exists(connect_page, org_url, opportunities.opp_full_name):
-                raise AssertionError(
-                    f"Opportunity {opportunities.opp_full_name!r} was created but its setup timed out - finish "
-                    f"or delete it on web; not retrying, which would create a second one") from None
-            if attempt == CREATE_ATTEMPTS:
-                raise
-            print(f"STEP [LDVP] Opportunity form attempt {attempt} timed out; retrying")
-            connect_page.goto(f"{org_url}/program/", wait_until="domcontentloaded", timeout=120000)
-            connect_page.wait_for_load_state("networkidle", timeout=120000)
+    ConnectProgramsPage(connect_page).open_create_opportunity_form(program_name, olp1_data["network_manager"])
+    connect_page.locator(opportunities.OPP_NAME_INPUT).first.wait_for(state="visible", timeout=30000)
+    # Retries the fill (staging HQ can be slow to fill the app dropdowns) and
+    # submits once, outside its retry loop, so a retry cannot create a second one.
+    opportunity_name = opportunities.create_opportunity_in_connect_page(
+        opp_data, learn_app_name, delivery_app_name, env, network_manager=olp1_data["network_manager_slug"]
+    )
+    # A created opportunity leaves the form page.
+    connect_page.wait_for_url(lambda url: "opportunity-init" not in url, timeout=60000)
     # Starts today: the OLP default (two days out) leaves the job "not started
     # yet" on the device, and a visit made then earns nothing.
     opportunities.create_payment_unit_in_connect_page(payment_unit, days=days, start_offset_days=0)
@@ -113,11 +86,6 @@ def create_ldvp_opportunity(page, config, settings, test_data, days=None):
     connect_page.wait_for_url("**/opportunity/**")
     org_slug, opp_id = parse_org_and_opp(connect_page.url)
     return LdvpOpp(connect_page, org_slug, opp_id, opportunity_name, config.get("connect_url"))
-
-
-def _opportunity_exists(connect_page, org_url, name):
-    connect_page.goto(f"{org_url}/opportunity/", wait_until="load", timeout=120000)
-    return ConnectOpportunityListPage(connect_page).has_opportunity(name)
 
 
 def invite_and_wait(opp, full_number, phone_number):
