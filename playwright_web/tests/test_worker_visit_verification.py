@@ -291,8 +291,8 @@ def test_vv_09_visit_details_panel(connect, test_data):
 
 def test_vv_03_image_carousel(connect, test_data, config):
     """VV_3 (MTP Worker Visit Verification Page_3): selecting an image on a visit opens
-    the carousel popup (.popup-content). Runs on staging, where the manual-approval opp
-    has seeded photo visits (test_photo_01-03 on staging, test_photo_1-3 on prod)."""
+    the carousel popup (.popup-content). Runs on staging and prod, where the manual-approval
+    opp has seeded photo visits (test_photo_01-03 on staging, test_photo_1-3 on prod)."""
     connect_page, _ = connect
     data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_3")
     opp_id = env_value(data, "opportunity_id", config)
@@ -306,11 +306,13 @@ def test_vv_03_image_carousel(connect, test_data, config):
         "opportunity_id": opp_id,
         "worker_user_id": env_value(data, "worker_user_id", config),
     }, "nm")
-    if not visits.open_first_visit_with_images():
-        skip_blocked(
-            f"No image-bearing visit found for '{data['worker_name']}' although "
-            "test_photo_01-03 are meant to be seeded - the visits may have been removed."
-        )
+    # The photo visits are seeded on both environments, so not finding one is a failure
+    # (the seeded visits were removed, or the Media section no longer renders).
+    assert visits.open_first_visit_with_images(), (
+        f"No image-bearing visit found for '{data['worker_name']}' in opportunity {opp_id}; "
+        f"the seeded photo visits ({data['photo_visits_staging']} on staging, "
+        f"{data['photo_visits']} on prod) were removed, or the Media section no longer renders."
+    )
     visits.open_and_verify_image_carousel()
 
 

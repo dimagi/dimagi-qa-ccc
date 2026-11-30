@@ -94,7 +94,7 @@ WORKER_VISIT_VERIFICATION_PAGE_1:
 
 # VV_3 - image carousel. Needs a visit with a photo attachment. Anshu seeded three
 # (test_photo_01/02/03, or test_photo_1/2/3 on prod) in the manual-approval opp, worker
-# Add_Budget_user, on both environments (prod confirmed 27 Nov 2026).
+# Add_Budget_user, on both environments.
 # Unsuffixed keys are prod; *_staging hold the staging values.
 WORKER_VISIT_VERIFICATION_PAGE_3:
   org_slug: "pm-automation-2"
@@ -104,6 +104,8 @@ WORKER_VISIT_VERIFICATION_PAGE_3:
   opportunity_id_staging: "a1db58e2-3fc5-4ab1-bb14-a4cb1b26b11e"
   worker_name: "Add_Budget_user"
   worker_user_id_staging: "b01fe03f-a852-4f81-b205-13faa445d226"
+  photo_visits: "test_photo_1-3"
+  photo_visits_staging: "test_photo_01-03"
 
 # VV_4 - suspend a worker + revoke.
 WORKER_VISIT_VERIFICATION_PAGE_4:

@@ -272,18 +272,24 @@ class WorkerVisitsPage(BasePage):
         self._step(f"Visit image thumbnails present: {n}")
         return n > 0
 
-    def open_first_visit_with_images(self, max_rows=10):
+    def open_first_visit_with_images(self, max_rows=20):
         """Open visit rows in turn (up to max_rows) until one shows a Media/image
         section. Returns True when found, False if none of the scanned visits have a
-        photo. Used by VV_3, whose carousel needs an image-bearing visit."""
+        photo. Used by VV_3, whose carousel needs an image-bearing visit.
+
+        Each row is opened with _click_row_and_wait_for_details: the panel from the previous
+        row stays rendered until the swap lands, so checking it right after the click read the
+        PREVIOUS visit's panel and never examined the later rows. The newest visits (e.g. the
+        opt-in tests' top-ups) sit above the seeded photo visits, which made that visible."""
         self._await_table()
         rows = self.page.locator(self.VISIT_ROW_ANY)
         total = rows.count()
         if total == 0:
             return False
         for i in range(min(total, max_rows)):
-            rows.nth(i).click()
-            if not self._details_panel_loaded():
+            try:
+                self._click_row_and_wait_for_details(rows.nth(i))
+            except PlaywrightTimeoutError:
                 self._step(f"Visit row {i} details did not render (details endpoint erroring?) - skipping row")
                 continue
             if self.visit_has_images():
