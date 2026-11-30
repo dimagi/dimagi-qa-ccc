@@ -270,13 +270,15 @@ class OpportunityDashboardPage(BasePage):
         """Make sure a fixture opportunity is active, reactivating it from its Edit page if it was
         deactivated (the dashboard then reads `inactive_label`). Returns True if it had to change it.
         Lets a test that needs an active opportunity repair its own fixture instead of waiting for
-        someone to reactivate it by hand."""
+        someone to reactivate it by hand. Callers guard it to the environment they are allowed to edit."""
         self.goto_opp(base_url, slug, opp_id)
         if self.status_badge_text() != inactive_label:
             return False
         self._step(f"Opportunity {opp_id} is '{inactive_label}': reactivating it from its Edit page")
-        self.page.goto(f"{base_url}/a/{slug}/opportunity/{opp_id}/edit")
+        edit_url = f"{base_url}/a/{slug}/opportunity/{opp_id}/edit"
+        self.page.goto(edit_url)
         self.page.wait_for_load_state("load")
+        before = self._edit_form_snapshot()
         self.page.locator(self.EDIT_ACTIVE_CHECKBOX).check()
         with self.page.expect_navigation(wait_until="load", timeout=90000):
             self.page.locator(self.EDIT_SUBMIT_BUTTON).first.click(no_wait_after=True)
@@ -284,7 +286,31 @@ class OpportunityDashboardPage(BasePage):
         assert self.status_badge_text() != inactive_label, (
             f"Reactivating {opp_id} from its Edit page did not take effect (badge still '{inactive_label}')"
         )
+        # Saving posts the whole Edit form, so check the save changed nothing but Active.
+        self.page.goto(edit_url)
+        self.page.wait_for_load_state("load")
+        after = self._edit_form_snapshot()
+        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+        assert changed == ["active"], (
+            f"Reactivating {opp_id} should change only the Active field, but these changed: "
+            f"{ {k: (before.get(k), after.get(k)) for k in changed} }"
+        )
         return True
+
+    def _edit_form_snapshot(self):
+        """name -> value (checked state for checkboxes/radios) of every field in the Edit
+        Opportunity form, minus the CSRF token."""
+        return self.page.evaluate(
+            """() => {
+                const out = {};
+                for (const el of document.querySelectorAll('form input, form select, form textarea')) {
+                    const key = el.name || el.id;
+                    if (!key || key === 'csrfmiddlewaretoken' || el.type === 'submit') continue;
+                    out[key] = (el.type === 'checkbox' || el.type === 'radio') ? el.checked : el.value;
+                }
+                return out;
+            }"""
+        )
 
     def goto_opp(self, base_url, slug, opp_id):
         """Open any opportunity's dashboard by (org slug, opp id) - used to reach

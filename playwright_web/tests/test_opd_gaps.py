@@ -17,6 +17,7 @@ OLP_02 skip conventions. Mutating cases (OD_36/44/46) belong with the Tier 2/3
 add-budget/send-message batch and are not here.
 """
 
+import warnings
 from datetime import datetime, timezone
 
 import pytest
@@ -331,7 +332,7 @@ def test_opd_28_microplanning_work_areas_tab(session, test_data, config):
 # permanent skip.
 
 
-def test_opd_37_add_workers_hidden_when_ended(session, test_data, config):
+def test_opd_37_add_workers_hidden_when_ended(session, test_data, config, record_property):
     """OD_37: 'Add Connect Workers' is hidden once the opportunity has ended. The menu
     checks has_ended (end date in the past, compared in UTC by the server), so the guard
     is the End Date, not the badge: 'Inactive' means the opp is deactivated or archived,
@@ -343,9 +344,16 @@ def test_opd_37_add_workers_hidden_when_ended(session, test_data, config):
     slug = _opd(test_data, "org_slug", config)
     if not opp_id:
         skip_needs_data("OPD.ended_opp_id not configured")
-    # Self-seeding: the fixture was deactivated once (badge 'Inactive' instead of 'Ended'); repair it
-    # here rather than waiting for someone to reactivate it by hand.
-    dash.ensure_active(base, slug, opp_id, test_data.get("OPD")["inactive_status_label"])
+    if config.env == "stage":
+        # Self-seeding, staging only: the fixture was deactivated once (badge 'Inactive' instead
+        # of 'Ended'); repair it here rather than waiting for someone to reactivate it by hand.
+        # Never on prod: adding a prod fixture later must not make every run edit a prod opportunity.
+        if dash.ensure_active(base, slug, opp_id, test_data.get("OPD")["inactive_status_label"]):
+            message = f"OD_37 fixture opportunity {opp_id} was Inactive and was reactivated by the test"
+            record_property("fixture_repaired", message)
+            warnings.warn(message, stacklevel=1)
+    else:
+        dash.goto_opp(base, slug, opp_id)
     end_text = dash.end_date_text()
     assert end_text, "The fixture opp page shows no End Date, so it cannot be told whether it has ended"
     date_format = test_data.get("OPD")["end_date_format"]
