@@ -35,6 +35,8 @@ class ConnectAssignedTasksPage(BasePage):
     CREATE_TASK_SAVE_BTN = locators.get("connect_assigned_tasks_page", "create_task_save_btn")
     CREATE_TASK_CANCEL_BTN = locators.get("connect_assigned_tasks_page", "create_task_cancel_btn")
     FORM_ERROR_TEXT = locators.get("connect_assigned_tasks_page", "form_error_text")
+    CREATE_TASK_FORM_WRAPPER = locators.get("connect_assigned_tasks_page", "create_task_form_wrapper")
+    CREATE_TASK_FIELD_ERRORS = locators.get("connect_assigned_tasks_page", "create_task_field_errors")
     EDIT_ASSIGNED_FORM = locators.get("connect_assigned_tasks_page", "edit_assigned_form")
     EDIT_DUE_DATE_INPUT = locators.get("connect_assigned_tasks_page", "edit_due_date_input")
     EDIT_REASON_INPUT = locators.get("connect_assigned_tasks_page", "edit_reason_input")
@@ -128,12 +130,25 @@ class ConnectAssignedTasksPage(BasePage):
         rejected one is swapped back into #create-task-form-wrapper, which
         otherwise looks like silence.
         """
-        wrapper = self.page.locator("#create-task-form-wrapper")
+        wrapper = self.page.locator(self.CREATE_TASK_FORM_WRAPPER)
         if not wrapper.count():
             return
+        # The field text alone says nothing about *why*, so also report what rejected it:
+        # a Django error banner, server field errors, or the browser's own validation
+        # (e.g. a due date below the input's `min`) that stops the form being submitted.
+        banners = [t.strip() for t in self.page.locator(self.ERROR_MESSAGE).all_inner_texts() if t.strip()]
+        field_errors = [
+            t.strip() for t in wrapper.locator(self.CREATE_TASK_FIELD_ERRORS).all_inner_texts() if t.strip()
+        ]
+        invalid_inputs = wrapper.evaluate(
+            "el => [...el.querySelectorAll('input,select,textarea')]"
+            ".filter(e => !e.checkValidity()).map(e => (e.id || e.name) + ': ' + e.validationMessage)"
+        )
         raise AssertionError(
             "Create Task form was not accepted - it is still open showing: "
-            f"{' | '.join(t.strip() for t in wrapper.all_inner_texts())!r}"
+            f"{' | '.join(t.strip() for t in wrapper.all_inner_texts())!r}. "
+            f"Error banners: {banners or 'none'}; field errors: {field_errors or 'none'}; "
+            f"browser-invalid inputs: {invalid_inputs or 'none'}"
         )
 
     def check_past_due_date_cannot_be_selected(self, days_ago=3):

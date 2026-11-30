@@ -73,9 +73,15 @@ appId: org.commcare.dalvik
 - assertNotVisible:
     text: ".*@.*"
 
-- assertVisible:
-    id: "org.commcare.dalvik:id/profile_btn_forget_personalid"
-    text: "Forget PersonalID Account"
+# 2.66 (commcare-android 5241a4e8, 23 Nov) adds gender, languages, date of birth,
+# education, CHW experience and tech proficiency to the profile and edit screens, so
+# the buttons at the bottom are below the fold. Scroll to them (a no-op on 2.65).
+- scrollUntilVisible:
+    element:
+      id: "org.commcare.dalvik:id/profile_btn_forget_personalid"
+      text: "Forget PersonalID Account"
+    direction: DOWN
+    timeout: 20000
 
 # ---------------------------------------------------------------- MP_04
 # Edit Profile opens the form with Save unavailable and Phone not editable.
@@ -85,12 +91,19 @@ appId: org.commcare.dalvik
     visible:
       id: "org.commcare.dalvik:id/profile_name_edit_text"
     timeout: 30000
-- assertVisible:
-    id: "org.commcare.dalvik:id/btn_save"
-    enabled: false
-- assertVisible:
-    id: "org.commcare.dalvik:id/profile_phone_edit_text"
-    enabled: false
+# Save sits under the new 2.66 fields; scroll down to it, then back up to the phone field.
+- scrollUntilVisible:
+    element:
+      id: "org.commcare.dalvik:id/btn_save"
+      enabled: false
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "org.commcare.dalvik:id/profile_phone_edit_text"
+      enabled: false
+    direction: UP
+    timeout: 20000
 - assertVisible:
     id: "org.commcare.dalvik:id/profile_email_otp_notice"
     text: ".*require an OTP verification.*"

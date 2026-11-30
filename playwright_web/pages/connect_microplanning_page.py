@@ -20,6 +20,7 @@ work areas that were seeded directly rather than routed through assignment.
 
 import math
 import re
+import time
 
 import mapbox_vector_tile
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -65,6 +66,9 @@ class MicroplanningPage(BasePage):
     SELECT_WORK_AREA_SECTION = locators.get("connect_microplanning_page", "select_work_area_section")
     MODIFY_WORK_AREA_BUTTON = locators.get("connect_microplanning_page", "modify_work_area_button")
     MODIFY_WORK_AREA_MODAL = locators.get("connect_microplanning_page", "modify_work_area_modal")
+    CLEAR_DATA_TOGGLE = locators.get("connect_microplanning_page", "clear_data_toggle")
+    CLEAR_DATA_ITEM_BY_LABEL = locators.get("connect_microplanning_page", "clear_data_item_by_label")
+    CLEAR_DATA_ITEM_DETAIL_BY_LABEL = locators.get("connect_microplanning_page", "clear_data_item_detail_by_label")
     REVIEW_INACCESSIBLE_BUTTON = locators.get("connect_microplanning_page", "review_inaccessible_button")
     REVIEW_INACCESSIBILITY_FRAGMENT = locators.get("connect_microplanning_page", "review_inaccessibility_fragment")
     REVIEW_MODAL_BACKDROP = locators.get("connect_microplanning_page", "review_inaccessibility_modal_backdrop")
@@ -349,6 +353,29 @@ class MicroplanningPage(BasePage):
     def modify_work_area_modal_text(self):
         return self.page.locator(self.MODIFY_WORK_AREA_MODAL).first.inner_text()
 
+    # -- Clear Data menu (Connect #1406) ---------------------------------------------
+
+    def clear_data_entries(self, labels):
+        """Open the Clear Data menu and read each entry without clicking it.
+
+        Returns {label: {"present", "disabled", "detail"}}; detail is the helper line
+        under the label (what it clears, or why it is disabled).
+        """
+        self.page.locator(self.CLEAR_DATA_TOGGLE).first.click()
+        entries = {}
+        for label in labels:
+            item = self.page.locator(self.CLEAR_DATA_ITEM_BY_LABEL.format(label=label))
+            present = item.count() > 0
+            entries[label] = {
+                "present": present,
+                "disabled": present and item.first.is_disabled(),
+                "detail": self.page.locator(self.CLEAR_DATA_ITEM_DETAIL_BY_LABEL.format(label=label)).first.inner_text().strip()
+                if present
+                else "",
+            }
+        self.page.locator(self.CLEAR_DATA_TOGGLE).first.click()  # close the menu again
+        return entries
+
     # -- Microplanning_09/10/11: review an inaccessible-work-area request ------------
     # Current UI: a page-level "Review Inaccessibility Requests <n>" link opens
     # ?inaccessible_mode=1, a list of the opportunity's pending requests (slug, age,
@@ -401,23 +428,54 @@ class MicroplanningPage(BasePage):
     def review_reason(self):
         return self.page.locator(self.REVIEW_REASON_VALUE).first.inner_text().strip()
 
+    def _submit_review(self, button_locator, action):
+        """Click Deny/Approve and return the form POST's status. The form is an hx-post
+        (hx-swap none) to .../review_inaccessibility/<id>/action/; the response, not a
+        modal closing, is the signal that the review was accepted."""
+        with self.page.expect_response(
+            lambda r: "/review_inaccessibility/" in r.url and r.url.rstrip("/").endswith("/action"),
+            timeout=30000,
+        ) as response_info:
+            self.click(button_locator)
+        status = response_info.value.status
+        self._step(f"{action} request answered with HTTP {status}")
+        return status
+
     def deny_inaccessibility_request(self):
         """Submits the review form with action=deny (server maps this to
         WorkAreaStatus.NOT_VISITED and sends the worker a push notification).
-        The 204 response's HX-Trigger (inaccessibilityReviewed) closes the modal
-        and updates selectedFeature.status client-side - wait on the backdrop
-        (x-show wrapper), not the fragment div, which stays in the DOM."""
+        Returns the POST's HTTP status."""
         self._step("Deny inaccessibility request")
-        self.click(self.REVIEW_DENY_BUTTON)
-        self.page.locator(self.REVIEW_MODAL_BACKDROP).first.wait_for(state="hidden", timeout=15000)
+        return self._submit_review(self.REVIEW_DENY_BUTTON, "Deny")
 
     def approve_inaccessibility_request(self):
         """Submits the review form with action=approve (server maps this to
         WorkAreaStatus.INACCESSIBLE, no notification - approve is the worker's
-        own request being confirmed)."""
+        own request being confirmed). Returns the POST's HTTP status."""
         self._step("Approve inaccessibility request")
-        self.click(self.REVIEW_APPROVE_BUTTON)
-        self.page.locator(self.REVIEW_MODAL_BACKDROP).first.wait_for(state="hidden", timeout=15000)
+        return self._submit_review(self.REVIEW_APPROVE_BUTTON, "Approve")
+
+    def wait_for_work_area_status(self, host, org_slug, opp_id, work_area_slug, expected, timeout_s=45):
+        """Poll the opp's work areas until the one with this code reaches `expected`;
+        returns the last status seen (so the caller can assert on it). The work-area
+        download lives on the main microplanning page, not the review (inaccessible_mode)
+        page, so every poll reloads the main page first."""
+        home = f"{host}/a/{org_slug}/microplanning/{opp_id}/"
+        deadline = time.monotonic() + timeout_s
+        status = None
+        while True:
+            self.page.goto(home)
+            self.page.wait_for_load_state("load")
+            self.verify_loaded()
+            area = next(
+                (wa for wa in self.fetch_all_work_areas(host, org_slug, opp_id) if wa.get("slug") == work_area_slug),
+                None,
+            )
+            status = area.get("status") if area else "not found"
+            if status == expected or time.monotonic() >= deadline:
+                self._step(f"Work area {work_area_slug} status: {status}")
+                return status
+            self.page.wait_for_timeout(3000)
 
     def selected_feature_status(self):
         """The Alpine `selectedFeature.status` after a review action - the same
