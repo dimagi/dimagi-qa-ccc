@@ -230,7 +230,9 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
         f"should not be rejected. Row reads: {allowed_row!r}"
     )
     allowed_statuses = hybrid["allowed_visit_statuses"]
-    assert any(status in allowed_row for status in allowed_statuses), (
+    # Case-insensitive: the Visits tab now shows the status in its Flags column in
+    # lower case ("over limit"), not the old status badge text ("Over Limit").
+    assert any(status.lower() in allowed_row.lower() for status in allowed_statuses), (
         f"Visit '{allowed_visit_name}' should have been processed normally; expected one of "
         f"{allowed_statuses}. Row reads: {allowed_row!r}"
     )
