@@ -13,7 +13,7 @@ from utils.skips import skip_needs_data, skip_not_applicable
 REQUIRED_KEYS = ["static_opp", "static_opp_id", "static_org", "static_worker", "static_task_type"]
 
 # Keys whose value can differ per environment. The rest are shared.
-ENV_SPECIFIC_KEYS = REQUIRED_KEYS + ["static_nm_org", "static_nm_org_name", "switch_enabled"]
+ENV_SPECIFIC_KEYS = REQUIRED_KEYS + ["static_nm_org", "static_nm_org_name"]
 
 
 def env_value(data, key, config):
