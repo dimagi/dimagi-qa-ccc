@@ -317,6 +317,9 @@ connect_assigned_tasks_page:
   create_task_save_btn: "//form[@id='create-task-form']//button[@type='submit' and not(@form)]"
   create_task_cancel_btn: "//div[@id='create-task-form-wrapper']/ancestor::div[contains(@class,'modal-backdrop')]//button[normalize-space()='Cancel']"
   form_error_text: "//div[@id='create-task-form-wrapper']//*[contains(@class,'invalid-feedback') or contains(@class,'text-red') or contains(@class,'errorlist') or contains(@class,'alert')]"
+  create_task_form_wrapper: "//div[@id='create-task-form-wrapper']"
+  # Relative to the wrapper (used as wrapper.locator(...)): server field errors and ARIA alerts.
+  create_task_field_errors: ".//*[contains(@class,'error') or contains(@class,'invalid') or @role='alert'] | .//ul[contains(@class,'errorlist')]/li"
   # Edit Assigned Task modal (htmx-loaded form)
   edit_assigned_form: "edit-assigned-task-form-el"
   edit_due_date_input: "//form[@id='edit-assigned-task-form-el']//input[@id='id_due_date']"
