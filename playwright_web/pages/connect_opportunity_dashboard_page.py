@@ -14,6 +14,8 @@ class OpportunityDashboardPage(BasePage):
     INFO_CARD_BY_LABEL = locators.get("opportunity_dashboard_page", "info_card_by_label")
     INVITE_USERS_FIELD = locators.get("connect_worker_invite_page", "users_field")
     STATUS_BADGE = locators.get("opportunity_dashboard_page", "status_badge")
+    EDIT_ACTIVE_CHECKBOX = locators.get("opportunity_dashboard_page", "edit_active_checkbox")
+    EDIT_SUBMIT_BUTTON = locators.get("opportunity_dashboard_page", "edit_submit_button")
     END_DATE_VALUE = locators.get("opportunity_dashboard_page", "end_date_value")
     TEST_BADGE = locators.get("opportunity_dashboard_page", "test_badge")
     WORK_AREAS_TAB = locators.get("opportunity_dashboard_page", "work_areas_tab")
@@ -262,6 +264,54 @@ class OpportunityDashboardPage(BasePage):
 
     FUNNEL_STAGES = ["Invited", "Accepted", "Started Learning", "Completed Learning",
                      "Completed Assessment", "Claimed Job", "Started Delivery"]
+
+    def ensure_active(self, base_url, slug, opp_id, inactive_label):
+        """Make sure a fixture opportunity is active, reactivating it from its Edit page if it was
+        deactivated (the dashboard then reads `inactive_label`). Returns True if it had to change it.
+        Connect's nightly auto_deactivate_ended_opportunities deactivates opportunities 30+ days past
+        their end date, so a long-ended fixture needs this on nearly every run.
+        Lets a test that needs an active opportunity repair its own fixture instead of waiting for
+        someone to reactivate it by hand. Callers guard it to the environment they are allowed to edit."""
+        self.goto_opp(base_url, slug, opp_id)
+        if self.status_badge_text() != inactive_label:
+            return False
+        self._step(f"Opportunity {opp_id} is '{inactive_label}': reactivating it from its Edit page")
+        edit_url = f"{base_url}/a/{slug}/opportunity/{opp_id}/edit"
+        self.page.goto(edit_url)
+        self.page.wait_for_load_state("load")
+        before = self._edit_form_snapshot()
+        self.page.locator(self.EDIT_ACTIVE_CHECKBOX).check()
+        with self.page.expect_navigation(wait_until="load", timeout=90000):
+            self.page.locator(self.EDIT_SUBMIT_BUTTON).first.click(no_wait_after=True)
+        self.goto_opp(base_url, slug, opp_id)
+        assert self.status_badge_text() != inactive_label, (
+            f"Reactivating {opp_id} from its Edit page did not take effect (badge still '{inactive_label}')"
+        )
+        # Saving posts the whole Edit form, so check the save changed nothing but Active.
+        self.page.goto(edit_url)
+        self.page.wait_for_load_state("load")
+        after = self._edit_form_snapshot()
+        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+        assert changed == ["active"], (
+            f"Reactivating {opp_id} should change only the Active field, but these changed: "
+            f"{ {k: (before.get(k), after.get(k)) for k in changed} }"
+        )
+        return True
+
+    def _edit_form_snapshot(self):
+        """name -> value (checked state for checkboxes/radios) of every field in the Edit
+        Opportunity form, minus the CSRF token."""
+        return self.page.evaluate(
+            """() => {
+                const out = {};
+                for (const el of document.querySelectorAll('form input, form select, form textarea')) {
+                    const key = el.name || el.id;
+                    if (!key || key === 'csrfmiddlewaretoken' || el.type === 'submit') continue;
+                    out[key] = (el.type === 'checkbox' || el.type === 'radio') ? el.checked : el.value;
+                }
+                return out;
+            }"""
+        )
 
     def goto_opp(self, base_url, slug, opp_id):
         """Open any opportunity's dashboard by (org slug, opp id) - used to reach
