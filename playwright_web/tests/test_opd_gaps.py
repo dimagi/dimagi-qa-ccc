@@ -126,10 +126,11 @@ def test_opd_32_worker_progress_bars(dashboard, test_data, config):
     try:
         dashboard.goto_opp(config.get("connect_url"), tasking["static_org"], tasking["static_opp_id"])
         labels = dashboard.worker_progress_labels()
-        if not labels:
-            skip_needs_data("No worker-progress stats on the tasking opportunity (no deliveries/payments)")
+        # The tasking opportunity has deliveries and payments, so no stats here is a regression,
+        # not missing data.
+        assert labels, "No worker-progress stats on the tasking opportunity, which has deliveries and payments"
         joined = " | ".join(labels)
-        missing = [t for t in dashboard.WORKER_PROGRESS_TITLES if t not in joined]
+        missing = [t for t in test_data.get("OPD")["worker_progress_titles"] if t not in joined]
         assert not missing, f"Missing worker-progress figures {missing}. Present: {labels}"
         assert dashboard.worker_progress_bar_count() >= 4, "Fewer than 4 progress bars rendered"
     finally:

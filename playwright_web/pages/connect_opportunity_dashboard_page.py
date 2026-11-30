@@ -262,7 +262,6 @@ class OpportunityDashboardPage(BasePage):
 
     FUNNEL_STAGES = ["Invited", "Accepted", "Started Learning", "Completed Learning",
                      "Completed Assessment", "Claimed Job", "Started Delivery"]
-    WORKER_PROGRESS_TITLES = ["Approved", "Rejected", "Earned", "Paid"]
 
     def goto_opp(self, base_url, slug, opp_id):
         """Open any opportunity's dashboard by (org slug, opp id) - used to reach
