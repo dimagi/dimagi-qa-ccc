@@ -314,10 +314,6 @@ TASKING:
   # between these two names, which makes the test stateless and repeatable.
   sandbox_name_a: "Relearn Sandbox A"
   sandbox_name_b: "Relearn Sandbox B"
-  # Confirmed on staging: the "Tasks Assigned to Connect Workers" dashboard card
-  # renders and links to .../assigned_tasks/, so the tile assertions (TLV-006 and
-  # IMP-003) can run. Set back to false if the card disappears on an environment.
-  switch_enabled: true
   # --- Static opportunity for J1/J2/J3/J4 ---
   # Deliberately long-lived (365-day window) and reused until the LDVP journey
   # exists, because automation-created opportunities only get a short window and

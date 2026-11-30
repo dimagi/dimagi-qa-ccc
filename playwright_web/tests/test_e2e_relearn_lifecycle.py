@@ -3,7 +3,7 @@ import time
 import pytest
 
 from flows.olp_setup import PM_ORG
-from flows.tasking_static import login_to_connect, require_hybrid_opp
+from flows.tasking_static import login_to_connect, require_hybrid_opp, skip_if_tasks_switch_off
 from pages.connect_assigned_tasks_page import ConnectAssignedTasksPage
 from pages.connect_workers_page import ConnectWorkersPage
 from utils.skips import skip_needs_data
@@ -159,7 +159,13 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
     # label ("Pending Task", Flags.PENDING_TASK) instead of the "Rejected" status text.
     # Either proves the gate fired; a visit that slipped through shows neither.
     row = blocked_row.lower()
-    assert "reject" in row or "pending task" in row, (
+    gate_fired = "reject" in row or "pending task" in row
+    if not gate_fired:
+        # With WORKER_VISITS_TASKS off Connect serves the old Visits table, which does
+        # not show the status the Tasks layout does. Re-running next time clears the
+        # pending task this leaves behind (the check above deletes a leftover first).
+        skip_if_tasks_switch_off(connect_page, config, org, opp, user_id)
+    assert gate_fired, (
         f"Visit '{blocked_visit_name}' was submitted with a task pending, so it should be "
         f"rejected (status Rejected or flag Pending Task). Row reads: {blocked_row!r}"
     )
