@@ -41,6 +41,7 @@ class LoginPage(BasePage):
     # HQ's login page is occasionally slow to render the form; this is a bounded
     # wait for it to appear, not a guess at how long login takes.
     LOGIN_FORM_TIMEOUT_MS = 30_000
+    HQ_GOTO_TIMEOUT_MS = 90_000  # staging HQ is intermittently slow; the 30s default timed out
     CONNECT_GOTO_ATTEMPTS = 3
     CONNECT_GOTO_TIMEOUT_MS = 60000
 
@@ -61,8 +62,8 @@ class LoginPage(BasePage):
         form being absent, rather than inferred from something having gone
         wrong. Anything else raises with the URL it actually landed on.
         """
-        self.page.goto(config.get("cchq_url"))
-        self.page.wait_for_load_state("load")
+        self.page.goto(config.get("cchq_url"), wait_until="domcontentloaded", timeout=self.HQ_GOTO_TIMEOUT_MS)
+        self.page.wait_for_load_state("load", timeout=self.HQ_GOTO_TIMEOUT_MS)
 
         try:
             self.page.locator(self.USERNAME_ELE).first.wait_for(

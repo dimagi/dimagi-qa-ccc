@@ -25,8 +25,16 @@ appId: org.commcare.dalvik
     id: "org.commcare.dalvik:id/header_manage_profile"
 - extendedWaitUntil:
     visible:
-      id: "org.commcare.dalvik:id/profile_btn_forget_personalid"
+      id: "org.commcare.dalvik:id/profile_value_name"
     timeout: 30000
+# 2.66 (commcare-android 5241a4e8, 23 Nov) adds gender, languages, date of birth,
+# education, CHW experience and tech proficiency to the profile and edit screens, so
+# the buttons at the bottom are below the fold. Scroll to them (a no-op on 2.65).
+- scrollUntilVisible:
+    element:
+      id: "org.commcare.dalvik:id/profile_btn_forget_personalid"
+    direction: DOWN
+    timeout: 20000
 
 # ---------------------------------------------------------------- MP_17
 # The destructive action asks first, and cancelling leaves the account alone.
@@ -41,12 +49,20 @@ appId: org.commcare.dalvik
 - tapOn:
     text: "Cancel"
 # Still on Profile, still signed in.
-- assertVisible:
-    id: "org.commcare.dalvik:id/profile_value_name"
-    text: "${USERNAME}"
+- scrollUntilVisible:
+    element:
+      id: "org.commcare.dalvik:id/profile_value_name"
+      text: "${USERNAME}"
+    direction: UP
+    timeout: 20000
 
 # ---------------------------------------------------------------- MP_18
 # Confirming clears the account and returns the app to its signed-out state.
+- scrollUntilVisible:
+    element:
+      id: "org.commcare.dalvik:id/profile_btn_forget_personalid"
+    direction: DOWN
+    timeout: 20000
 - tapOn:
     id: "org.commcare.dalvik:id/profile_btn_forget_personalid"
 - extendedWaitUntil:
