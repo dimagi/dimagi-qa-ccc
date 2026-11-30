@@ -7,6 +7,8 @@ Playwright waits and the individual-row checkbox is anchored on the first data r
 rather than a hard-coded entity name.
 """
 
+import re
+
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages.base_page import BasePage
@@ -52,6 +54,9 @@ class WorkerVisitsPage(BasePage):
     VISIT_PM_AGREE = locators.get("worker_visits_page", "visit_pm_agree")
     VISIT_PM_DISAGREE = locators.get("worker_visits_page", "visit_pm_disagree")
     ALL_TABS = locators.get("worker_visits_page", "all_tabs")
+    BULK_MODAL_JUSTIFICATION = locators.get("worker_visits_page", "bulk_modal_justification")
+    BULK_MODAL_REASON = locators.get("worker_visits_page", "bulk_modal_reason")
+    BULK_MODAL_BACKDROP = locators.get("worker_visits_page", "bulk_modal_backdrop")
 
     # -- table / tabs ------------------------------------------------------------
 
@@ -100,7 +105,12 @@ class WorkerVisitsPage(BasePage):
         are role-sensitive, so callers assert the mode/role-invariant parts (which
         Pending tab is present, that the set ends with All) rather than exact labels."""
         self.page.locator(self.TABS_CONTAINER).first.wait_for(state="visible", timeout=15000)
-        labels = [t.strip() for t in self.page.locator(self.ALL_TABS).all_inner_texts() if t.strip()]
+        # Tabs show a count after the name ("All (47)"); compare on the name alone.
+        labels = [
+            re.sub(r"\s*\(\d+\)$", "", " ".join(t.split()))
+            for t in self.page.locator(self.ALL_TABS).all_inner_texts()
+            if t.strip()
+        ]
         self._step(f"Verification tab labels: {labels}")
         return labels
 
@@ -159,21 +169,37 @@ class WorkerVisitsPage(BasePage):
         self.page.wait_for_timeout(1000)
         self.verify_approve_and_reject_all_btns_present()
 
-    def click_approve_all_btn(self):
-        self._step("Approve All -> confirm")
+    def _wait_bulk_modal_closed(self):
+        """The modal closes as soon as the form is submitted, but the bulk action is still in flight:
+        wait for its request to finish, then for the table reload that clears the selection.
+        Selecting rows before that reload loses them (the bulk buttons then hide again), so the
+        hidden bulk controls are the signal that the reload has happened."""
+        self.page.locator(f"{self.BULK_MODAL_BACKDROP} >> visible=true").first.wait_for(state="hidden", timeout=20000)
+        self.page.wait_for_function(
+            "() => !document.querySelector('.htmx-request, .htmx-swapping, .htmx-settling')", timeout=30000
+        )
+        self.page.locator(self.APPROVE_ALL_BUTTON).first.wait_for(state="hidden", timeout=30000)
+        self.page.locator(self.REJECT_ALL_BUTTON).first.wait_for(state="hidden", timeout=30000)
+
+    def click_approve_all_btn(self, justification):
+        """Approve All -> type the (required) justification -> confirm."""
+        self._step("Approve All -> justification -> confirm")
         self.click(self.APPROVE_ALL_BUTTON)
+        self.page.locator(self.BULK_MODAL_JUSTIFICATION).first.fill(justification)
         self.page.locator(self.APPROVE_POPUP_BUTTON).first.wait_for(state="visible", timeout=10000)
         self.click(self.APPROVE_POPUP_BUTTON)
+        self._wait_bulk_modal_closed()
         self.page.wait_for_load_state("load")
-        self.page.wait_for_timeout(1500)
 
-    def click_reject_all_btn(self):
-        self._step("Reject All -> confirm")
+    def click_reject_all_btn(self, reason):
+        """Reject All -> type the (required) reason -> confirm."""
+        self._step("Reject All -> reason -> confirm")
         self.click(self.REJECT_ALL_BUTTON)
+        self.page.locator(self.BULK_MODAL_REASON).first.fill(reason)
         self.page.locator(self.REJECT_POPUP_BUTTON).first.wait_for(state="visible", timeout=10000)
         self.click(self.REJECT_POPUP_BUTTON)
+        self._wait_bulk_modal_closed()
         self.page.wait_for_load_state("load")
-        self.page.wait_for_timeout(1500)
 
     # -- suspend / revoke (VV_4) -----------------------------------------------
 
@@ -272,18 +298,24 @@ class WorkerVisitsPage(BasePage):
         self._step(f"Visit image thumbnails present: {n}")
         return n > 0
 
-    def open_first_visit_with_images(self, max_rows=10):
+    def open_first_visit_with_images(self, max_rows=20):
         """Open visit rows in turn (up to max_rows) until one shows a Media/image
         section. Returns True when found, False if none of the scanned visits have a
-        photo. Used by VV_3, whose carousel needs an image-bearing visit."""
+        photo. Used by VV_3, whose carousel needs an image-bearing visit.
+
+        Each row is opened with _click_row_and_wait_for_details: the panel from the previous
+        row stays rendered until the swap lands, so checking it right after the click read the
+        PREVIOUS visit's panel and never examined the later rows. The newest visits (e.g. the
+        opt-in tests' top-ups) sit above the seeded photo visits, which made that visible."""
         self._await_table()
         rows = self.page.locator(self.VISIT_ROW_ANY)
         total = rows.count()
         if total == 0:
             return False
         for i in range(min(total, max_rows)):
-            rows.nth(i).click()
-            if not self._details_panel_loaded():
+            try:
+                self._click_row_and_wait_for_details(rows.nth(i))
+            except PlaywrightTimeoutError:
                 self._step(f"Visit row {i} details did not render (details endpoint erroring?) - skipping row")
                 continue
             if self.visit_has_images():
