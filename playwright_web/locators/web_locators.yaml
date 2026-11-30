@@ -855,6 +855,12 @@ connect_solicitations_page:
   form_public: id_public
   form_hide_scores: id_hide_scores_until_submit
   deadline_hint: "//*[normalize-space()='Time is in UTC.']"
+  # Per-row fields; {n} is the formset row index (bare ids, so LocatorLoader returns '#id').
+  form_criterion_label: "id_criteria-{n}-label"
+  form_criterion_weight: "id_criteria-{n}-weight"
+  form_criterion_description: "id_criteria-{n}-description"
+  form_choice_options: "id_questions-{n}-choice_options"
+  list_title_markup: "(//table)[1]//tbody//td//b"
   save_and_continue: "//button[normalize-space()='Save and continue']"
   save_button: "//button[normalize-space()='Save']"
   cancel_link: "//a[normalize-space()='Cancel']"

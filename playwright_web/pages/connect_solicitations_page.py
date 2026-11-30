@@ -67,7 +67,7 @@ class SolicitationsPage(BasePage):
         return self.page.locator(f"{_loc('sidebar_link')} >> visible=true").count() > 0
 
     def sidebar_labels(self):
-        return [t.strip() for t in self.page.locator("a").all_inner_texts() if t.strip()]
+        return [t.strip() for t in self.page.locator(_loc("sidebar_items")).all_inner_texts() if t.strip()]
 
     # -- list ---------------------------------------------------------------------
 
@@ -229,6 +229,44 @@ class SolicitationsPage(BasePage):
             _id("form_delivery_type"),
         )
 
+    def wait_for_delivery_type(self, timeout=10000):
+        """Wait until picking a program has filled the delivery type; returns it ('' if it never fills)."""
+        try:
+            self.page.wait_for_function(
+                "id => { const s = document.getElementById(id); const o = s && s.options[s.selectedIndex];"
+                " return !!o && o.text.trim() !== '' && o.value !== '' }",
+                arg=_id("form_delivery_type"), timeout=timeout,
+            )
+        except PlaywrightTimeoutError:
+            pass
+        return self.selected_delivery_type()
+
+    def public_checked(self):
+        return self.page.locator(_loc("form_public")).is_checked()
+
+    def hide_scores_checked(self):
+        return self.page.locator(_loc("form_hide_scores")).is_checked()
+
+    def deadline_hint_present(self):
+        return self.page.locator(_loc("deadline_hint")).count() > 0
+
+    def clear_description(self):
+        self.page.locator(_loc("form_description")).fill("")
+
+    def clear_criterion_label(self, index):
+        self.page.locator(_loc("form_criterion_label").format(n=index)).fill("")
+
+    def force_choice_options_value(self, index, value):
+        """Set the (hidden) options box directly, bypassing the UI, to prove the server drops it."""
+        self.page.locator(_loc("form_choice_options").format(n=index)).evaluate("(e, v) => e.value = v", value)
+
+    def choice_options_value(self, index):
+        return self.page.locator(_loc("form_choice_options").format(n=index)).input_value()
+
+    def title_markup_count(self):
+        """Elements a markup-bearing title would have injected into the list (should be 0)."""
+        return self.page.locator(_loc("list_title_markup")).count()
+
     def deadline_value(self):
         return self.page.locator(_loc('form_deadline')).input_value()
 
@@ -293,10 +331,10 @@ class SolicitationsPage(BasePage):
 
     def add_criterion(self, index, label, weight, description=None):
         self.add_row()
-        self.page.locator(f"#id_criteria-{index}-label").fill(label)
-        self.page.locator(f"#id_criteria-{index}-weight").fill(str(weight))
+        self.page.locator(_loc("form_criterion_label").format(n=index)).fill(label)
+        self.page.locator(_loc("form_criterion_weight").format(n=index)).fill(str(weight))
         if description:
-            self.page.locator(f"#id_criteria-{index}-description").fill(description)
+            self.page.locator(_loc("form_criterion_description").format(n=index)).fill(description)
 
     def remove_row(self, n):
         """Click the n-th (1-based) visible Remove button."""
@@ -304,8 +342,8 @@ class SolicitationsPage(BasePage):
 
     def criterion_values(self, index):
         return (
-            self.page.locator(f"#id_criteria-{index}-label").input_value(),
-            self.page.locator(f"#id_criteria-{index}-weight").input_value(),
+            self.page.locator(_loc("form_criterion_label").format(n=index)).input_value(),
+            self.page.locator(_loc("form_criterion_weight").format(n=index)).input_value(),
         )
 
     def visible_criterion_labels(self):
@@ -319,7 +357,7 @@ class SolicitationsPage(BasePage):
         self.page.locator(f"#id_questions-{index}-text").fill(text)
         self.page.locator(f"#id_questions-{index}-question_type").select_option(label=type_label)
         if options is not None:
-            self.page.locator(f"#id_questions-{index}-choice_options").fill(options)
+            self.page.locator(_loc("form_choice_options").format(n=index)).fill(options)
         box = self.page.locator(f"#id_questions-{index}-required")
         if box.is_checked() != required:
             box.set_checked(required)
@@ -327,13 +365,13 @@ class SolicitationsPage(BasePage):
             self.set_tomselect(f"id_questions-{index}-criterion", criterion)
 
     def choice_options_visible(self, index):
-        return self.page.locator(f"#id_questions-{index}-choice_options").is_visible()
+        return self.page.locator(_loc("form_choice_options").format(n=index)).is_visible()
 
     def choice_options_hidden(self, index, timeout=5000):
         """True once the Options box is hidden; it is hidden by the page's own script after the
         type changes, so checking at once after select_option can still see it."""
         try:
-            self.page.locator(f"#id_questions-{index}-choice_options").wait_for(state="hidden", timeout=timeout)
+            self.page.locator(_loc("form_choice_options").format(n=index)).wait_for(state="hidden", timeout=timeout)
             return True
         except PlaywrightTimeoutError:
             return False
@@ -364,7 +402,7 @@ class SolicitationsPage(BasePage):
     # -- Review & publish ---------------------------------------------------------
 
     def review_text(self):
-        return self.page.locator("div.container").first.inner_text()
+        return self.page.locator(_loc("review_text")).first.inner_text()
 
     def publish_disabled(self):
         return self.page.locator(_loc("publish_button")).first.is_disabled()

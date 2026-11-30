@@ -5,8 +5,11 @@ A Program-Manager org admin builds a solicitation in four saved steps (Details -
 Evaluation criteria -> Questions -> Review & publish), publishes it, and invites
 organizations. Everything a test needs it creates itself through the UI, titled
 "<prefix> <timestamp> <tag>", so nothing depends on seeded solicitations. Because
-the suite creates (and never deletes) solicitations and invites real staging orgs,
-the whole module is staging-only.
+the suite creates (and never deletes) solicitations and invites real staging orgs
+(which emails their members), every test that creates or invites is marked
+consumes_seed_data: default PR / post-deploy runs only do the read-only checks, and the
+rest run on purpose via a manual dispatch with include_seed_consuming. The module is
+staging-only (Solicitations is not live on prod).
 
 One shared module-scoped login. Active solicitations (private / public) are built
 lazily once and reused by the invitation tests (they cannot be deleted, and
@@ -30,6 +33,7 @@ import datetime
 import uuid
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from flows.olp_setup import PM_ORG
 from flows.tasking_static import env_value, login_to_connect
@@ -44,7 +48,7 @@ def staging_only(config):
     if config.env == "prod":
         skip_not_applicable(
             "Solicitations is not live on prod (SOLICITATIONS switch off: /a/pm_automation_01/solicitations/ is 404, "
-            "checked 2026-11-20); the module also creates solicitations and invites real orgs - staging only"
+            "checked 2026-11-20) - staging only"
         )
 
 
@@ -55,7 +59,7 @@ def ctx(browser, config, settings, test_data):
     try:
         try:
             connect_page = login_to_connect(page, config, settings, PM_ORG)
-        except Exception:
+        except PlaywrightTimeoutError:
             page.close()
             page = context.new_page()
             connect_page = login_to_connect(page, config, settings, PM_ORG)
@@ -87,6 +91,11 @@ def _title(data, tag):
     return f"{data['title_prefix']} {STAMP} {tag}"
 
 
+def _ymd(days):
+    """A date <days> from today (UTC) as YYYY-MM-DD, so date fields never go stale."""
+    return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days)).strftime("%Y-%m-%d")
+
+
 def _deadline(days=10, hours=0):
     """Whole-hour UTC datetime-local value, always in the future."""
     when = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days, hours=hours)
@@ -96,7 +105,7 @@ def _deadline(days=10, hours=0):
 def _complete_details(data, title, **overrides):
     values = dict(
         title=title,
-        type_label="Request for Proposals",
+        type_label=data["type_rfp"],
         description=data["description"],
         budget_min=data["budget_min"],
         budget_max=data["budget_max"],
@@ -160,8 +169,9 @@ def test_solicitations_01_list_page(ctx, sp, data):
     page.goto(sp.org_base() + "/opportunity/")
     page.wait_for_load_state("load")
     labels = sp.sidebar_labels()
-    assert "Solicitations" in labels and "Programs" in labels, f"Sidebar: {labels}"
-    assert labels.index("Programs") < labels.index("Solicitations"), "Solicitations must sit below Programs"
+    item = data["sidebar_label"]
+    assert item in labels and "Programs" in labels, f"Sidebar: {labels}"
+    assert labels.index("Programs") < labels.index(item), "Solicitations must sit below Programs"
     sp.open_list_via_sidebar()
     assert sp.url() in page.url or page.url.rstrip("/").endswith("/solicitations")
 
@@ -281,6 +291,7 @@ def test_solicitations_05_closed_and_cancelled_not_editable(ctx, sp, data):
 # -- Create Solicitation --------------------------------------------------------------------
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_06_create_through_all_steps(ctx, sp, data):
     """Solicitations_06: all four steps, stepper, defaults, program->delivery type, messages, Review."""
     title = _title(data, "full-flow")
@@ -291,20 +302,19 @@ def test_solicitations_06_create_through_all_steps(ctx, sp, data):
     assert sp.stepper_labels() == data["steps"]
     assert all(h is None for h in sp.stepper_hrefs().values()), "Steps must not link before Details is saved"
     assert sp.active_step() == "Details"
-    assert sp.page.locator("#id_public").is_checked() is False, "Public must default OFF"
-    assert sp.page.locator("#id_hide_scores_until_submit").is_checked() is True, "Hide scores must default ON"
-    assert sp.page.locator("xpath=//*[normalize-space()='Time is in UTC.']").count() > 0
+    assert sp.public_checked() is False, "Public must default OFF"
+    assert sp.hide_scores_checked() is True, "Hide scores must default ON"
+    assert sp.deadline_hint_present(), "The 'Time is in UTC.' hint must be shown"
 
     # Picking a program fills its delivery type (when the program has one).
     programs = sp.tomselect_option_labels("id_program")
     if programs:
         sp.set_tomselect("id_program", programs[0])
-        sp.page.wait_for_timeout(500)
-        filled = sp.selected_delivery_type()
-        print(f"Program '{programs[0]}' -> delivery type '{filled}'")
+        filled = sp.wait_for_delivery_type()
+        assert filled, f"Picking program '{programs[0]}' must fill its delivery type"
 
     sp.fill_details(**_complete_details(data, title, public=True, hide_scores=False,
-                                        start_date="2027-01-10", end_date="2027-06-10"))
+                                        start_date=_ymd(30), end_date=_ymd(60)))
     sp.save_and_continue()
     assert sp.has_text(data["messages"]["saved"]), "Details save message missing"
     assert sp.active_step() == "Evaluation criteria"
@@ -329,8 +339,7 @@ def test_solicitations_06_create_through_all_steps(ctx, sp, data):
 
     text = sp.review_text()
     for expected in (title, data["currency"], data["country"], data["contact_email"], data["description"],
-                     "Public (any organization can see and apply)", "Quality", "70%", "Cost", "30%",
-                     "Scored under: Quality", "Required", "Optional", "Option A", "Option B"):
+                     *data["review_texts"], "Quality", "70%", "Cost", "30%", "Option A", "Option B"):
         assert expected in text, f"Review missing '{expected}'"
     positions = [text.index(f"Question {i + 1} {t}") for i, t in enumerate(data["question_types"])]
     assert positions == sorted(positions), "Questions must be listed in the order they were added"
@@ -343,13 +352,14 @@ def test_solicitations_06_create_through_all_steps(ctx, sp, data):
     assert sp.list_titles()[0] == title, f"Newest solicitation must be first, got {sp.list_titles()[:3]}"
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_07_partial_draft_saves_and_resumes(ctx, sp, data):
     """Solicitations_07: only Title/Type/Currency/Deadline saves as Draft; Cancel/Back don't
     save the current step; reopening shows the saved values and toggles."""
     title = _title(data, "partial")
     deadline = _deadline(days=12)
     _new_details_page(sp)
-    sp.fill_details(title=title, type_label="Expression of Interest", currency=data["currency"],
+    sp.fill_details(title=title, type_label=data["type_eoi"], currency=data["currency"],
                     deadline=deadline, public=True, hide_scores=False)
     sp.save_and_continue()
     sol_id = sp.solicitation_id_from_url()
@@ -373,28 +383,29 @@ def test_solicitations_07_partial_draft_saves_and_resumes(ctx, sp, data):
     assert values["description"] == "" and values["contact_email"] == ""
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_08_validation(ctx, sp, data):
     """Solicitations_08: budget/date/weight/choice validation and choice-options visibility."""
     msgs = data["messages"]
     title = _title(data, "validation")
     _new_details_page(sp)
     sp.fill_details(**_complete_details(data, title, budget_min="500", budget_max="100",
-                                        start_date="2027-05-01", end_date="2027-05-01"))
+                                        start_date=_ymd(30), end_date=_ymd(30)))
     sp.save_and_continue()
     assert sp.has_text(msgs["budget"]), "Budget rule missing"
     assert sp.has_text(msgs["dates"]), "Date rule missing"
     assert sp.solicitation_id_from_url() is None, "Invalid details must not save"
 
-    sp.fill_details(budget_min="100", budget_max="500", start_date="2027-05-01", end_date="2027-06-01")
+    sp.fill_details(budget_min="100", budget_max="500", start_date=_ymd(30), end_date=_ymd(60))
     sp.save_and_continue()
     assert sp.solicitation_id_from_url()
 
     # Criterion weights: -1, 100.01, 12.345, blank label (server rules; browser checks bypassed).
     for label, weight, expected in (
-        ("W", "-1", "greater than or equal to 0"),
-        ("W", "100.01", "less than or equal to 100"),
-        ("W", "12.345", "decimal places"),
-        ("", "10", "This field is required"),
+        ("W", "-1", msgs["weight_min"]),
+        ("W", "100.01", msgs["weight_max"]),
+        ("W", "12.345", msgs["weight_decimals"]),
+        ("", "10", msgs["field_required"]),
     ):
         sp.page.goto(sp.page.url if "/criteria/" in sp.page.url else sp.url(sp.solicitation_id_from_url(), "criteria"))
         sp.page.wait_for_load_state("load")
@@ -414,14 +425,14 @@ def test_solicitations_08_validation(ctx, sp, data):
     assert sp.has_text(msgs["choice"])
     sp.select_question_type(0, "Number")
     assert sp.choice_options_hidden(0), "Options box must be hidden for non-choice types"
-    sp.page.locator("#id_questions-0-choice_options").evaluate("e => e.value = 'stale'")
+    sp.force_choice_options_value(0, "stale")
     sp.save_and_continue()
     assert "/publish/" in sp.page.url
     sp.go_to_step("Questions")
-    assert sp.page.locator("#id_questions-0-choice_options").input_value() == "", \
-        "Options must be dropped when the type is not Choice"
+    assert sp.choice_options_value(0) == "", "Options must be dropped when the type is not Choice"
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_09_removing_criteria_and_questions(ctx, sp, data):
     """Solicitations_09: removed rows are deleted on save and stay removed after a failed save;
     removing a criterion leaves its linked question with no criterion."""
@@ -446,7 +457,7 @@ def test_solicitations_09_removing_criteria_and_questions(ctx, sp, data):
 
     # Remove Gamma but make the save fail (blank label on Alpha): Gamma must stay removed.
     sp.remove_row(2)
-    sp.page.locator("#id_criteria-0-label").fill("")
+    sp.clear_criterion_label(0)
     sp.save_and_continue_server_validated()
     assert "/criteria/" in sp.page.url
     assert "Gamma" not in sp.visible_criterion_labels(), "Removed row reappeared after a failed save"
@@ -459,13 +470,14 @@ def test_solicitations_09_removing_criteria_and_questions(ctx, sp, data):
     assert sp.visible_question_criterion(0) == "", "Question must lose its criterion when the criterion is removed"
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_10_publish_blocked_until_complete(ctx, sp, data):
     """Solicitations_10: each blocker listed with a Fix link; Publish disabled; 99.99% still blocked;
     publishes at exactly 100% (checked via the build in the publish tests)."""
     title = _title(data, "blocked")
     _new_details_page(sp)
     past = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)).strftime("%Y-%m-%dT%H:00")
-    sp.fill_details(title=title, type_label="Request for Proposals", currency=data["currency"], deadline=past)
+    sp.fill_details(title=title, type_label=data["type_rfp"], currency=data["currency"], deadline=past)
     sp.save_and_continue()
     sol_id = sp.solicitation_id_from_url()
     sp.add_criterion(0, "Only", 90)
@@ -474,8 +486,7 @@ def test_solicitations_10_publish_blocked_until_complete(ctx, sp, data):
 
     assert data["messages"]["publish_blocked_heading"] in sp.body_text()
     blockers = " | ".join(sp.publish_blockers())
-    for expected in ("Scope of work is required", "Contact email is required", "Country is required",
-                     "application deadline must be in the future", "must total 100%"):
+    for expected in data["publish_blockers"]:
         assert expected in blockers, f"Missing blocker '{expected}' in: {blockers}"
     hrefs = sp.blocker_fix_hrefs()
     assert any("/details/" in h for h in hrefs) and any("/criteria/" in h for h in hrefs), hrefs
@@ -495,9 +506,10 @@ def test_solicitations_10_publish_blocked_until_complete(ctx, sp, data):
     sp.save_and_continue()
     sp.go_to_step("Review & publish")
     assert sp.publish_disabled(), "99.99% must still block publishing"
-    assert "99.99%" in " | ".join(sp.publish_blockers())
+    assert data["publish_blocker_partial_total"] in " | ".join(sp.publish_blockers())
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_11_publish_and_edit_active(ctx, sp, data):
     """Solicitations_11: publish public (back to list) and private (to Invited organizations);
     criteria/questions read-only; Details editable; deadline can only be extended."""
@@ -515,11 +527,11 @@ def test_solicitations_11_publish_and_edit_active(ctx, sp, data):
     for step in ("criteria", "questions"):
         sp.page.goto(sp.url(pub_id, step))
         assert sp.is_read_only(), f"{step} must be read-only once published"
-        assert sp.locked_hint_present()
+        assert sp.locked_hint_present() and msgs["locked_hint"] in sp.body_text(), "Locked-step hint missing"
 
     sp.page.goto(sp.url(pub_id, "details"))
     assert sp.has_save_button() and not sp.has_save_and_continue()
-    sp.page.locator("#id_description").fill("")
+    sp.clear_description()
     sp.save_details_in_place()
     assert "/details/" in sp.page.url, "Blank Scope of work must be rejected on an active solicitation"
     sp.fill_details(description="Updated scope of work")
@@ -541,6 +553,7 @@ def _invitation_orgs(ctx, data, config):
     return env_value(data, "invite_orgs", config)
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_12_invite_organizations(ctx, inv, data, config):
     """Solicitations_12: hint, empty state, invite two orgs, table columns, dropdown rules,
     required error. (Invitation emails need an org member inbox - not checked here.)"""
@@ -559,8 +572,10 @@ def test_solicitations_12_invite_organizations(ctx, inv, data, config):
 
     inv.page.goto(_invitations_url(inv, sol_id))
     inv.invite(orgs)
-    assert inv.has_text("Invited 2 organization(s)."), "Invite success message missing"
+    assert inv.has_text(data["messages"]["invited"].format(count=len(orgs))), "Invite success message missing"
     rows = inv.invitation_table_rows()
+    missing = [c for c in data["invitation_columns"] if c not in rows[0]]
+    assert not missing, f"Invitation table missing columns {missing}; present {list(rows[0])}"
     assert sorted(r["Organization"] for r in rows) == sorted(orgs), rows
     for r in rows:
         assert r["Invited by"] and r["Invited on"], f"Invited by / Invited on missing: {r}"
@@ -569,6 +584,7 @@ def test_solicitations_12_invite_organizations(ctx, inv, data, config):
     assert not set(orgs) & set(inv.offered_orgs()), "Already-invited orgs must not be offered again"
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_13_remove_invitations(ctx, inv, data, config):
     """Solicitations_13: confirm text, Cancel keeps, Remove deletes only the ticked org, org can be re-invited."""
     sol_id, _ = _active(ctx, inv, data, public=False)
@@ -582,19 +598,20 @@ def test_solicitations_13_remove_invitations(ctx, inv, data, config):
     inv.tick_org(target)
     inv.click_remove_icon()
     assert inv.confirm_modal_visible(), "Confirm text 'Remove 1 invitation(s)? ...' missing"
-    assert "Remove 1 invitation(s)?" in inv.confirm_modal_message(), inv.confirm_modal_message()
+    assert data["messages"]["remove_confirm"] in inv.confirm_modal_message(), inv.confirm_modal_message()
     inv.cancel_remove()
     assert target in inv.invited_orgs(), "Cancel must keep the invitation"
 
     inv.click_remove_icon()
     inv.confirm_remove()
-    assert inv.has_text("Removed 1 invitation(s)."), "Removal message missing"
+    assert inv.has_text(data["messages"]["removed"]), "Removal message missing"
     assert target not in inv.invited_orgs() and keep in inv.invited_orgs()
 
     inv.invite([target])
     assert target in inv.invited_orgs(), "A removed org must be invitable again"
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_14_where_invitations_are_available(ctx, inv, data):
     """Solicitations_14: active public and private have the button and page; drafts have neither (404)."""
     pub_id, _ = _active(ctx, inv, data, public=True)
@@ -625,6 +642,7 @@ def test_solicitations_15_invited_section_in_marketplace(ctx):
     )
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_16_closes_at_deadline(ctx, sp, data):
     """Solicitations_16: after its deadline an active solicitation shows Closed, cannot be edited and its
     invitations cannot be managed (title / Invited not links, URLs 404); drafts and future-deadline
@@ -664,10 +682,11 @@ def test_solicitations_gap_deadline_snaps_to_whole_hour(ctx, sp, data):
     assert sp.deadline_value().endswith(":00"), f"Deadline minutes must snap to :00, got {sp.deadline_value()}"
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_gap_publish_blocked_server_side(ctx, sp, data):
     """SolicitationPublishView.post re-checks publish_errors: a forced POST to a blocked draft must not publish."""
     _new_details_page(sp)
-    sp.fill_details(title=_title(data, "forced-publish"), type_label="Request for Proposals",
+    sp.fill_details(title=_title(data, "forced-publish"), type_label=data["type_rfp"],
                     currency=data["currency"], deadline=_deadline())
     sp.save_and_continue()
     sol_id = sp.solicitation_id_from_url()
@@ -679,6 +698,7 @@ def test_solicitations_gap_publish_blocked_server_side(ctx, sp, data):
     assert sp.row_values(_title(data, "forced-publish"))["Status"] == "Draft", "Blocked draft must not become Active"
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_gap_locked_steps_reject_post(ctx, sp, data):
     """SolicitationFormSetStepView.form_valid raises PermissionDenied once the structure is locked."""
     sol_id, _ = _active(ctx, sp, data, public=True)
@@ -693,6 +713,7 @@ def test_solicitations_gap_locked_steps_reject_post(ctx, sp, data):
     assert "Sneaky" not in sp.page.locator("body").inner_text()
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_gap_invitation_delete_guards(ctx, inv, data):
     """SolicitationInvitationDeleteView: POST only (GET 405), and ids that are not this solicitation's -> 400."""
     sol_id, _ = _active(ctx, inv, data, public=False)
@@ -704,6 +725,7 @@ def test_solicitations_gap_invitation_delete_guards(ctx, inv, data):
     assert status == 400, f"A foreign/unknown invitation id must be rejected with 400, got {status}"
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_gap_question_criterion_scoped(ctx, sp, data):
     """QuestionForm: the Criterion dropdown only offers this solicitation's own criteria."""
     _new_details_page(sp)
@@ -716,16 +738,17 @@ def test_solicitations_gap_question_criterion_scoped(ctx, sp, data):
     assert sorted(sp.criterion_choices(0)) == ["Scope One", "Scope Two"], sp.criterion_choices(0)
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_gap_title_html_escaped(ctx, sp, data):
     """A title containing markup is shown as text on the list (no injected element)."""
     markup = f"<b>{data['title_prefix']} {STAMP} bold</b>"
     _new_details_page(sp)
-    sp.fill_details(title=markup, type_label="Expression of Interest", currency=data["currency"],
+    sp.fill_details(title=markup, type_label=data["type_eoi"], currency=data["currency"],
                     deadline=_deadline())
     sp.save_and_continue()
     sp.open_list()
     assert sp.has_row(markup), "Markup title must be displayed literally"
-    assert sp.page.locator("table tbody td b").count() == 0, "Title markup must not be rendered as HTML"
+    assert sp.title_markup_count() == 0, "Title markup must not be rendered as HTML"
 
 
 def test_solicitations_gap_list_pagination(ctx, sp):
@@ -740,6 +763,7 @@ def test_solicitations_gap_list_pagination(ctx, sp):
     assert sp.list_row_count() == min(total, 30)
 
 
+@pytest.mark.consumes_seed_data
 def test_solicitations_gap_invitations_sorted_by_org_name(ctx, inv, data):
     """SolicitationInvitationsView orders the table by organization name."""
     sol_id, _ = _active(ctx, inv, data, public=False)

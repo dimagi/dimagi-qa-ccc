@@ -694,6 +694,8 @@ SOLICITATIONS:
   # SolicitationTable columns; staging also renders a "Review Team" column (not in the
   # repo's table yet), so the list check is a subset match.
   list_columns: ["Title", "Type", "Visibility", "Status", "Deadline", "Invited", "Responses"]
+  # Sidebar item label (staging shows "My solicitations"; it was "Solicitations" before).
+  sidebar_label: "My solicitations"
   invitation_columns: ["Organization", "Invited by", "Invited on"]
   steps: ["Details", "Evaluation criteria", "Questions", "Review & publish"]
   currency: "USD"
@@ -706,6 +708,12 @@ SOLICITATIONS:
   # Orgs the earlier QA runs already invited on staging (invites email their members).
   invite_orgs_staging: ["Nitin's Network Manager", "Nitin's Program"]
   question_types: ["Free text", "Number", "Choice", "File upload", "Date"]
+  # Solicitation type labels (the Type select).
+  type_rfp: "Request for Proposals"
+  type_eoi: "Expression of Interest"
+  # Texts the Review & publish step shows for the full-flow solicitation built in Solicitations_06
+  # (a public one with a Quality criterion scoring the first question).
+  review_texts: ["Public (any organization can see and apply)", "Scored under: Quality", "Required", "Optional"]
   # A Connect org the QA user can open that is NOT a Program Manager org (Solicitations_02).
   non_pm_org_slug: "network-manager"
   # Solicitations_16 seeds "<title_prefix> closing <solicitation-id>" with a deadline at the next whole
@@ -729,3 +737,13 @@ SOLICITATIONS:
     empty_list: "No solicitations yet."
     no_invites: "No organizations invited yet."
     field_required: "This field is required."
+    weight_min: "greater than or equal to 0"
+    weight_max: "less than or equal to 100"
+    weight_decimals: "decimal places"
+    invited: "Invited {count} organization(s)."
+    remove_confirm: "Remove 1 invitation(s)?"
+    removed: "Removed 1 invitation(s)."
+  # Review & publish blockers for a draft with only Title/Type/Currency, a past deadline and a 90% criterion.
+  publish_blockers: ["Scope of work is required", "Contact email is required", "Country is required",
+                     "application deadline must be in the future", "must total 100%"]
+  publish_blocker_partial_total: "99.99%"
