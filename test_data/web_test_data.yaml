@@ -503,6 +503,8 @@ OLP_NM_CREATE:
 # without seed coupling.
 OPD:
   opportunity_name: "Case List Opportunity"
+  # OD_32: the figures the worker-progress section shows (it now also shows Completed).
+  worker_progress_titles: ["Approved", "Rejected", "Earned", "Paid", "Completed"]
   # Budget/message cases need an opp with claimed workers; Demo has none.
   budget_opportunity_name_staging: "OLP_Test_Opp"
   # Optional fixtures that unlock the data-guarded gap tests (OD_20-OD_43) in
