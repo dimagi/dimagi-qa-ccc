@@ -192,7 +192,7 @@ Be terse. One line only.
 
 def _analyse_failure(client, name: str, error: str) -> str:
     response = client.chat.completions.create(
-        model=os.environ.get("AI_ANALYST_MODEL", "gpt-4o-mini"),  # set AI_ANALYST_MODEL=gpt-4o to try the larger model
+        model=os.environ.get("AI_ANALYST_MODEL", "gpt-4o"),  # set AI_ANALYST_MODEL=gpt-4o-mini for the cheaper model
         max_tokens=160,
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
