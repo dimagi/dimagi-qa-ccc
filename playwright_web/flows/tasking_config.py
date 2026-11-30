@@ -9,10 +9,12 @@ opportunity instead of burning a slug on the long-lived tasking opportunity - or
 creating a second opportunity just to have somewhere to spend one.
 """
 
+from flows.tasking_static import require_static_opp, verify_tasks_tile_matches_switch
 from pages.connect_assigned_tasks_page import ConnectAssignedTasksPage
 from pages.connect_home_page import ConnectHomePage
 from pages.connect_opportunities_page import ConnectOpportunitiesPage
 from pages.connect_task_types_page import ConnectTaskTypesPage
+from pages.connect_workers_page import ConnectWorkersPage
 
 
 def verify_task_type_creation(connect_page, config, test_data, setup):
@@ -32,8 +34,7 @@ def verify_task_type_creation(connect_page, config, test_data, setup):
     connect_page.wait_for_url("**/opportunity/**")
 
     # TC-IMP-003 (part A): no task types yet -> dashboard tile absent
-    if tasking.get("switch_enabled"):
-        assert not task_types.is_tasks_tile_visible(), "Tasks tile visible before any task type exists"
+    assert not task_types.is_tasks_tile_visible(), "Tasks tile visible before any task type exists"
 
     org_slug, opp_id = task_types.opportunity_ids_from_current_url()
     base_url = config.get("connect_url")
@@ -62,11 +63,19 @@ def verify_task_type_creation(connect_page, config, test_data, setup):
     assert tasking["task_unit_slug"] not in offered, f"Used task unit still offered: {offered}"
 
     # TC-IMP-003 (part B): an active type exists -> dashboard tile present
-    if tasking.get("switch_enabled"):
-        connect_page.goto(f"{base_url}/a/{org_slug}/opportunity/{opp_id}/")
-        connect_page.wait_for_load_state("load")
-        connect_page.wait_for_timeout(3000)  # stats tile arrives via htmx
-        assert task_types.is_tasks_tile_visible(), "Tasks tile missing with an active task type"
+    connect_page.goto(f"{base_url}/a/{org_slug}/opportunity/{opp_id}/")
+    connect_page.wait_for_load_state("load")
+    connect_page.wait_for_timeout(3000)  # stats tile arrives via htmx
+    tile_visible = task_types.is_tasks_tile_visible()
+    if not tile_visible:
+        # The switch is global, so probe it on the long-lived static opp's worker.
+        static = require_static_opp(test_data, config)
+        static_user = ConnectWorkersPage(connect_page).worker_user_id(
+            base_url, static["static_org"], static["static_opp_id"], static["static_worker"]
+        )
+        verify_tasks_tile_matches_switch(
+            connect_page, config, static["static_org"], static["static_opp_id"], static_user, tile_visible
+        )
 
     task_list.goto_task_list(base_url, org_slug, opp_id)
     task_list.verify_page_loaded()

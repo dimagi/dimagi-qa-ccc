@@ -48,7 +48,9 @@ cchq_application_page:
 
 connect_home_page:
   login_with_cc_hq: "//span[normalize-space()='Login with CommCareHQ']"
-  org_list_item_by_name: ".//li[(.//p)[1][normalize-space()='{organization_name}']]"
+  # Stage has the new switcher (name in span[x-text=item.name]); prod still renders the
+  # name as the row's FIRST <p> (the role line is the second, so matching any <p> is ambiguous).
+  org_list_item_by_name: ".//li[.//span[@x-text='item.name'][normalize-space()='{organization_name}'] or (.//p)[1][normalize-space()='{organization_name}']]"
   org_list_items: ".//li"
   authorize_button: "//button[normalize-space()='Authorize'] | //input[@name='allow']"
   # CommCare HQ's OAuth consent screen requires at least one project space before
@@ -57,7 +59,9 @@ connect_home_page:
   opportunities_navbar_item: "//a[contains(@href, '/opportunity/')]"
   programs_navbar_item: "//a[contains(@href, '/program/')]"
   organization_container: "//ul[contains(@class,'overflow-y-auto')]"
-  organization_dropdown: "//i[contains(@class, 'fa-chevron-down')]"
+  organization_dropdown: "//header//button[div[@class='text-left']]//i[contains(@class, 'fa-chevron-down')]"
+  # The switcher's own Apply (Alpine @click="apply()"), so the filter modal's Apply can't match.
+  organization_apply_button: "//button[@*[name()='@click']='apply()'][normalize-space()='Apply']"
   organization_name: "(//header//button/div[@class='text-left']//p[contains(@class,'medium')])[1]"
 
 connect_opportunities_page:
@@ -79,7 +83,7 @@ connect_opportunities_page:
   learn_app_passing_score_input: "id_learn_app_passing_score"
   organization_dropdown: "id_organization"
   submit_button: "submit-id-submit"
-  add_payment_btn: "//button[@type='button']"
+  add_payment_btn: "//button[@type='button'][normalize-space()='Add Payment Unit']"
   amount_input: "id_amount"
   max_total_input: "id_max_total"
   max_daily_input: "id_max_daily"
@@ -93,6 +97,8 @@ connect_opportunities_page:
   page_size: "page-size"
 
 opportunity_dashboard_page:
+  # Value next to the "End Date" label in the details block.
+  end_date_value: "//*[normalize-space()='End Date']/following-sibling::*[1]"
   dashboard_card: "//div[contains(@class,'rounded-lg') and .//h3[normalize-space()='{title}'] and .//p[normalize-space()='{subtitle}']]"
   # Relative sub-locators used on an already-located card / row element.
   card_count_h3: ".//h3[contains(@class,'text-2xl')]"
@@ -146,9 +152,10 @@ opportunity_dashboard_page:
   # Worker Progress Funnel (opportunity_funnel_progress.html): 7 stages.
   funnel_stage_labels: "//div[@id='opp-funnel-container']//p[contains(@class,'text-xs')]"
   funnel_stage_counts: "//div[@id='opp-funnel-container']//p[contains(@class,'text-xl')]"
-  # Worker-progress bars (opportunity_worker_progress.html): Approved/Rejected/Earned/Paid.
-  worker_progress_labels: "//div[@id='worker-progress-container']//span[contains(@class,'text-sm') and contains(@class,'block')]"
-  worker_progress_bars: "//div[@id='worker-progress-container']//div[contains(@class,'bg-brand-indigo') and contains(@class,'rounded-full')]"
+  # Worker-progress section (opportunity_worker_progress.html): Delivery Allocation (Completed /
+  # Approved / Rejected) and Payments (Earned / Paid), each with a .progress-fill bar. The stats
+  # are htmx-swapped in after the container, so the first bar is the signal they have loaded.
+  worker_progress_bars: "//div[@id='worker-progress-container']//div[contains(@class,'progress-fill')]"
   # 24h increment badge (opportunity_delivery_stat.html:57): carries the up-arrow.
   increment_badge: "//div[@id='opp-stats-container']//span[contains(normalize-space(.),'↑')]"
   stat_panel_by_title: "//div[@id='opp-stats-container']//*[self::h3 or self::p][normalize-space()='{title}']"
@@ -310,6 +317,9 @@ connect_assigned_tasks_page:
   create_task_save_btn: "//form[@id='create-task-form']//button[@type='submit' and not(@form)]"
   create_task_cancel_btn: "//div[@id='create-task-form-wrapper']/ancestor::div[contains(@class,'modal-backdrop')]//button[normalize-space()='Cancel']"
   form_error_text: "//div[@id='create-task-form-wrapper']//*[contains(@class,'invalid-feedback') or contains(@class,'text-red') or contains(@class,'errorlist') or contains(@class,'alert')]"
+  create_task_form_wrapper: "//div[@id='create-task-form-wrapper']"
+  # Relative to the wrapper (used as wrapper.locator(...)): server field errors and ARIA alerts.
+  create_task_field_errors: ".//*[contains(@class,'error') or contains(@class,'invalid') or @role='alert'] | .//ul[contains(@class,'errorlist')]/li"
   # Edit Assigned Task modal (htmx-loaded form)
   edit_assigned_form: "edit-assigned-task-form-el"
   edit_due_date_input: "//form[@id='edit-assigned-task-form-el']//input[@id='id_due_date']"
@@ -393,8 +403,6 @@ connect_workers_page:
   add_worker_btn: "//a[@x-tooltip.raw='Add Worker'] | //button[@x-tooltip.raw='Add Worker']"
   resend_invites_btn: "//button[@x-tooltip.raw='Resend Invite(s)']"
   delete_workers_btn: "//button[@x-tooltip.raw='Delete Worker(s)']"
-  invite_users_input: "id_users"
-  invite_submit_btn: "submit-id-submit"
   # Status indicators shown in the worker row (StatusIndicatorColumn).
   pending_invite_indicator: "//span[@x-tooltip.raw='Invite pending']"
   # A worker row addressed by the phone number it carries.
@@ -442,12 +450,19 @@ worker_visits_page:
   first_row_checkbox: "(//table[contains(@class,'base-table')])[2]//tbody//tr//input[@type='checkbox']"
   approve_all_button: "//button[contains(normalize-space(), 'Approve All')]"
   approve_popup_button: "//button[contains(normalize-space(), 'Approve') and @type='submit']"
+  # The bulk modals' textarea is required (Approve All: justification, Reject All: reason); the
+  # submit does nothing until it has text, and the modal stays open over the page.
+  bulk_modal_justification: "//div[contains(@class,'modal-backdrop')]//textarea[@name='justification']"
+  bulk_modal_reason: "//div[contains(@class,'modal-backdrop')]//textarea[@name='reason']"
+  bulk_modal_backdrop: "//div[contains(@class,'modal-backdrop')]"
   reject_all_button: "//button[contains(normalize-space(), 'Reject All')]"
   reject_popup_button: "(//button[contains(normalize-space(), 'Reject') and @type='submit'])[1]"
   approve_button: "//div[@id='visit-actions']//button[contains(normalize-space(), 'Approve')]"
   reject_button: "(//div[@id='visit-actions']//button[contains(normalize-space(), 'Reject')])[1]"
   tabs_container: "//div[contains(@class,'tabs')]"
-  tab_item_by_name: "//a[contains(@class,'tab')][normalize-space()='{tab_name}'] | //label[contains(@class,'tab')][normalize-space()='{tab_name}']"
+  # A tab label may carry a count, e.g. "Pending NM Review (6)" - match the name alone
+  # or the name followed by "(".
+  tab_item_by_name: "//a[contains(@class,'tab')][normalize-space()='{tab_name}' or (starts-with(normalize-space(), '{tab_name}') and starts-with(normalize-space(substring-after(normalize-space(), '{tab_name}')), '('))] | //label[contains(@class,'tab')][normalize-space()='{tab_name}' or (starts-with(normalize-space(), '{tab_name}') and starts-with(normalize-space(substring-after(normalize-space(), '{tab_name}')), '('))]"
   # Every tab in the bar, in document order - used to assert the mode x role
   # verification tab-set (GAP-SRC-W-40).
   all_tabs: "//div[contains(@class,'tabs')]//a[contains(@class,'tab')] | //div[contains(@class,'tabs')]//label[contains(@class,'tab')]"
@@ -495,8 +510,12 @@ worker_visits_page:
 
 # --- Worker invite + hybrid (Phase 2) ---
 connect_worker_invite_page:
-  users_textarea: "id_users"
-  submit_btn: "submit-id-submit"
+  # The invite page has two builds: a plain #id_users textarea (one number per line, submit
+  # #submit-id-submit) and a tag input (numbers entered with Enter, which hides #id_users;
+  # submit #send-invites). users_field is whichever of the two the user can type in.
+  users_field: "//*[(@id='id_users' and not(@hidden)) or @id='id_users_tag_input']"
+  tag_input: "id_users_tag_input"
+  submit_btn: "//input[@type='submit'][@id='submit-id-submit' or @id='send-invites']"
   form_title: "//*[contains(normalize-space(.),'Invite Connect Workers')]"
   error_text: "//*[contains(@class,'invalid-feedback') or contains(@class,'errorlist')]"
 
@@ -707,20 +726,30 @@ connect_microplanning_page:
   # The map's Alpine component root; selecting a work area is driven through its state.
   map_controller_root: "//*[@x-data='mapController()']"
   flw_summary_section: "//h3[normalize-space()='FLW Summary']/ancestor::div[contains(@class,'border-t')][1]"
-  flw_summary_view_by_flw_btn: "//button[contains(normalize-space(),'View summary by FLW')] | //a[contains(normalize-space(),'View summary by FLW')]"
+  # The rendered text is "View Summary by FLW" (capital S); XPath contains() is case-sensitive.
+  flw_summary_view_by_flw_btn: "//button[contains(normalize-space(),'View Summary by FLW')] | //a[contains(normalize-space(),'View Summary by FLW')]"
   flw_summary_view_visits_btn: "//button[contains(normalize-space(),'View Visits')] | //a[contains(normalize-space(),'View Visits')]"
   select_work_area_section: "//h2[normalize-space()='Select Work Area']/ancestor::aside[1]"
   modify_work_area_button: "//button[contains(normalize-space(),'Modify Work Area')]"
   modify_work_area_modal: "work-area-form"
-  review_inaccessible_button: "//button[contains(normalize-space(),'Review Inaccessible')]"
+  # Review flow (current UI): a page-level link opens ?inaccessible_mode=1, a list of pending
+  # requests; clicking one loads its details + Deny/Approve into review-inaccessibility-fragment.
+  review_inaccessible_button: "//a[contains(normalize-space(),'Review Inaccessibility Requests')]"
+  review_request_item_by_slug: "//aside//li[contains(concat(' ', normalize-space(), ' '), ' {slug} ')]"
   review_inaccessibility_fragment: "review-inaccessibility-fragment"
   review_inaccessibility_modal_backdrop: "//div[@id='review-inaccessibility-fragment']/ancestor::div[contains(@class,'modal-backdrop')][1]"
   review_visit_date_value: "//dt[normalize-space()='Date of Visit']/following-sibling::dd[1]"
   review_reason_value: "//dt[normalize-space()='Reason']/following-sibling::dd[1]"
   review_photo_evidence_section: "//p[normalize-space()='Photo Evidence']/parent::div"
-  review_return_to_map_button: "//button[contains(normalize-space(),'Return to Progress Map')]"
+  review_exit_link: "//a[normalize-space()='Exit']"
   review_deny_button: "//button[@name='action' and @value='deny']"
   review_approve_button: "//button[@name='action' and @value='approve']"
+  # "Clear Data" dropdown (home.html, Connect #1406): Clear Work Areas / Work Area
+  # Groups / Implementation Areas, each with a helper line saying what it clears
+  # or why it is disabled.
+  clear_data_toggle: "//details[contains(@class,'dropdown')]/summary[contains(normalize-space(),'Clear Data')]"
+  clear_data_item_by_label: "//details[contains(@class,'dropdown')][summary[contains(normalize-space(),'Clear Data')]]//button[contains(@class,'dropdown-item')][.//p[normalize-space()='{label}']]"
+  clear_data_item_detail_by_label: "//details[contains(@class,'dropdown')][summary[contains(normalize-space(),'Clear Data')]]//button[contains(@class,'dropdown-item')][.//p[normalize-space()='{label}']]//p[contains(@class,'text-xs')]"
 connect_coverage_progress_page:
   page_title: "//h1[normalize-space()='Coverage Progress Tracker']"
   ward_saturation_label: "//p[contains(normalize-space(),'Ward Saturation Goal')]"
@@ -803,3 +832,43 @@ connect_invoice_form_page:
   modal_certify_checkbox: ".//input[@type='checkbox']"
   modal_certify_button: ".//button[contains(normalize-space(),'Certify')]"
   field_error_text: "//*[contains(@class,'invalid-feedback') or contains(@class,'text-red') or contains(@class,'errorlist')]"
+
+# --- LLO Directory (LLODir_01-28) ---
+# Source: commcare_connect/organization (views/forms/filters/tables) + templates/organization/directory/*.
+# Add/edit forms open in a [role=dialog] modal and save via htmx; the filter form and the
+# modal both use id_name-style ids (id_status, id_countries), so modal fields are scoped to the dialog.
+connect_llo_directory_page:
+  admin_directory_link: "//a[contains(@href,'/organizations/') and contains(normalize-space(),'LLO Directory')]"
+  # The tabs carry a count; the breadcrumb 'Organizations' link does not, hence the digit check.
+  tab_organizations: "//a[contains(@href,'/organizations/') and not(contains(@href,'/contacts/')) and starts-with(normalize-space(),'Organizations') and translate(normalize-space(),'0123456789','')!=normalize-space()]"
+  tab_contacts: "//a[contains(@href,'/organizations/contacts/') and starts-with(normalize-space(),'Contacts') and translate(normalize-space(),'0123456789','')!=normalize-space()]"
+  # '126 organizations' / '25 contacts' - must start with the number (other text also says 'organizations')
+  result_count_text: "//*[self::p or self::span or self::div][not(*)][contains(normalize-space(),' organization') or contains(normalize-space(),' contact')][translate(substring(normalize-space(),1,1),'0123456789','')='']"
+  table: "(//table)[1]"
+  table_headers: "(//table)[1]//thead//th"
+  table_rows: "(//table)[1]//tbody//tr"
+  row_by_name: "(//table)[1]//tbody//tr[td[1][normalize-space()=\"{name}\"]]"
+  header_sort_link: "(//table)[1]//thead//th//a[normalize-space()=\"{header}\"]"
+  status_info_icon: "(//table)[1]//thead//th[contains(normalize-space(),'Status')]//i | (//table)[1]//thead//th[contains(normalize-space(),'Status')]//*[@x-tooltip or @title]"
+  filter_search: id_search
+  filter_apply: "//*[(self::button or self::input or @role='button') and (normalize-space()='Apply' or @value='Apply')]"
+  filter_reset: "//*[(self::a or self::button or @role='button') and (contains(normalize-space(),'Reset') or contains(normalize-space(),'Clear'))]"
+  add_org_button: "//button[normalize-space()='Add Organization'] | //a[normalize-space()='Add Organization']"
+  add_contact_button: "//button[normalize-space()='Add Contact'] | //a[normalize-space()='Add Contact']"
+  edit_button_by_name: "//*[@aria-label=\"Edit {name}\"]"
+  archive_button_by_name: "//*[@aria-label=\"Archive {name}\"]"
+  mailto_link_by_email: ".//a[@href='mailto:{email}']"
+  table_cell_bold: "(//table)[1]//tbody//td//b"
+  restore_button_by_name: "//*[@aria-label=\"Restore {name}\"]"
+  export_open_button: "//button[@aria-label='Export contacts']"
+  export_format: id_format
+  export_submit: "//form[contains(@action,'/contacts/export/')]//button[normalize-space()='Export']"
+  export_download_link: "//a[normalize-space()='Download Export']"
+  modal: "//div[@role='dialog']"
+  modal_close_x: "//div[@role='dialog']//button[@aria-label='Close dialog']"
+  modal_cancel: "//div[@role='dialog']//button[normalize-space()='Cancel']"
+  modal_save: "//div[@role='dialog']//button[normalize-space()='Save' or normalize-space()='Save Changes' or normalize-space()='Create Contact']"
+  archive_confirm: "//div[@role='dialog']//button[normalize-space()='Archive']"
+  modal_text: "//div[@role='dialog']"
+  org_field: "//div[@role='dialog']//*[@id='id_{field}']"
+  contact_org_select: "//div[@role='dialog']//select[@id='id_organization']"
