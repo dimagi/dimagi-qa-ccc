@@ -599,14 +599,7 @@ def test_gap_w_40_verification_tab_set_by_mode_and_role(connect, test_data, conf
 
 @pytest.mark.consumes_seed_data
 @pytest.mark.xfail(
-    reason=(
-        "DEV NOTE: the single-visit Reject modal does not require a reason - its textarea has no "
-        "`required` attribute (the Approve modal does), and the server saves a rejection with an "
-        "empty reason. The bulk Reject All modal does require text, so the two reject paths are "
-        "inconsistent. Seen live on staging (this test reported 'Reject was accepted with an empty "
-        "reason'). Product bug or plan inaccuracy - awaiting a decision from the devs; XPASSes if "
-        "the product starts requiring a reason."
-    ),
+    reason="Single-visit Reject accepts an empty reason (Reject All doesn't). CI-1070: https://dimagi.atlassian.net/browse/CI-1070",
     strict=False,
 )
 def test_gap_w_42_reject_requires_reason(connect, test_data, config, review_pool):
