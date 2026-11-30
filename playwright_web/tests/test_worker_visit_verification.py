@@ -172,16 +172,8 @@ def connect(browser, config, settings):
         context.close()
 
 
-def test_vv_01_land_and_bulk_approve(connect, test_data):
-    """VV_1: selecting a worker on the Deliver tab lands on their Visits page and the
-    table renders. The individual + bulk Approve All flow also partially exercises
-    GAP-SRC-W-42 (in-UI bulk approve).
-
-    The approve steps are guarded: an opportunity whose visits are all already
-    reviewed has no pending rows to approve, so the bulk controls are absent - that
-    is not a failure of the landing/approve surface, so the test skips."""
-    connect_page, opps_url = connect
-    data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_1")
+def _land_on_worker_visits(connect_page, opps_url, data):
+    """VV_1 landing: Deliver tab -> the worker's Visits page, table and tabs rendered."""
     workers = ConnectWorkersPage(connect_page)
     visits = WorkerVisitsPage(connect_page)
 
@@ -191,6 +183,31 @@ def test_vv_01_land_and_bulk_approve(connect, test_data):
     workers.navigate_to_worker_visits(data["worker_name"])
     visits.verify_worker_visits_table_headers_present()
     visits.verify_worker_visits_tabs_present()
+    return visits
+
+
+def test_vv_01_land_on_worker_visits(connect, test_data):
+    """VV_1 (landing): selecting a worker on the Deliver tab lands on their Visits page
+    and the table renders. Read-only, so it runs on every PR and post-deploy run; the
+    bulk Approve All half is test_vv_01_bulk_approve (opt-in)."""
+    connect_page, opps_url = connect
+    data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_1")
+    _land_on_worker_visits(connect_page, opps_url, data)
+
+
+@pytest.mark.consumes_seed_data
+def test_vv_01_bulk_approve(connect, test_data):
+    """VV_1 (bulk approve): individual selection then bulk select-all, each followed by
+    Approve All. This really approves the worker's pending visits (the modal needs a
+    justification), so it is opt-in like the other tests that change a seeded fixture
+    and also partially exercises GAP-SRC-W-42 (in-UI bulk approve).
+
+    The approve steps are guarded: an opportunity whose visits are all already
+    reviewed has no pending rows to approve, so the bulk controls are absent - that
+    is not a failure of the landing/approve surface, so the test skips."""
+    connect_page, opps_url = connect
+    data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_1")
+    visits = _land_on_worker_visits(connect_page, opps_url, data)
 
     if visits.has_visits_tasks_tabs():
         skip_needs_data(

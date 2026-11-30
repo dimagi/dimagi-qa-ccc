@@ -172,12 +172,14 @@ class WorkerVisitsPage(BasePage):
     def _wait_bulk_modal_closed(self):
         """The modal closes as soon as the form is submitted, but the bulk action is still in flight:
         wait for its request to finish, then for the table reload that clears the selection.
-        Selecting rows before that reload loses them (the bulk buttons then hide again)."""
+        Selecting rows before that reload loses them (the bulk buttons then hide again), so the
+        hidden bulk controls are the signal that the reload has happened."""
         self.page.locator(f"{self.BULK_MODAL_BACKDROP} >> visible=true").first.wait_for(state="hidden", timeout=20000)
         self.page.wait_for_function(
             "() => !document.querySelector('.htmx-request, .htmx-swapping, .htmx-settling')", timeout=30000
         )
-        self.page.wait_for_timeout(1500)  # the reload_table trigger fires after the response
+        self.page.locator(self.APPROVE_ALL_BUTTON).first.wait_for(state="hidden", timeout=30000)
+        self.page.locator(self.REJECT_ALL_BUTTON).first.wait_for(state="hidden", timeout=30000)
 
     def click_approve_all_btn(self, justification):
         """Approve All -> type the (required) justification -> confirm."""
