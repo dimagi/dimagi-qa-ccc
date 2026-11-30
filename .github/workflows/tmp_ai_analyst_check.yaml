@@ -41,6 +41,7 @@ jobs:
       - name: Analyse with both models
         run: |
           junit=$(ls run303/*.xml | head -1)
+          out="$RUNNER_TEMP/analysis.md"
           {
             echo "## Run 303 (prod) - gpt-4o-mini (the default)"
             echo '```'
@@ -56,4 +57,6 @@ jobs:
             echo '```'
             cat run303_old/* 2>/dev/null || echo "(empty or not available)"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } > "$out"
+          cat "$out" >> "$GITHUB_STEP_SUMMARY"
+          cat "$out"   # also in the log, so it can be read without the Actions UI
