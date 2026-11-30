@@ -91,6 +91,7 @@ WORKER_LIST_VIEW_8:
 WORKER_VISIT_VERIFICATION_PAGE_1:
   opportunity_name: "covid_opp_test"
   worker_name: "Deb Test 8/12"
+  bulk_approve_justification: "Automation bulk approve justification"   # the Approve All modal requires one
 
 # VV_3 - image carousel. Needs a worker whose visit has a photo attachment; the
 # test skips when no scanned visit has a Media section. Point at a seeded
@@ -105,10 +106,7 @@ WORKER_VISIT_VERIFICATION_PAGE_4:
   worker_name: "Deb Test 8/12"
   reason: "Suspend user reason"
 
-# VV_5 - Visits/Tasks tabs (and NM-review tab-set on manual-review opps).
-WORKER_VISIT_VERIFICATION_PAGE_5:
-  opportunity_name: "covid_opp_test"
-  worker_name: "Deb Test 8/12"
+# VV_5 uses the manual-review opp (WORKER_VISIT_VERIFICATION_PAGE_31_32_33_34), as the NM.
 
 # VV_9 - clicking a visit opens the details panel (Information / Verification
 # Parameters / Map). Any worker with at least one visit works.
@@ -324,10 +322,6 @@ TASKING:
   # between these two names, which makes the test stateless and repeatable.
   sandbox_name_a: "Relearn Sandbox A"
   sandbox_name_b: "Relearn Sandbox B"
-  # Confirmed on staging: the "Tasks Assigned to Connect Workers" dashboard card
-  # renders and links to .../assigned_tasks/, so the tile assertions (TLV-006 and
-  # IMP-003) can run. Set back to false if the card disappears on an environment.
-  switch_enabled: true
   # --- Static opportunity for J1/J2/J3/J4 ---
   # Deliberately long-lived (365-day window) and reused until the LDVP journey
   # exists, because automation-created opportunities only get a short window and
@@ -519,6 +513,8 @@ OLP_NM_CREATE:
 # without seed coupling.
 OPD:
   opportunity_name: "Case List Opportunity"
+  # OD_32: the figures the worker-progress section shows (it now also shows Completed).
+  worker_progress_titles: ["Approved", "Rejected", "Earned", "Paid", "Completed"]
   # Budget/message cases need an opp with claimed workers; Demo has none.
   budget_opportunity_name_staging: "OLP_Test_Opp"
   # Optional fixtures that unlock the data-guarded gap tests (OD_20-OD_43) in
@@ -627,6 +623,14 @@ MICROPLANNING_UI:
   core_metrics_ward_column: "Ward"
   # A range with no activity, to prove the Core Metrics values react to the date filter.
   empty_date_range: ["2000-01-01", "2000-01-02"]
+  # "Clear Data" menu (Connect #1406): entry labels, and the helper text each shows
+  # (microplanning/views.py get_clear_data_details).
+  clear_data_entries: ["Clear Work Areas", "Clear Work Area Groups", "Clear Implementation Areas"]
+  clear_work_areas_blocked_reasons:
+    - "Work Areas are assigned to FLWs and cannot be cleared."
+    - "No Work Areas have been uploaded yet."
+  # Enabled Clear Work Areas entry: "<n> record(s) — also clears Work Area Groups".
+  clear_work_areas_enabled_pattern: '^\d+ records? — also clears Work Area Groups$'
 
 # Invoices List page (Invoice_01-29, Invoice List_30-37). Runs against the
 # dedicated "Invoice Opp" (a dedicated opp that exists on both envs, owned by
