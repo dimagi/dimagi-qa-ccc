@@ -269,6 +269,8 @@ class OpportunityDashboardPage(BasePage):
     def ensure_active(self, base_url, slug, opp_id, inactive_label):
         """Make sure a fixture opportunity is active, reactivating it from its Edit page if it was
         deactivated (the dashboard then reads `inactive_label`). Returns True if it had to change it.
+        Connect's nightly auto_deactivate_ended_opportunities deactivates opportunities 30+ days past
+        their end date, so a long-ended fixture needs this on nearly every run.
         Lets a test that needs an active opportunity repair its own fixture instead of waiting for
         someone to reactivate it by hand. Callers guard it to the environment they are allowed to edit."""
         self.goto_opp(base_url, slug, opp_id)

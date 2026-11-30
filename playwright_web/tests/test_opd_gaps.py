@@ -17,7 +17,6 @@ OLP_02 skip conventions. Mutating cases (OD_36/44/46) belong with the Tier 2/3
 add-budget/send-message batch and are not here.
 """
 
-import warnings
 from datetime import datetime, timezone
 
 import pytest
@@ -345,13 +344,14 @@ def test_opd_37_add_workers_hidden_when_ended(session, test_data, config, record
     if not opp_id:
         skip_needs_data("OPD.ended_opp_id not configured")
     if config.env == "stage":
-        # Self-seeding, staging only: the fixture was deactivated once (badge 'Inactive' instead
-        # of 'Ended'); repair it here rather than waiting for someone to reactivate it by hand.
+        # Self-seeding, staging only. Connect's nightly auto_deactivate_ended_opportunities
+        # (opportunity/tasks.py, 00:00, migration 0118) deactivates every opportunity whose end
+        # date is 30 or more days in the past, so this fixture (ended 2026-09-05) is Inactive
+        # by design most mornings and is reactivated here on nearly every staging run.
         # Never on prod: adding a prod fixture later must not make every run edit a prod opportunity.
         if dash.ensure_active(base, slug, opp_id, test_data.get("OPD")["inactive_status_label"]):
-            message = f"OD_37 fixture opportunity {opp_id} was Inactive and was reactivated by the test"
-            record_property("fixture_repaired", message)
-            warnings.warn(message, stacklevel=1)
+            dash._step(f"OD_37 fixture {opp_id} was Inactive (nightly auto-deactivation) and was reactivated")
+            record_property("fixture_reactivated", opp_id)
     else:
         dash.goto_opp(base, slug, opp_id)
     end_text = dash.end_date_text()
