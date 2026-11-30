@@ -17,14 +17,16 @@ OLP_02 skip conventions. Mutating cases (OD_36/44/46) belong with the Tier 2/3
 add-budget/send-message batch and are not here.
 """
 
+from datetime import datetime, timezone
+
 import pytest
 
 from flows.olp_setup import PM_ORG
 from flows.opd_setup import dashboard_session
-from flows.tasking_static import env_value, login_to_connect
+from flows.tasking_static import env_value, login_to_connect, require_static_opp
 from pages.connect_opportunity_dashboard_page import OpportunityDashboardPage
 from pages.connect_opportunity_list_page import ConnectOpportunityListPage
-from utils.skips import skip_blocked, skip_needs_data, skip_not_applicable
+from utils.skips import skip_needs_data, skip_not_applicable
 
 
 @pytest.fixture(scope="module")
@@ -114,18 +116,25 @@ def test_opd_31_worker_progress_funnel(dashboard):
     assert dashboard.funnel_counts_nonempty(), "Funnel stage counts not all populated"
 
 
-def test_opd_32_worker_progress_bars(dashboard):
+def test_opd_32_worker_progress_bars(dashboard, test_data, config):
     """OD_32: the worker-progress section shows the Approved/Rejected/Earned/Paid
-    bars. The bars are data-gated: an opportunity with no deliveries/payments
-    renders none, so skip in that case (point OPD at a data-rich opp to assert)."""
-    dashboard.goto_dashboard()
-    labels = dashboard.worker_progress_labels()
-    if not labels:
-        skip_needs_data("No worker-progress bars for this opportunity (no deliveries/payments)")
-    joined = " | ".join(labels)
-    missing = [t for t in dashboard.WORKER_PROGRESS_TITLES if t not in joined]
-    assert not missing, f"Missing worker-progress bars {missing}. Present: {labels}"
-    assert dashboard.worker_progress_bar_count() >= 4, "Fewer than 4 progress bars rendered"
+    figures with their bars. They are data-gated (an opportunity with no deliveries or
+    payments renders none), so this opens the long-lived tasking opportunity, which has
+    both, instead of the module's dashboard opportunity."""
+    tasking = require_static_opp(test_data, config)
+    saved_url = dashboard.dashboard_url  # goto_opp repoints it; later tests must keep their own opportunity
+    try:
+        dashboard.goto_opp(config.get("connect_url"), tasking["static_org"], tasking["static_opp_id"])
+        labels = dashboard.worker_progress_labels()
+        # The tasking opportunity has deliveries and payments, so no stats here is a regression,
+        # not missing data.
+        assert labels, "No worker-progress stats on the tasking opportunity, which has deliveries and payments"
+        joined = " | ".join(labels)
+        missing = [t for t in test_data.get("OPD")["worker_progress_titles"] if t not in joined]
+        assert not missing, f"Missing worker-progress figures {missing}. Present: {labels}"
+        assert dashboard.worker_progress_bar_count() >= 4, "Fewer than 4 progress bars rendered"
+    finally:
+        dashboard.dashboard_url = saved_url
 
 
 def test_opd_33_resource_card_counts_and_modal_tab(dashboard):
@@ -330,18 +339,34 @@ def test_opd_28_microplanning_work_areas_tab(session, test_data, config):
 
 
 def test_opd_37_add_workers_hidden_when_ended(session, test_data, config):
-    """OD_37: 'Add Connect Workers' is hidden for an ENDED opportunity. Self-skips
-    until the fixture opp's end date has actually passed (badge reads 'Ended')."""
+    """OD_37: 'Add Connect Workers' is hidden once the opportunity has ended. The menu
+    checks has_ended (end date in the past, compared in UTC by the server), so the guard
+    is the End Date, not the badge: 'Inactive' means the opp is deactivated or archived,
+    not ended, and 'Ended' shows only for an active opp past its end date. The fixture is
+    active and past its end date, so this also asserts the 'Ended' badge. Skips until the
+    fixture's end date has passed."""
     dash, base = session
     opp_id = _opd(test_data, "ended_opp_id", config)
     slug = _opd(test_data, "org_slug", config)
     if not opp_id:
         skip_needs_data("OPD.ended_opp_id not configured")
     dash.goto_opp(base, slug, opp_id)
-    if dash.status_badge_text() != "Ended":
-        skip_blocked("Fixture opp is not Ended yet (end date not passed) - re-runs green once it ends")
+    end_text = dash.end_date_text()
+    assert end_text, "The fixture opp page shows no End Date, so it cannot be told whether it has ended"
+    date_format = test_data.get("OPD")["end_date_format"]
+    try:
+        end = datetime.strptime(end_text, date_format).date()
+    except ValueError:
+        raise AssertionError(f"End Date {end_text!r} does not match the configured format {date_format!r}") from None
+    if end >= datetime.now(timezone.utc).date():
+        skip_needs_data(f"Fixture opp's end date {end} has not passed yet (UTC) - re-runs green once it does")
     assert "Add Connect Workers" not in " | ".join(dash.hamburger_options()), (
         "'Add Connect Workers' should be hidden for an ended opportunity"
+    )
+    ended_label = test_data.get("OPD")["ended_status_label"]
+    assert dash.status_badge_text() == ended_label, (
+        f"An active opportunity past its end date should show '{ended_label}', "
+        f"got '{dash.status_badge_text()}' - the fixture may have been deactivated again"
     )
 
 

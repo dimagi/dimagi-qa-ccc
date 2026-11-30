@@ -1,5 +1,5 @@
 from flows.olp_setup import PM_ORG
-from flows.tasking_static import login_to_connect, require_static_opp
+from flows.tasking_static import login_to_connect, require_static_opp, verify_tasks_tile_matches_switch
 from pages.connect_assigned_tasks_page import ConnectAssignedTasksPage
 from pages.connect_task_types_page import ConnectTaskTypesPage
 from pages.connect_workers_page import ConnectWorkersPage
@@ -47,12 +47,13 @@ def test_task_views_and_filters_journey(page, test_data, config, settings):
         details_text = workers.open_first_task_details()
         assert "Due" in details_text or "Status" in details_text
 
-        # TC-TLV-006: dashboard tile (only when the waffle switch is confirmed on)
-        if tasking.get("switch_enabled"):
-            connect_page.goto(f"{base_url}/a/{org}/opportunity/{opp}/")
-            connect_page.wait_for_load_state("load")
-            connect_page.wait_for_timeout(3000)  # stats tile arrives via htmx
-            assert task_types.is_tasks_tile_visible()
+        # TC-TLV-006: dashboard tile (present when the WORKER_VISITS_TASKS switch is on, absent by design when off)
+        connect_page.goto(f"{base_url}/a/{org}/opportunity/{opp}/")
+        connect_page.wait_for_load_state("load")
+        connect_page.wait_for_timeout(3000)  # stats tile arrives via htmx
+        tile_visible = task_types.is_tasks_tile_visible()
+        if not tile_visible:
+            verify_tasks_tile_matches_switch(connect_page, config, org, opp, user_id, tile_visible)
     finally:
         # cleanup so reruns start clean even on mid-test failure
         tasks.goto_task_list(base_url, org, opp)
