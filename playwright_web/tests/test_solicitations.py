@@ -47,8 +47,8 @@ STAMP = datetime.datetime.now(datetime.timezone.utc).strftime("%m%d-%H%M%S")
 def staging_only(config):
     if config.env == "prod":
         skip_not_applicable(
-            "Solicitations is not live on prod (SOLICITATIONS switch off: /a/pm_automation_01/solicitations/ is 404, "
-            "checked 2026-11-20) - staging only"
+            "Solicitations is not live on prod (SOLICITATIONS switch off: /a/pm_automation_01/solicitations/ is 404) "
+            "- staging only"
         )
 
 
