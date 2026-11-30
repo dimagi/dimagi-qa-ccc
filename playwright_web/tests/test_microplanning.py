@@ -10,6 +10,8 @@ Reuses the OPD.microplanning_opp_id_staging fixture (the "OLP Test opp" already
 used by test_opd_gaps.py::test_opd_28); prod uses its own OLP_Test_Opp (OPD.microplanning_opp_id).
 """
 
+import re
+
 import pytest
 
 from flows.olp_setup import PM_ORG
@@ -235,40 +237,67 @@ def test_microplanning_34_sort_arrows_present(session, test_data):
 # -- Microplanning_16/17: select/modify a work area, driven via JS (no map click) --
 
 
-def test_microplanning_16_select_work_area_section(session, test_data):
+def test_microplanning_16_select_work_area_section(review_session, test_data):
+    # Runs on the MICROPLANNING_REVIEW opp: the shared OLP Test opp has no work areas at all.
     """Checks the Select Work Area side panel for a work area. The work area is
     selected by setting the map's Alpine state from JS, NOT by clicking it on the
     canvas, so this covers the panel's content, not click-to-select."""
-    connect_page, base, slug, opp_id = session
-    micro = _home(session)
+    connect_page, base, slug, opp_id = review_session
+    micro = _home(review_session)
     micro.enter_assignment_mode()  # cheapest path to a real assignee id
     work_area = micro.fetch_a_real_work_area(base, slug, opp_id)
     micro.exit_assignment_mode()
     if work_area is None:
         skip_needs_data("No assignee on this opportunity has any assigned work areas to select")
-    micro = _home(session)
+    micro = _home(review_session)
     micro.select_work_area_via_js(work_area)
     text = micro.select_work_area_section_text()
     for label in test_data.get("MICROPLANNING_UI")["select_work_area_labels"]:
         assert label in text, f"'{label}' missing from the Select Work Area section: {text!r}"
 
 
-def test_microplanning_17_modify_work_area_form_fields(session):
+def test_microplanning_17_modify_work_area_form_fields(review_session):
     """Opens the Modify Work Area form and checks its fields render - does NOT
     submit/save, so this stays non-mutating against the shared fixture opp. The
     work area is selected via JS state (not a canvas click), as in test 16."""
-    connect_page, base, slug, opp_id = session
-    micro = _home(session)
+    connect_page, base, slug, opp_id = review_session
+    micro = _home(review_session)
     micro.enter_assignment_mode()
     work_area = micro.fetch_a_real_work_area(base, slug, opp_id)
     micro.exit_assignment_mode()
     if work_area is None:
         skip_needs_data("No assignee on this opportunity has any assigned work areas to select")
-    micro = _home(session)
+    micro = _home(review_session)
     micro.select_work_area_via_js(work_area)
     micro.open_modify_work_area_modal()
     text = micro.modify_work_area_modal_text()
     assert text.strip(), "Modify Work Area modal opened empty"
+
+
+# -- Connect #1406: Clear Data menu (new case, test_plans/pending/connect-pr-1406.yaml)
+
+
+@pytest.mark.pending_prod(pr=1406)
+def test_microplanning_clear_data_menu(session, test_data):
+    """The Clear Data menu lists its three clear actions, and Clear Work Areas is
+    disabled with the reason whenever clearing is blocked. Read-only: it never
+    clicks an enabled entry, so nothing on the shared fixture opp is cleared."""
+    micro = _home(session)
+    ui = test_data.get("MICROPLANNING_UI")
+    entries = micro.clear_data_entries(ui["clear_data_entries"])
+
+    missing = [label for label, entry in entries.items() if not entry["present"]]
+    assert not missing, f"Clear Data menu is missing {missing}"
+
+    work_areas = entries["Clear Work Areas"]
+    if work_areas["disabled"]:
+        assert work_areas["detail"] in ui["clear_work_areas_blocked_reasons"], (
+            f"Disabled Clear Work Areas should say why: {work_areas['detail']!r}"
+        )
+    else:
+        assert re.match(ui["clear_work_areas_enabled_pattern"], work_areas["detail"]), (
+            f"Clear Work Areas should give the record count: {work_areas['detail']!r}"
+        )
 
 
 # -- Microplanning_31/35-40 + unnumbered: Coverage Progress Tracker --------------
@@ -335,10 +364,10 @@ def test_microplanning_39_ward_saturation_goal(session):
     assert "%" in text or any(ch.isdigit() for ch in text), f"No percentage shown: {text!r}"
 
 
-def test_microplanning_40_core_metrics_update_on_date_filter(session, test_data):
+def test_microplanning_40_core_metrics_update_on_date_filter(coverage_session, test_data):
     ui = test_data.get("MICROPLANNING_UI")
     section = ui["coverage_sections"]["core_metrics"]
-    micro = _home(session)
+    micro = _home(coverage_session)
     micro.open_coverage_progress()
     coverage = CoverageProgressPage(micro.page)
     coverage.verify_loaded()
@@ -369,6 +398,28 @@ def test_microplanning_40_core_metrics_update_on_date_filter(session, test_data)
 # click "Approve as inaccessible". Followed the steps/expected-result text (the
 # unambiguous part) rather than the titles - not fixing the xlsx here, out of
 # scope for this batch.
+
+
+@pytest.fixture(scope="module")
+def coverage_session(browser, config, settings, test_data):
+    """Opp with real visit activity, so Core Metrics has values a date filter can change."""
+    data = test_data.get("MICROPLANNING_COVERAGE") or {}
+    opp_id = env_value(data, "opportunity_id", config)
+    slug = env_value(data, "org_slug", config)
+    if not opp_id or not slug:
+        skip_needs_data("MICROPLANNING_COVERAGE.opportunity_id/org_slug not configured for this env")
+    context = browser.new_context(ignore_https_errors=True)
+    page = context.new_page()
+    try:
+        connect_page = login_to_connect(page, config, settings, PM_ORG)
+        base = config.get("connect_url")
+        connect_page.goto(f"{base}/a/{slug}/microplanning/{opp_id}/")
+        connect_page.wait_for_load_state("load")
+        micro = MicroplanningPage(connect_page)
+        micro.verify_loaded()
+        yield connect_page, base, slug, opp_id
+    finally:
+        context.close()
 
 
 @pytest.fixture(scope="module")
@@ -452,25 +503,35 @@ def test_microplanning_09_review_inaccessibility_details(review_session, test_da
     assert micro.review_reason(), "Reason is empty"
 
 
-@pytest.mark.skip(
-    reason="Review flow moved to ?inaccessible_mode=1 (list + details panel); the deny steps and "
-    "assertions need rewriting against a fresh REQUEST_FOR_INACCESSIBLE work area. "
-    "Tracking ticket: TBD (to be created)"
-)
 @pytest.mark.consumes_seed_data
 def test_microplanning_10_deny_inaccessibility_request(review_session, test_data, config):
-    """Steps/expected in the MTP: click Deny -> push notification sent, work
-    area status updates (to NOT_VISITED). Consumes MICROPLANNING_REVIEW.deny_work_area_id.
-    Skipped until rewritten for the new review flow."""
+    """MTP: click Deny -> push notification sent, work area status updates (to
+    NOT_VISITED). Consumes MICROPLANNING_REVIEW.deny_work_area_*. The status is read back
+    from the opp's work areas, not from the page, so it proves the server applied it."""
+    connect_page, base, slug, opp_id = review_session
+    micro = _review_home(review_session)
+    work_area = _pending_work_area(micro, test_data, config, base, slug, opp_id, "deny_work_area_id")
+    _require_review_ui(micro)
+    micro.open_review_requests()
+    micro.open_review_request(work_area["slug"])
+    http_status = micro.deny_inaccessibility_request()
+    assert http_status < 300, f"Deny was rejected by the server (HTTP {http_status})"
+    status = micro.wait_for_work_area_status(base, slug, opp_id, work_area["slug"], "NOT_VISITED")
+    assert status == "NOT_VISITED", f"Work area {work_area['slug']} is {status} after deny, expected NOT_VISITED"
 
 
-@pytest.mark.skip(
-    reason="Review flow moved to ?inaccessible_mode=1 (list + details panel); the approve steps and "
-    "assertions need rewriting against a fresh REQUEST_FOR_INACCESSIBLE work area. "
-    "Tracking ticket: TBD (to be created)"
-)
 @pytest.mark.consumes_seed_data
 def test_microplanning_11_approve_inaccessibility_request(review_session, test_data, config):
-    """Steps/expected in the MTP: click Approve as Inaccessible -> push notification sent, work
-    area status updates (to INACCESSIBLE). Consumes MICROPLANNING_REVIEW.approve_work_area_id.
-    Skipped until rewritten for the new review flow."""
+    """MTP: click Approve as Inaccessible -> work area is marked inaccessible (status
+    INACCESSIBLE). Consumes MICROPLANNING_REVIEW.approve_work_area_*; status is read
+    back from the opp's work areas."""
+    connect_page, base, slug, opp_id = review_session
+    micro = _review_home(review_session)
+    work_area = _pending_work_area(micro, test_data, config, base, slug, opp_id, "approve_work_area_id")
+    _require_review_ui(micro)
+    micro.open_review_requests()
+    micro.open_review_request(work_area["slug"])
+    http_status = micro.approve_inaccessibility_request()
+    assert http_status < 300, f"Approve was rejected by the server (HTTP {http_status})"
+    status = micro.wait_for_work_area_status(base, slug, opp_id, work_area["slug"], "INACCESSIBLE")
+    assert status == "INACCESSIBLE", f"Work area {work_area['slug']} is {status} after approve, expected INACCESSIBLE"

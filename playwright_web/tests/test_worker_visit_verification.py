@@ -21,6 +21,7 @@ the module logs in once and each test opens its own opportunity/worker (from
 WORKER_VISIT_VERIFICATION_PAGE_<VV#> test data, numbered by current MTP VV id).
 """
 
+import re
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -172,16 +173,8 @@ def connect(browser, config, settings):
         context.close()
 
 
-def test_vv_01_land_and_bulk_approve(connect, test_data):
-    """VV_1: selecting a worker on the Deliver tab lands on their Visits page and the
-    table renders. The individual + bulk Approve All flow also partially exercises
-    GAP-SRC-W-42 (in-UI bulk approve).
-
-    The approve steps are guarded: an opportunity whose visits are all already
-    reviewed has no pending rows to approve, so the bulk controls are absent - that
-    is not a failure of the landing/approve surface, so the test skips."""
-    connect_page, opps_url = connect
-    data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_1")
+def _land_on_worker_visits(connect_page, opps_url, data):
+    """VV_1 landing: Deliver tab -> the worker's Visits page, table and tabs rendered."""
     workers = ConnectWorkersPage(connect_page)
     visits = WorkerVisitsPage(connect_page)
 
@@ -191,7 +184,37 @@ def test_vv_01_land_and_bulk_approve(connect, test_data):
     workers.navigate_to_worker_visits(data["worker_name"])
     visits.verify_worker_visits_table_headers_present()
     visits.verify_worker_visits_tabs_present()
+    return visits
 
+
+def test_vv_01_land_on_worker_visits(connect, test_data):
+    """VV_1 (landing): selecting a worker on the Deliver tab lands on their Visits page
+    and the table renders. Read-only, so it runs on every PR and post-deploy run; the
+    bulk Approve All half is test_vv_01_bulk_approve (opt-in)."""
+    connect_page, opps_url = connect
+    data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_1")
+    _land_on_worker_visits(connect_page, opps_url, data)
+
+
+@pytest.mark.consumes_seed_data
+def test_vv_01_bulk_approve(connect, test_data):
+    """VV_1 (bulk approve): individual selection then bulk select-all, each followed by
+    Approve All. This really approves the worker's pending visits (the modal needs a
+    justification), so it is opt-in like the other tests that change a seeded fixture
+    and also partially exercises GAP-SRC-W-42 (in-UI bulk approve).
+
+    The approve steps are guarded: an opportunity whose visits are all already
+    reviewed has no pending rows to approve, so the bulk controls are absent - that
+    is not a failure of the landing/approve surface, so the test skips."""
+    connect_page, opps_url = connect
+    data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_1")
+    visits = _land_on_worker_visits(connect_page, opps_url, data)
+
+    if visits.has_visits_tasks_tabs():
+        skip_needs_data(
+            "WORKER_VISITS_TASKS switch is ON for this opportunity - the plain visit table has no "
+            "bulk Approve All / Reject All controls (they belong to the tabbed verification table)."
+        )
     if not visits.has_visit_rows():
         skip_needs_data(
             f"No visits to approve for '{data['worker_name']}' in "
@@ -200,12 +223,12 @@ def test_vv_01_land_and_bulk_approve(connect, test_data):
 
     # Individual selection then Approve All.
     visits.select_first_row()
-    visits.click_approve_all_btn()
+    visits.click_approve_all_btn(data["bulk_approve_justification"])
 
     # Bulk select-all then Approve All (only if rows remain).
     if visits.has_visit_rows():
         visits.set_select_all_checkbox(True)
-        visits.click_approve_all_btn()
+        visits.click_approve_all_btn(data["bulk_approve_justification"])
 
 
 def test_vv_04_suspend_and_revoke(connect, test_data):
@@ -224,42 +247,34 @@ def test_vv_04_suspend_and_revoke(connect, test_data):
     visits.revoke_suspension_for_worker()
 
 
-def test_vv_05_visit_tabs_render(connect, test_data):
-    """VV_5: the worker Visits page exposes its tabs. On manual-review opportunities
-    that is the Pending NM Review / Approved / Rejected / All tab-set (GAP-SRC-W-40,
-    the mode x role tab-set), each rendering the visits table; opportunities without
-    NM review expose only the Visits/Tasks pair, in which case the review-tab
-    coverage is skipped with a pointer to seed a manual-review opportunity."""
-    connect_page, opps_url = connect
-    data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_5")
-    workers = ConnectWorkersPage(connect_page)
-    visits = WorkerVisitsPage(connect_page)
+def test_vv_05_visit_tabs_render(connect, test_data, config):
+    """VV_5: on a manual-review opportunity the worker Visits page exposes the
+    Pending NM Review / Approved / Rejected / All tab-set (GAP-SRC-W-40, the mode x
+    role tab-set), each rendering the visits table.
 
-    open_deliver_tab(connect_page, data["opportunity_name"], opps_url)
-    workers.verify_deliver_table_headers_present()
-
-    workers.navigate_to_worker_visits(data["worker_name"])
+    Runs as the NM against the seeded manual-review opportunity (the VV_31-35 data;
+    covid_opp_test has no NM review, so it can never show these tabs). Read-only: it
+    only switches tabs."""
+    connect_page, _ = connect
+    data = _require_review_data(test_data, config)
+    visits = _open_review_visits(connect_page, config, data, "nm")
     visits.verify_worker_visits_tabs_present()
 
-    if visits.has_review_tabs():
-        # Pending NM Review has no Last Activity column.
-        visits.click_tab_by_name("Pending NM Review")
-        visits.verify_worker_visits_table_headers_present(pending=True)
-        # Approved / Rejected / All each render the table.
-        for tab in ("Approved", "Rejected", "All"):
-            visits.click_tab_by_name(tab)
-            visits.verify_worker_visits_table_headers_present()
-    else:
-        # This opportunity/worker has no NM-review sub-tabs (only Visits/Tasks), so
-        # the four review tabs cannot be exercised here. Still assert the Visits
-        # table renders, and flag that VV_5 review-tab coverage needs an NM-review opportunity in
-        # test data for full coverage.
-        visits.verify_worker_visits_table_headers_present()
+    if not visits.has_review_tabs():
         skip_needs_data(
-            f"'{data['opportunity_name']}' / '{data['worker_name']}' exposes no NM-review "
-            "sub-tabs - point WORKER_VISIT_VERIFICATION_PAGE_5 at a manual-review "
-            "opportunity to cover the Pending NM Review / Approved / Rejected / All tabs."
+            f"Opportunity {data['opportunity_id']} shows no NM-review tabs "
+            f"(Visits/Tasks tabs present: {visits.has_visits_tasks_tabs()}) - the "
+            "WORKER_VISITS_TASKS switch is probably ON for it, which replaces the "
+            "verification tab-set with the plain Visits/Tasks pair."
         )
+
+    # Pending NM Review has no Last Activity column.
+    visits.click_tab_by_name("Pending NM Review")
+    visits.verify_worker_visits_table_headers_present(pending=True)
+    # Approved / Rejected / All each render the table.
+    for tab in ("Approved", "Rejected", "All"):
+        visits.click_tab_by_name(tab)
+        visits.verify_worker_visits_table_headers_present()
 
 
 def test_vv_09_visit_details_panel(connect, test_data):
@@ -289,27 +304,30 @@ def test_vv_09_visit_details_panel(connect, test_data):
     visits.verify_visit_details_panel()
 
 
-def test_vv_03_image_carousel(connect, test_data):
+def test_vv_03_image_carousel(connect, test_data, config):
     """VV_3 (MTP Worker Visit Verification Page_3): selecting an image on a visit opens
-    the carousel popup (.popup-content). Skips when none of the scanned visits carry a
-    photo attachment - point WORKER_VISIT_VERIFICATION_PAGE_3 at a seeded with-image visit
-    to exercise it fully."""
-    connect_page, opps_url = connect
+    the carousel popup (.popup-content). Runs on staging and prod, where the manual-approval
+    opp has seeded photo visits (test_photo_01-03 on staging, test_photo_1-3 on prod)."""
+    connect_page, _ = connect
     data = test_data.get("WORKER_VISIT_VERIFICATION_PAGE_3")
-    workers = ConnectWorkersPage(connect_page)
-    visits = WorkerVisitsPage(connect_page)
-
-    open_deliver_tab(connect_page, data["opportunity_name"], opps_url)
-    workers.navigate_to_worker_visits(data["worker_name"])
-    if visits.has_review_tabs():
-        visits.click_tab_by_name("All")
-
-    if not visits.open_first_visit_with_images():
+    opp_id = env_value(data, "opportunity_id", config)
+    if not opp_id:
         skip_needs_data(
-            f"No image-bearing visit found for '{data['worker_name']}' in "
-            f"'{data['opportunity_name']}' - point WORKER_VISIT_VERIFICATION_PAGE_3 at a "
-            "with-photo visit to cover VV_3."
+            "No with-photo visit is configured for this environment "
+            "(WORKER_VISIT_VERIFICATION_PAGE_3.opportunity_id / opportunity_id_staging)."
         )
+    visits = _open_review_visits(connect_page, config, {
+        "nm_org_slug": env_value(data, "org_slug", config),
+        "opportunity_id": opp_id,
+        "worker_user_id": env_value(data, "worker_user_id", config),
+    }, "nm")
+    # The photo visits are seeded on both environments, so not finding one is a failure
+    # (the seeded visits were removed, or the Media section no longer renders).
+    assert visits.open_first_visit_with_images(), (
+        f"No image-bearing visit found for '{data['worker_name']}' in opportunity {opp_id}; "
+        f"the seeded photo visits ({data['photo_visits_staging']} on staging, "
+        f"{data['photo_visits']} on prod) were removed, or the Media section no longer renders."
+    )
     visits.open_and_verify_image_carousel()
 
 
@@ -404,19 +422,21 @@ def test_gap_w_44_visit_action_bar_gating(connect, test_data):
     )
 
 
-def test_gap_w_45_manual_endpoint_403_under_auto_verify(connect, test_data):
+def test_gap_w_45_manual_endpoint_403_under_auto_verify(connect, test_data, config):
     """GAP-SRC-W-45: manual-verification endpoints (approve_visits) return HTTP 403 with
     an HX-Trigger: reload_table header on an auto-verify opportunity
     (@require_manual_visit_verification). Auto-verify is inferred from an empty action
     bar; skips on manual-review opps where the guard does not apply. The HX-Trigger
     assertion distinguishes the guard's 403 from a CSRF 403."""
     connect_page, opps_url = connect
-    data = test_data.get("WORKER_VISIT_ACTION_GATING")
+    data = test_data.get("WORKER_VISIT_AUTO_VERIFY")
+    opp_name = env_value(data, "opportunity_name", config)
+    worker_name = env_value(data, "worker_name", config)
     workers = ConnectWorkersPage(connect_page)
     visits = WorkerVisitsPage(connect_page)
 
-    open_deliver_tab(connect_page, data["opportunity_name"], opps_url)
-    workers.navigate_to_worker_visits(data["worker_name"])
+    open_deliver_tab(connect_page, opp_name, opps_url)
+    workers.navigate_to_worker_visits(worker_name)
     if visits.has_review_tabs():
         visits.click_tab_by_name("All")
 
@@ -429,7 +449,7 @@ def test_gap_w_45_manual_endpoint_403_under_auto_verify(connect, test_data):
     if visits.action_bar_button_set():
         skip_needs_data(
             f"'{data['opportunity_name']}' is not auto-verify (action bar has controls) "
-            "- the manual-verify guard does not apply; point WORKER_VISIT_ACTION_GATING "
+            "- the manual-verify guard does not apply; point WORKER_VISIT_AUTO_VERIFY "
             "at an auto-verify opportunity to cover GAP-SRC-W-45."
         )
 
@@ -439,9 +459,14 @@ def test_gap_w_45_manual_endpoint_403_under_auto_verify(connect, test_data):
     origin = f"{parts.scheme}://{parts.netloc}"
     endpoint = f"{origin}/a/{org_slug}/opportunity/{opp_id}/approve_visits"
 
-    csrftoken = next(
-        (c["value"] for c in connect_page.context.cookies() if c["name"] == "csrftoken"), ""
-    )
+    # Connect's own CSRF token is the one htmx sends on every request, in <body hx-headers>.
+    # (There is no Connect csrftoken cookie in the shared context - the only one there is
+    # CommCare HQ's - so a cookie lookup sends the wrong token and gets a CSRF 403 before
+    # the guard under test is reached.)
+    hx_headers = connect_page.evaluate("() => document.body.getAttribute('hx-headers') || ''")
+    token_match = re.search(r'"X-CSRFToken":\s*"([^"]+)"', hx_headers)
+    assert token_match, f"No X-CSRFToken in the page's hx-headers: {hx_headers!r}"
+    csrftoken = token_match.group(1)
     # Valid CSRF (header + Referer) so the request reaches the decorator rather than
     # being turned back by CSRF - the shared context also sends the csrftoken cookie.
     response = connect_page.request.post(
@@ -495,20 +520,20 @@ def test_gap_w_41_visit_table_waffle_mode_consistent(connect, test_data):
         pytest.fail(f"Cannot tell the visit table type from its columns: {sorted(headers)}")
 
 
-def test_gap_w_43_bulk_controls_hidden_for_pm(connect, test_data):
+def test_gap_w_43_bulk_controls_hidden_for_pm(connect, test_data, config):
     """GAP-SRC-W-43: the bulk Approve All / Reject All controls and the select-all
     checkbox column are template-excluded for a PM (they exist only for a non-viewer
-    NM on a manual-review opp). The module session is the PM, so none must be present."""
-    connect_page, opps_url = connect
-    data = test_data.get("WORKER_VISIT_ACTION_GATING")
-    workers = ConnectWorkersPage(connect_page)
-    visits = WorkerVisitsPage(connect_page)
-
-    open_deliver_tab(connect_page, data["opportunity_name"], opps_url)
-    workers.navigate_to_worker_visits(data["worker_name"])
-    if visits.has_review_tabs():
-        visits.click_tab_by_name("All")
-
+    NM on a manual-review opp). Opens the manual-review opp under the PM org's slug.
+    (covid_opp_test is no longer used: its PM org is also its NM, so the controls are
+    legitimately shown there.)"""
+    connect_page, _ = connect
+    data = _require_review_data(test_data, config)
+    visits = _open_review_visits(connect_page, config, data, "pm")
+    if visits.has_visits_tasks_tabs():
+        skip_needs_data(
+            "WORKER_VISITS_TASKS switch is ON for this opportunity - the plain visit table "
+            "has no bulk controls to assert absent."
+        )
     approve, reject, select = visits.bulk_controls_present()
     assert not (approve or reject or select), (
         "PM should not see any bulk controls, but found "
@@ -551,7 +576,7 @@ def test_gap_w_40_verification_tab_set_by_mode_and_role(connect, test_data, conf
 
     # PM (the module's session): manual+PM tab-set.
     visits = _open_review_visits(connect_page, config, data, "pm")
-    if visits.has_visits_tasks_tabs() or not visits.has_review_tabs():
+    if visits.has_visits_tasks_tabs() or not visits.review_tab_labels():
         skip_needs_data(
             f"Opportunity {data['opportunity_id']} does not render the verification tab-set "
             "(WORKER_VISITS_TASKS switch ON or no NM-review tabs) - GAP-SRC-W-40 needs "
