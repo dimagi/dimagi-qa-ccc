@@ -29,6 +29,14 @@ appId: org.commcare.dalvik
       notVisible:
         id: "delivery_task_card"
     commands:
+      # Start is also disabled when no further work can earn progress: the
+      # opportunity has ended, the user is suspended, or every payment unit is
+      # out of visits (ConnectJobRecord.isFurtherWorkBlocked; e.g. the daily
+      # visit limit, which repeated runs on one worker can hit). Fail here, by
+      # name, rather than after the caller's 120s wait for its module.
+      - assertVisible:
+          id: "cta_button"
+          enabled: true
       - tapOn:
           id: "cta_button"
 
