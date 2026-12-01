@@ -30,3 +30,10 @@ appId: org.commcare.dalvik
     visible:
       text: ".*Last synced: ([Jj]ust [Nn]ow|0 minutes ago|1 minute ago|In 0 minutes).*"
     timeout: 180000
+# Scroll back to the top, so callers' checks on the cards above it (progress,
+# Pending Task) see them on screen.
+- scrollUntilVisible:
+    element:
+      id: "delivery_progress_card|learn_progress_card"
+    direction: UP
+    timeout: 20000

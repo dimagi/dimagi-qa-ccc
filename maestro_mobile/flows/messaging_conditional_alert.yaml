@@ -178,7 +178,7 @@ env:
 - runFlow:
     when:
       visible:
-        id: "delivery_sync_card"
+        id: "delivery_progress_card"
     commands:
       - back
       - extendedWaitUntil:

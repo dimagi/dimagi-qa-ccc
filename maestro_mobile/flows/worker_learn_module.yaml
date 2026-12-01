@@ -174,7 +174,7 @@ env:
       - back
 - extendedWaitUntil:
     visible:
-      id: "learn_progress_sync_card"
+      id: "learn_progress_card"
     timeout: 60000
 - runFlow: shared_opportunity_sync.yaml
 # The server-side count must have gone up, not merely re-rendered. The progress
