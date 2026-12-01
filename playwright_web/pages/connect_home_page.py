@@ -52,12 +52,17 @@ class ConnectHomePage(BasePage):
             self.page.goto(f"{parts.scheme}://{parts.netloc}/", wait_until="domcontentloaded", timeout=90000)
         self.click_organizations_in_sidebar()
 
+    LOGIN_OUTCOME_TIMEOUT_MS = 30_000
+
     def _third_party_login_failed(self):
+        """Wait for whichever login outcome shows first - the Opportunities link (success) or the
+        failure page - so a good login adds no wait and a slow failure page is still caught."""
+        outcome = self.page.locator(self.OPPORTUNITIES_NAVBAR_LINK).or_(self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE)).first
         try:
-            self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE).first.wait_for(state="visible", timeout=3000)
-            return True
+            outcome.wait_for(state="visible", timeout=self.LOGIN_OUTCOME_TIMEOUT_MS)
         except PlaywrightTimeoutError:
-            return False
+            return False  # neither appeared: let click_organizations_in_sidebar report the timeout
+        return self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE).first.is_visible()
 
     def _authorize_if_prompted(self):
         """Clear CommCare HQ's OAuth consent screen if it appears.
