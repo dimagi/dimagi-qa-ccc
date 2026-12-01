@@ -1,5 +1,7 @@
+import time
 from datetime import datetime
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages.base_page import BasePage
@@ -7,6 +9,11 @@ from pages.connect_opportunity_list_page import ConnectOpportunityListPage
 from utils.helpers import LocatorLoader
 
 locators = LocatorLoader()
+
+
+class OpportunityFormServerError(Exception):
+    """The Create Opportunity form could not be (re)opened because Connect answered with an error
+    page (e.g. 502 Bad Gateway) or the form never rendered."""
 
 
 class ConnectOpportunitiesPage(BasePage):
@@ -173,17 +180,65 @@ class ConnectOpportunitiesPage(BasePage):
         self.enter_passing_score_in_opportunity(data["passing_score"])
         return opp_name
 
-    FORM_ATTEMPTS = 3
+    FORM_ATTEMPTS = 4
+    # Connect staging sometimes answers the form URL with '502 Bad Gateway' for a few minutes
+    # (seen on stage runs of test_olp_01_02_03); reloading straight away gets the same error
+    # page. Before re-opening, poll the URL until it stops answering 5xx, within this bound.
+    FORM_RECOVERY_WAIT_MS = 300_000
+    FORM_RECOVERY_POLL_MS = 10_000
+
+    def _wait_until_form_url_serves(self, url):
+        """Poll `url` (same session cookies) until it stops answering 5xx, so the retry starts as
+        soon as staging recovers. Raises OpportunityFormServerError naming the last status if it
+        is still failing after FORM_RECOVERY_WAIT_MS."""
+        deadline = time.monotonic() + self.FORM_RECOVERY_WAIT_MS / 1000
+        while True:
+            try:
+                status = self.page.request.get(url, timeout=30000).status
+            except PlaywrightError as error:  # connection reset / timeout counts as not recovered
+                status = f"no response ({type(error).__name__})"
+            if isinstance(status, int) and status < 500:
+                return
+            if time.monotonic() >= deadline:
+                raise OpportunityFormServerError(
+                    f"Connect still answered the form URL with HTTP {status} after "
+                    f"{self.FORM_RECOVERY_WAIT_MS // 1000}s of polling"
+                )
+            self._step(f"Form URL answered HTTP {status}; polling again in {self.FORM_RECOVERY_POLL_MS // 1000}s")
+            self.page.wait_for_timeout(self.FORM_RECOVERY_POLL_MS)
+
+    def _form_page_state(self):
+        """What the page shows right now (title and the start of its text), for failure messages."""
+        try:
+            title = self.page.title()
+            body = " ".join(self.page.locator("body").inner_text(timeout=5000).split())[:150]
+        except Exception as error:  # diagnostics must never mask the real failure
+            return f"<page state unavailable: {type(error).__name__}>"
+        return f"title={title!r} text={body!r}"
 
     def _reopen_opportunity_form(self):
         """Re-open the form by URL (not reload, so a half-loaded page cannot hang it) and
         wait until the form is really there before anyone fills it. The app dropdowns are
         fetched from CommCare HQ on load and can sit on 'Loading...' for minutes; a fresh
         load is the only thing that retries that fetch. The fill steps then wait for the
-        learn/deliver app dropdowns to have options before selecting from them."""
-        self.page.goto(self.page.url, wait_until="commit", timeout=120000)
+        learn/deliver app dropdowns to have options before selecting from them.
+
+        A 5xx answer (Connect staging's '502 Bad Gateway') is reported with its status and
+        retried once the URL stops answering 5xx, instead of waiting 60s for a field that cannot appear."""
+        self._wait_until_form_url_serves(self.page.url)
+        response = self.page.goto(self.page.url, wait_until="commit", timeout=120000)
+        status = response.status if response else None
+        if status is not None and status >= 500:
+            raise OpportunityFormServerError(
+                f"Connect answered the form URL with HTTP {status} {response.status_text}; {self._form_page_state()}"
+            )
         self.page.wait_for_load_state("domcontentloaded", timeout=120000)
-        self.page.locator(self.OPP_NAME_INPUT).first.wait_for(state="visible", timeout=60000)
+        try:
+            self.page.locator(self.OPP_NAME_INPUT).first.wait_for(state="visible", timeout=60000)
+        except PlaywrightTimeoutError as error:
+            raise OpportunityFormServerError(
+                f"The form's name field never appeared (HTTP {status}); {self._form_page_state()}"
+            ) from error
 
     def create_opportunity_in_connect_page(self, data, learn_app, delivery_app, env, network_manager=None):
         self.page.wait_for_timeout(5000)
@@ -194,7 +249,7 @@ class ConnectOpportunitiesPage(BasePage):
                     self._reopen_opportunity_form()
                 opp_name = self.fill_opportunity_form(data, learn_app, delivery_app, env, network_manager)
                 break
-            except PlaywrightTimeoutError as error:  # only load/timeouts are retried
+            except (PlaywrightTimeoutError, OpportunityFormServerError) as error:  # only load/server errors are retried
                 # Log why each attempt failed: a retry used to hide it, leaving only the
                 # last timeout in the report.
                 last_error = error
