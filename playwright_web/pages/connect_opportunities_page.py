@@ -1,5 +1,7 @@
+import time
 from datetime import datetime
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages.base_page import BasePage
@@ -179,10 +181,31 @@ class ConnectOpportunitiesPage(BasePage):
         return opp_name
 
     FORM_ATTEMPTS = 4
-    # Pause before re-opening the form, growing with each retry (30s, 60s, 90s). Connect staging
-    # sometimes answers the form URL with '502 Bad Gateway' for a few minutes (seen on stage runs
-    # of test_olp_01_02_03); reloading straight away just gets the same error page.
-    FORM_RETRY_BACKOFF_MS = 30_000
+    # Connect staging sometimes answers the form URL with '502 Bad Gateway' for a few minutes
+    # (seen on stage runs of test_olp_01_02_03); reloading straight away gets the same error
+    # page. Before re-opening, poll the URL until it stops answering 5xx, within this bound.
+    FORM_RECOVERY_WAIT_MS = 300_000
+    FORM_RECOVERY_POLL_MS = 10_000
+
+    def _wait_until_form_url_serves(self, url):
+        """Poll `url` (same session cookies) until it stops answering 5xx, so the retry starts as
+        soon as staging recovers. Raises OpportunityFormServerError naming the last status if it
+        is still failing after FORM_RECOVERY_WAIT_MS."""
+        deadline = time.monotonic() + self.FORM_RECOVERY_WAIT_MS / 1000
+        while True:
+            try:
+                status = self.page.request.get(url, timeout=30000).status
+            except PlaywrightError as error:  # connection reset / timeout counts as not recovered
+                status = f"no response ({type(error).__name__})"
+            if isinstance(status, int) and status < 500:
+                return
+            if time.monotonic() >= deadline:
+                raise OpportunityFormServerError(
+                    f"Connect still answered the form URL with HTTP {status} after "
+                    f"{self.FORM_RECOVERY_WAIT_MS // 1000}s of polling"
+                )
+            self._step(f"Form URL answered HTTP {status}; polling again in {self.FORM_RECOVERY_POLL_MS // 1000}s")
+            self.page.wait_for_timeout(self.FORM_RECOVERY_POLL_MS)
 
     def _form_page_state(self):
         """What the page shows right now (title and the start of its text), for failure messages."""
@@ -193,7 +216,7 @@ class ConnectOpportunitiesPage(BasePage):
             return f"<page state unavailable: {type(error).__name__}>"
         return f"title={title!r} text={body!r}"
 
-    def _reopen_opportunity_form(self, attempt):
+    def _reopen_opportunity_form(self):
         """Re-open the form by URL (not reload, so a half-loaded page cannot hang it) and
         wait until the form is really there before anyone fills it. The app dropdowns are
         fetched from CommCare HQ on load and can sit on 'Loading...' for minutes; a fresh
@@ -201,8 +224,8 @@ class ConnectOpportunitiesPage(BasePage):
         learn/deliver app dropdowns to have options before selecting from them.
 
         A 5xx answer (Connect staging's '502 Bad Gateway') is reported with its status and
-        retried after a growing pause, instead of waiting 60s for a field that cannot appear."""
-        self.page.wait_for_timeout(self.FORM_RETRY_BACKOFF_MS * (attempt - 1))
+        retried once the URL stops answering 5xx, instead of waiting 60s for a field that cannot appear."""
+        self._wait_until_form_url_serves(self.page.url)
         response = self.page.goto(self.page.url, wait_until="commit", timeout=120000)
         status = response.status if response else None
         if status is not None and status >= 500:
@@ -223,7 +246,7 @@ class ConnectOpportunitiesPage(BasePage):
         for attempt in range(1, self.FORM_ATTEMPTS + 1):
             try:
                 if attempt > 1:
-                    self._reopen_opportunity_form(attempt)
+                    self._reopen_opportunity_form()
                 opp_name = self.fill_opportunity_form(data, learn_app, delivery_app, env, network_manager)
                 break
             except (PlaywrightTimeoutError, OpportunityFormServerError) as error:  # only load/server errors are retried
