@@ -7,19 +7,16 @@
 # Ids/strings are sourced from commcare-android (not commcare-core, which has no
 # Learn-specific code at all - "Learn app" is purely an org-authored CCZ, no
 # built-in gating):
-#   JobListConnectHomeAppsAdapter.java (connect_job_list_item.xml) - while a job's
-#     learning is <100%, its card shows btn_resume ("Resume"), same id/label the
-#     Deliver-side flows use. Tapping it does NOT open an app directly while the
-#     assessment is unpassed - ConnectJobsListsFragment.launchAppForJob() instead
-#     routes to the Learn Progress screen.
-#   ConnectLearningProgressFragment.java (fragment_connect_learning_progress.xml) -
-#     that screen's own action button is connect_learning_button, labelled
-#     "Continue Learning" (not installed yet -> "Download Learn App" first) while
-#     learningComplete is false. Its status text (connect_learning_status_text)
-#     reads "You have completed %d of %d lessons..." - this is the server's count
+#   Opportunity card (job_card_root, 2.65+) - tapping it while learning is
+#     unfinished opens the Learn Progress screen (btn_resume went in 2.65).
+#   view_connect_learn_progress.xml (2.65 and 2.66) - footer learn_progress_cta_bar
+#     ("Download App" until installed, then "Start"), sync card
+#     learn_progress_sync_card, and the "Modules Completed" bar whose count
+#     (progress_card_bar_count) reads "N of M". N is the server's count
 #     (ConnectJobLearningRecord rows), NOT local state, so it only advances after
-#     a real device->HQ->Connect sync round-trip - same shape as the relearn task
-#     flow's PENDING_WARNING wait.
+#     a real device->HQ->Connect sync round-trip.
+#   2.66 (commcare-android #4034) opens the Learn app straight to its menu, with no
+#     app home screen, and finishing a form returns to the Learn Progress screen.
 #
 # UNCONFIRMED (this test opportunity's specific Learn CCZ, only checkable live):
 #   - the module/form names (LEARN_MODULE/LEARN_FORM, set in mobile_workers.yaml) are
@@ -110,26 +107,36 @@ env:
           text: "OK"
           optional: true
 
-# --- Reach the Learn Progress screen (learning <100%, so Resume routes here
-# rather than opening an app directly) ---
+# --- Reach the Learn Progress screen ---
+# 2.65 dropped btn_resume and made the whole card the tap target; while learning is
+# unfinished it opens the Learn Progress screen (view_connect_learn_progress.xml,
+# 2.65 and 2.66), whose footer button reads "Download App" until the Learn app is
+# installed, then "Start".
 - tapOn:
-    id: "btn_resume"
+    text: "${OPPORTUNITY}"
 - extendedWaitUntil:
     visible:
-      id: "connect_learning_button"
+      id: "learn_progress_cta_bar"
     timeout: 60000
 
 # --- Open the Learn app (downloads it first if not installed) ---
 - tapOn:
-    id: "connect_learning_button"
+    text: "Download App|Start"
+# 2.65 opens the app's home screen; 2.66 (commcare-android #4034) skips it and
+# opens the app's menu, where ${LEARN_MODULE} is listed.
 - extendedWaitUntil:
     visible:
-      text: "Sync with Server"
+      text: "Sync with Server|${LEARN_MODULE}"
     timeout: 600000
 
 # --- Complete one Learn module/form (same module -> form -> answer -> next*
 # -> finish pattern as worker_relearn_task.yaml) ---
-- tapOn: "Start"
+- runFlow:
+    when:
+      visible:
+        text: "Sync with Server"
+    commands:
+      - tapOn: "Start"
 - tapOn: "${LEARN_MODULE}"
 - scrollUntilVisible:
     element:
@@ -152,32 +159,28 @@ env:
 - tapOn:
     id: "nav_btn_finish"
     optional: true
-- extendedWaitUntil:
-    visible:
-      text: "Sync with Server"
-    timeout: 120000
-- assertVisible:
-    text: ".*form sent to server.*"
-- tapOn: "Sync with Server"
-- extendedWaitUntil:
-    visible:
-      text: ".*Sync Successful.*|.*form sent to server.*"
-    timeout: 180000
+# Back on the app home screen (2.65) or the Learn Progress screen (2.66): the form
+# was sent, then sync so nothing stays queued.
+- runFlow: shared_app_sync.yaml
 
 # --- Confirm the Learn Progress screen reflects the new count once its own
 # sync round-trips through HQ -> Connect (server-side count, not local) ---
-- back
+# 2.65: Back from the app home screen to the Learn Progress screen.
+- runFlow:
+    when:
+      visible:
+        text: "Sync with Server"
+    commands:
+      - back
 - extendedWaitUntil:
     visible:
-      id: "connect_learning_button"
+      id: "learn_progress_sync_card"
     timeout: 60000
-- tapOn:
-    id: "btnSync"
+- runFlow: shared_opportunity_sync.yaml
+# The server-side count must have gone up, not merely re-rendered. The progress
+# card's count reads "N of M" (connect_progress_count_format).
 - extendedWaitUntil:
     visible:
-      id: "connect_learning_status_text"
+      id: "progress_card_bar_count"
+      text: "${LESSONS_COMPLETED_AFTER} of .*"
     timeout: 90000
-# The server-side count must have gone up, not merely re-rendered.
-- assertVisible:
-    id: "connect_learning_status_text"
-    text: ".*completed ${LESSONS_COMPLETED_AFTER} of.*"

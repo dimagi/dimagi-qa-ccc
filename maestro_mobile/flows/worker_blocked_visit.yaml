@@ -87,7 +87,12 @@ env:
 # in a shared parameterised subflow: `runFlow` with per-call `env:` is unproven on
 # Maestro 1.39.13, and every experiment here costs a full device run. The two blocks
 # now sit in different files - keep them in step by hand.
-- tapOn: "Start"
+# 2.65: Start on the app home screen. 2.66: the opportunity screen opens the app.
+- runFlow: shared_app_menu.yaml
+- extendedWaitUntil:
+    visible:
+      text: "${VISIT_MODULE}"
+    timeout: 120000
 - tapOn: "${VISIT_MODULE}"
 - scrollUntilVisible:
     element:
@@ -122,14 +127,6 @@ env:
 - tapOn:
     id: "nav_btn_finish"
     optional: true
-- extendedWaitUntil:
-    visible:
-      text: "Sync with Server"
-    timeout: 120000
-- assertVisible:
-    text: ".*form sent to server.*"
-- tapOn: "Sync with Server"
-- extendedWaitUntil:
-    visible:
-      text: ".*Sync Successful.*|.*form sent to server.*"
-    timeout: 180000
+# Back on the app home screen (2.65) or the opportunity screen (2.66): the form was
+# sent, then sync so nothing stays queued.
+- runFlow: shared_app_sync.yaml

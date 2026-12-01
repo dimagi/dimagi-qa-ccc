@@ -1,0 +1,32 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - never listed in TEST_FLOWS. On the opportunity's Delivery
+# dashboard or Learn progress screen (2.65 and 2.66), taps the sync card and waits until no form is left
+# unsent and the card reports a sync within the last minute.
+#
+# The card (ConnectSyncStatusCard: delivery_sync_card, or learn_progress_sync_card
+# on the Learn screen) reads "Press here to sync"
+# over "Last synced: <time>", plus "Forms pending: N" while forms are unsent
+# (OpportunitySyncCardState.kt). Once the app has been opened the time is the
+# app's last sync, a relative time ("0 minutes ago"); before that it is the
+# opportunity's ("Just Now").
+#
+# No env needed.
+- scrollUntilVisible:
+    element:
+      id: "delivery_sync_card|learn_progress_sync_card"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "delivery_sync_card|learn_progress_sync_card"
+# The app sync shows CommCare's sync progress dialog; let it open before checking.
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    notVisible:
+      text: ".*Forms pending.*"
+    timeout: 180000
+- extendedWaitUntil:
+    visible:
+      text: ".*Last synced: ([Jj]ust [Nn]ow|0 minutes ago|1 minute ago|In 0 minutes).*"
+    timeout: 180000
