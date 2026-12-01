@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages.base_page import BasePage
@@ -12,6 +14,7 @@ class ConnectHomePage(BasePage):
     AUTHORIZE_SELECT_ALL = locators.get("connect_home_page", "authorize_select_all")
     OPPORTUNITIES_NAVBAR_LINK = locators.get("connect_home_page", "opportunities_navbar_item")
     PROGRAMS_NAVBAR_LINK = locators.get("connect_home_page", "programs_navbar_item")
+    THIRD_PARTY_LOGIN_FAILURE = locators.get("connect_home_page", "third_party_login_failure")
     ORGANIZATION_CONTAINER = locators.get("connect_home_page", "organization_container")
     ORGANIZATION_DROPDOWN = locators.get("connect_home_page", "organization_dropdown")
     ORGANIZATION_NAME = locators.get("connect_home_page", "organization_name")
@@ -24,13 +27,37 @@ class ConnectHomePage(BasePage):
         self.click(self.PROGRAMS_NAVBAR_LINK)
         self.page.wait_for_url("**/program/**")
 
+    SIGNIN_ATTEMPTS = 3
+
     def signin_to_connect_page_using_cchq(self):
-        try:
-            self.click(self.LOGIN_WITH_CC_HQ)
-        except Exception:
-            print("Login with CommCareHQ button not shown - continuing")
-        self._authorize_if_prompted()
+        """Log in to Connect through CommCare HQ. Connect staging sometimes ends the OAuth round
+        trip on 'Third-Party Login Failure' (seen as 30s timeouts waiting for the Opportunities link
+        in several tests of one run); the account is fine, so start the login again from Connect's
+        root instead of failing the test."""
+        for attempt in range(1, self.SIGNIN_ATTEMPTS + 1):
+            try:
+                self.click(self.LOGIN_WITH_CC_HQ)
+            except Exception:
+                print("Login with CommCareHQ button not shown - continuing")
+            self._authorize_if_prompted()
+            if not self._third_party_login_failed():
+                break
+            self._step(f"Connect login attempt {attempt}/{self.SIGNIN_ATTEMPTS} ended on 'Third-Party Login Failure'")
+            if attempt == self.SIGNIN_ATTEMPTS:
+                raise AssertionError(
+                    f"Connect login via CommCare HQ ended on 'Third-Party Login Failure' {self.SIGNIN_ATTEMPTS} times"
+                )
+            parts = urlsplit(self.page.url)
+            self.page.wait_for_timeout(5000 * attempt)
+            self.page.goto(f"{parts.scheme}://{parts.netloc}/", wait_until="domcontentloaded", timeout=90000)
         self.click_organizations_in_sidebar()
+
+    def _third_party_login_failed(self):
+        try:
+            self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE).first.wait_for(state="visible", timeout=3000)
+            return True
+        except PlaywrightTimeoutError:
+            return False
 
     def _authorize_if_prompted(self):
         """Clear CommCare HQ's OAuth consent screen if it appears.
