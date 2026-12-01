@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -11,6 +12,10 @@ from pages.connect_workers_page import ConnectWorkersPage
 from utils.helpers import poll_until
 
 POLL_SECONDS = 30
+# Gap between a device session ending and the web rollback. The server hands a
+# notification to the next sign-in only if no install received it, and the last
+# session's install can still take a push for a while after the session ends.
+ROLLBACK_GAP_SECONDS = 180
 
 
 # Device sessions on BrowserStack, about an hour a run. Each run creates an
@@ -200,6 +205,9 @@ def test_e2e_ldvp(page, test_data, config, settings):
     run_device_flow(["ldvp_decline_confirm.yaml"], SECOND_PAYMENT=second, TRANSFERRED=want + second)
 
     # --- 11. WEB: roll the second payment back (from the Last-paid history popup) ---
+    # Wait first so the rollback push is not delivered to the last session's install.
+    print(f"STEP [LDVP] Waiting {ROLLBACK_GAP_SECONDS}s after the device session before the rollback")
+    time.sleep(ROLLBACK_GAP_SECONDS)
     reload_payments()
     workers.click_last_paid_and_verify_history(worker_name)
     workers.rollback_last_payment()
