@@ -130,9 +130,10 @@ appId: org.commcare.dalvik
         text: "Sync with Server"
     commands:
       - back
+      # The top card: the sync card is below the fold, and "visible" means on screen.
       - extendedWaitUntil:
           visible:
-            id: "delivery_sync_card"
+            id: "delivery_progress_card"
           timeout: 60000
 
 # --- The pending-task warning must be showing (TC-E2E-006, first half) ---
@@ -176,7 +177,7 @@ appId: org.commcare.dalvik
 - runFlow:
     when:
       visible:
-        id: "delivery_sync_card"
+        id: "delivery_progress_card"
     commands:
       - repeat:
           while:

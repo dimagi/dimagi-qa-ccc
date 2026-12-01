@@ -158,12 +158,12 @@ env:
 - runFlow:
     when:
       notVisible:
-        text: "Sync with Server|Press here to sync"
+        id: "home_gridview_buttons|delivery_progress_card"
     commands:
       - launchApp
 - extendedWaitUntil:
     visible:
-      text: "Sync with Server|Press here to sync"
+      id: "home_gridview_buttons|delivery_progress_card"
     timeout: 60000
 # --- The warning must be gone, replaced by the success message (TC-E2E-006) ---
 # Now that Connect has confirmed completion, a sync actually fetches fresh state.
@@ -249,7 +249,7 @@ env:
           text: "${OPPORTUNITY}"
       - extendedWaitUntil:
           visible:
-            id: "delivery_sync_card"
+            id: "delivery_progress_card"
           timeout: 60000
 # --- Delivery visit #2, submitted with no task outstanding (TC-E2E-003) ---
 # Same form, a different entity, so the two visits are told apart by entity name on

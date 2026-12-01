@@ -12,9 +12,12 @@ appId: org.commcare.dalvik
 #   and "Last synced: ..." with the app's last sync time.
 #
 # No env needed.
+# Ids at the top of each screen: the sync card is below the fold, and "visible"
+# means on screen. home_gridview_buttons = 2.65 app home; the progress cards =
+# 2.66 Delivery dashboard / Learn progress screen.
 - extendedWaitUntil:
     visible:
-      text: "Sync with Server|Press here to sync"
+      id: "home_gridview_buttons|delivery_progress_card|learn_progress_card"
     timeout: 120000
 
 # 2.65
@@ -35,6 +38,6 @@ appId: org.commcare.dalvik
 - runFlow:
     when:
       visible:
-        text: "Press here to sync"
+        id: "delivery_progress_card|learn_progress_card"
     commands:
       - runFlow: shared_opportunity_sync.yaml
