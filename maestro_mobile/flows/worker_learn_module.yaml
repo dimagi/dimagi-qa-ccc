@@ -85,6 +85,9 @@ env:
           timeout: 120000
 - tapOn:
     id: "connect_login_button"
+# 2.66's "Complete Your Profile" dialog covers the list, and on stage the list
+# sometimes loads empty: dismiss / refresh until a card shows.
+- runFlow: shared_connect_list_ready.yaml
 - extendedWaitUntil:
     visible:
       id: "rvJobList"

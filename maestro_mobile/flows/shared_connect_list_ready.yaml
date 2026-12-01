@@ -1,0 +1,47 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - invoked via runFlow right after tapping "Go to Connect menu"
+# (connect_login_button), never listed in TEST_FLOWS. Leaves the opportunity
+# list on screen with at least one card loaded and nothing covering it.
+#
+# Two things used to stop the list from showing (map_10/map_11, 2026-11-26 to 30):
+#
+# 1. App 2.66 (commcare-android #4062, 30 Nov) shows a "Complete Your Profile"
+#    dialog over Connect screens while the PersonalID profile's demographic
+#    fields are empty (DemographicPromptDialog). Every run starts from a fresh
+#    install, so it shows every time; the cards behind it are not visible to
+#    Maestro. "Remind me Later" (demographic_prompt_decline) snoozes it for 24h.
+# 2. On stage the list sometimes stays empty after 60s (the opportunities fetch
+#    never lands; BrowserStack video of run 46398147968, map_11, on 2.65). The
+#    toolbar sync icon (action_sync) fetches again.
+#
+# No env needed, so callers don't have to pass any: a card is matched by its
+# id (job_card_root, the same on 2.65 and 2.66), not by opportunity name.
+
+# A card, or the 2.66 dialog in front of the cards.
+- extendedWaitUntil:
+    visible:
+      id: "org.commcare.dalvik:id/job_card_root|org.commcare.dalvik:id/demographic_prompt_decline"
+    timeout: 60000
+    optional: true
+- runFlow: shared_dismiss_profile_prompt.yaml
+
+# Empty list: fetch the opportunities once more.
+- runFlow:
+    when:
+      notVisible:
+        id: "org.commcare.dalvik:id/job_card_root"
+    commands:
+      - tapOn:
+          id: "org.commcare.dalvik:id/action_sync"
+      - extendedWaitUntil:
+          visible:
+            id: "org.commcare.dalvik:id/job_card_root|org.commcare.dalvik:id/demographic_prompt_decline"
+          timeout: 60000
+          optional: true
+      - runFlow: shared_dismiss_profile_prompt.yaml
+
+- extendedWaitUntil:
+    visible:
+      id: "org.commcare.dalvik:id/job_card_root"
+    timeout: 30000
