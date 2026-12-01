@@ -9,6 +9,11 @@ from utils.helpers import LocatorLoader
 locators = LocatorLoader()
 
 
+class OpportunityFormServerError(Exception):
+    """The Create Opportunity form could not be (re)opened because Connect answered with an error
+    page (e.g. 502 Bad Gateway) or the form never rendered."""
+
+
 class ConnectOpportunitiesPage(BasePage):
     OPP_NAME_INPUT = locators.get("connect_opportunities_page", "name_input")
     OPP_CURRENCY_INPUT = locators.get("connect_opportunities_page", "currency_input")
@@ -173,17 +178,44 @@ class ConnectOpportunitiesPage(BasePage):
         self.enter_passing_score_in_opportunity(data["passing_score"])
         return opp_name
 
-    FORM_ATTEMPTS = 3
+    FORM_ATTEMPTS = 4
+    # Pause before re-opening the form, growing with each retry (30s, 60s, 90s). Connect staging
+    # sometimes answers the form URL with '502 Bad Gateway' for a few minutes (seen on stage runs
+    # of test_olp_01_02_03); reloading straight away just gets the same error page.
+    FORM_RETRY_BACKOFF_MS = 30_000
 
-    def _reopen_opportunity_form(self):
+    def _form_page_state(self):
+        """What the page shows right now (title and the start of its text), for failure messages."""
+        try:
+            title = self.page.title()
+            body = " ".join(self.page.locator("body").inner_text(timeout=5000).split())[:150]
+        except Exception as error:  # diagnostics must never mask the real failure
+            return f"<page state unavailable: {type(error).__name__}>"
+        return f"title={title!r} text={body!r}"
+
+    def _reopen_opportunity_form(self, attempt):
         """Re-open the form by URL (not reload, so a half-loaded page cannot hang it) and
         wait until the form is really there before anyone fills it. The app dropdowns are
         fetched from CommCare HQ on load and can sit on 'Loading...' for minutes; a fresh
         load is the only thing that retries that fetch. The fill steps then wait for the
-        learn/deliver app dropdowns to have options before selecting from them."""
-        self.page.goto(self.page.url, wait_until="commit", timeout=120000)
+        learn/deliver app dropdowns to have options before selecting from them.
+
+        A 5xx answer (Connect staging's '502 Bad Gateway') is reported with its status and
+        retried after a growing pause, instead of waiting 60s for a field that cannot appear."""
+        self.page.wait_for_timeout(self.FORM_RETRY_BACKOFF_MS * (attempt - 1))
+        response = self.page.goto(self.page.url, wait_until="commit", timeout=120000)
+        status = response.status if response else None
+        if status is not None and status >= 500:
+            raise OpportunityFormServerError(
+                f"Connect answered the form URL with HTTP {status} {response.status_text}; {self._form_page_state()}"
+            )
         self.page.wait_for_load_state("domcontentloaded", timeout=120000)
-        self.page.locator(self.OPP_NAME_INPUT).first.wait_for(state="visible", timeout=60000)
+        try:
+            self.page.locator(self.OPP_NAME_INPUT).first.wait_for(state="visible", timeout=60000)
+        except PlaywrightTimeoutError as error:
+            raise OpportunityFormServerError(
+                f"The form's name field never appeared (HTTP {status}); {self._form_page_state()}"
+            ) from error
 
     def create_opportunity_in_connect_page(self, data, learn_app, delivery_app, env, network_manager=None):
         self.page.wait_for_timeout(5000)
@@ -191,10 +223,10 @@ class ConnectOpportunitiesPage(BasePage):
         for attempt in range(1, self.FORM_ATTEMPTS + 1):
             try:
                 if attempt > 1:
-                    self._reopen_opportunity_form()
+                    self._reopen_opportunity_form(attempt)
                 opp_name = self.fill_opportunity_form(data, learn_app, delivery_app, env, network_manager)
                 break
-            except PlaywrightTimeoutError as error:  # only load/timeouts are retried
+            except (PlaywrightTimeoutError, OpportunityFormServerError) as error:  # only load/server errors are retried
                 # Log why each attempt failed: a retry used to hide it, leaving only the
                 # last timeout in the report.
                 last_error = error
