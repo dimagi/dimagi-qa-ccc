@@ -146,18 +146,24 @@ env:
           visible: { text: "Download App|Start" }
           timeout: 60000
       - tapOn: { text: "Download App|Start" }
+# 2.65 lands on the app's home screen (Start / Sync with Server). 2.66
+# (commcare-android #4034) skips it and opens the app's first menu, where
+# "${MODULE}" is listed; its first launch logs in, which downloads the cases.
 - extendedWaitUntil:
-    visible: { text: "Sync with Server" }
+    visible: { text: "Sync with Server|${MODULE}" }
     timeout: 600000
 
-# Sync so the seeded geo cases are present before opening the list.
-- tapOn: { text: "Sync with Server" }
-- extendedWaitUntil:
-    visible: { text: ".*Sync Successful.*|.*Sync Complete.*|.*up to date.*" }
-    timeout: 180000
+# 2.65 only: sync so the seeded geo cases are present, then open the menu.
+- runFlow:
+    when: { visible: { text: "Sync with Server" } }
+    commands:
+      - tapOn: { text: "Sync with Server" }
+      - extendedWaitUntil:
+          visible: { text: ".*Sync Successful.*|.*Sync Complete.*|.*up to date.*" }
+          timeout: 180000
+      - tapOn: { text: "Start" }
 
 # --- 3. Case List -> follow-up list -> View on Map ---
-- tapOn: { text: "Start" }
 - tapOn: { text: "${MODULE}" }
 - tapOn: { text: "${CASE_LIST_MENU}" }
 - extendedWaitUntil:
