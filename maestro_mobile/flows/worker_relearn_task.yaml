@@ -169,11 +169,14 @@ env:
 # Now that Connect has confirmed completion, a sync actually fetches fresh state.
 # 2.65: sync from the app home screen, then open the delivery Dashboard tab with
 # "View Job Status". 2.66 is already on that Dashboard (no app home screen).
+# output.fromAppHome records which, for the Back step after the checks below.
+- evalScript: ${output.fromAppHome = false}
 - runFlow:
     when:
       visible:
         text: "Sync with Server"
     commands:
+      - evalScript: ${output.fromAppHome = true}
       - tapOn: "Sync with Server"
       - extendedWaitUntil:
           visible:
@@ -219,38 +222,23 @@ env:
     timeout: 120000
 # 2.65 only: the same pair on the app home screen's job tile
 # (cv_relearn_tasks_pending in view_progress_job_card.xml). 2.66 has no app home
-# screen for Connect apps, so the Dashboard is the only place.
-- back
+# screen for Connect apps, so the Dashboard is the only place - and visit #2
+# starts from it, so 2.66 stays put. No Back there: after the form, the
+# opportunity screen is the bottom of CommCare's back stack, so Back closes the
+# app (1 Dec 2.66 run).
 - runFlow:
     when:
-      visible:
-        text: "Sync with Server"
+      true: ${output.fromAppHome}
     commands:
+      - back
+      - extendedWaitUntil:
+          visible:
+            text: "Sync with Server"
+          timeout: 30000
       - assertNotVisible:
           text: ".*${PENDING_WARNING}.*"
       - assertVisible:
           text: ".*${COMPLETED_MESSAGE}.*"
-# 2.66: Back left the opportunity screen for the list; reopen it for the visit.
-- runFlow:
-    when:
-      notVisible:
-        text: "Sync with Server"
-    commands:
-      - extendedWaitUntil:
-          visible:
-            id: "rvJobList"
-          timeout: 30000
-      - scrollUntilVisible:
-          element:
-            text: "${OPPORTUNITY}"
-          direction: DOWN
-          timeout: 20000
-      - tapOn:
-          text: "${OPPORTUNITY}"
-      - extendedWaitUntil:
-          visible:
-            id: "delivery_progress_card"
-          timeout: 60000
 # --- Delivery visit #2, submitted with no task outstanding (TC-E2E-003) ---
 # Same form, a different entity, so the two visits are told apart by entity name on
 # web. This one must not pick up the pending_task flag. Mirrors the block above -
