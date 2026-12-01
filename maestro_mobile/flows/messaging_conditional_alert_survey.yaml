@@ -130,13 +130,20 @@ env:
           timeout: 60000
       - tapOn:
           text: "Download App|Start"
+# 2.65 opens the app's home screen; 2.66 (commcare-android #4034) skips it and
+# opens the app's menu, where ${VISIT_MODULE} is listed.
 - extendedWaitUntil:
     visible:
-      text: "Sync with Server"
+      text: "Sync with Server|${VISIT_MODULE}"
     timeout: 600000
 
 # --- Submit the form that fires the alert ---
-- tapOn: "Start"
+# 2.65: Start on the app home screen. 2.66: the opportunity screen opens the app.
+- runFlow: shared_app_menu.yaml
+- extendedWaitUntil:
+    visible:
+      text: "${VISIT_MODULE}"
+    timeout: 120000
 - tapOn: "${VISIT_MODULE}"
 - scrollUntilVisible:
     element:
@@ -173,17 +180,21 @@ env:
 - tapOn:
     id: "nav_btn_finish"
     optional: true
-- extendedWaitUntil:
-    visible:
-      text: "Sync with Server"
-    timeout: 120000
-- assertVisible:
-    text: ".*form sent to server.*"
-- tapOn: "Sync with Server"
-- extendedWaitUntil:
-    visible:
-      text: ".*Sync Successful.*|.*form sent to server.*"
-    timeout: 180000
+# Back on the app home screen (2.65) or the opportunity screen (2.66): the form was
+# sent, then sync so nothing stays queued.
+- runFlow: shared_app_sync.yaml
+# 2.66 leaves the opportunity screen up, which has a back arrow rather than the
+# drawer button (the opportunity list is beneath it). Back to the list, which has it.
+- runFlow:
+    when:
+      visible:
+        id: "delivery_sync_card"
+    commands:
+      - back
+      - extendedWaitUntil:
+          visible:
+            id: "rvJobList"
+          timeout: 30000
 
 # --- The alert must fire and reach the channel ---
 # The submission travels device -> CommCare HQ -> the messaging rule -> ConnectID
