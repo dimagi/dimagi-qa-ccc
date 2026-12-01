@@ -5,24 +5,9 @@ env:
   USERNAME: "Deb Test 161202"
   BACKUP_CODE: "742605"
 ---
-# Since PersonalID's CCCT-2918/CCCT-2969 (connect-id, shipped to prod 20 Nov 2026)
-# a locked account stays ACTIVE and only its backup code is locked. The name step
-# therefore no longer refuses it: the app goes on to "Confirm Backup Code" like any
-# returning user, and the lock is reported when a code is submitted
-# (connect-id users/views.py _verify_backup_code checks is_locked before the code).
-# The old flow asserted the message straight after the name step, which is why it
-# failed from 20 Nov on both environments with the account sitting on the
-# backup-code screen.
-#
-# The account's REAL backup code is entered on purpose. is_locked is checked first,
-# so the code is never compared and no failed attempt is counted; and if the
-# account were ever unlocked, the real code would sign it in and this flow would
-# fail loudly instead of quietly locking the account again.
-#
-# The fixture must have NO email. With an email on file, commcare-android
-# (PersonalIdBackupCodeFragment.handleLockedBackupCode, 2.65+) shows a toast
-# "Your backup code has been locked. Please verify your email..." and moves to
-# email recovery instead of this message.
+# A locked account now reaches the backup-code screen; the lock shows on submit.
+# The real code is used, so no failed attempt is counted.
+# The fixture must have no email, or the app moves to email recovery instead.
 - launchApp:
     clearState: true
 - runFlow: shared_login_signup.yaml
