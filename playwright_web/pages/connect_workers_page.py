@@ -241,6 +241,33 @@ class ConnectWorkersPage(BasePage):
         rows = [r.strip() for r in self.page.locator(self.WORKER_VISIT_ROWS).all_inner_texts()]
         return [r for r in rows if r]
 
+    # Connect's Tasks-era Visits table (UserVisitVerificationTable, on staging by
+    # 30 Nov 2026) excludes the Status column: the status is only an icon whose
+    # tooltip text sits in an x-tooltip.raw attribute, so it never reaches the row's
+    # inner text. These map the tooltips back to the old status words, so a caller
+    # matching "Approved" / "Pending" / "Rejected" works on either table. Over Limit
+    # needs no entry - that table prints it in the Flags column as "over limit".
+    VISIT_ICON_TOOLTIP_STATUS = {
+        "auto-approved": "Approved",
+        "manually approved by nm": "Approved",
+        "waiting for nm review": "Pending",
+        "rejected by nm": "Rejected",
+    }
+
+    def _visit_row_icon_statuses(self, entity_name):
+        """Statuses shown only as icon tooltips on the row mentioning `entity_name`."""
+        row = self.page.locator(self.WORKER_VISIT_ROWS).filter(has_text=entity_name).first
+        tooltips = row.evaluate(
+            "r => Array.from(r.querySelectorAll('*'))"
+            ".map(e => e.getAttribute('x-tooltip.raw')).filter(Boolean)"
+        )
+        statuses = []
+        for tooltip in tooltips:
+            status = self.VISIT_ICON_TOOLTIP_STATUS.get(tooltip.strip().lower())
+            if status and status not in statuses:
+                statuses.append(status)
+        return statuses
+
     def wait_for_visit(self, entity_name, timeout_seconds=900, poll_seconds=20):
         """Reload the Visits tab until a row mentions `entity_name`; return its text.
 
@@ -260,6 +287,11 @@ class ConnectWorkersPage(BasePage):
             match = next((r for r in rows if entity_name in r), None)
             self._step(f"Visit check {attempt} for '{entity_name}': {len(rows)} row(s)")
             if match:
+                # Appended rather than returned separately so callers keep reading one
+                # string; on the old table there are no such icons and nothing changes.
+                icon_statuses = self._visit_row_icon_statuses(entity_name)
+                if icon_statuses:
+                    match = f"{match}\tStatus: {', '.join(icon_statuses)}"
                 self._step(f"Visit row found: {match!r}")
                 return match
             if time.monotonic() >= deadline:
