@@ -338,7 +338,7 @@ def test_opd_28_microplanning_work_areas_tab(session, test_data, config):
 # permanent skip.
 
 
-def test_opd_37_add_workers_hidden_when_ended(session, test_data, config):
+def test_opd_37_add_workers_hidden_when_ended(session, test_data, config, record_property):
     """OD_37: 'Add Connect Workers' is hidden once the opportunity has ended. The menu
     checks has_ended (end date in the past, compared in UTC by the server), so the guard
     is the End Date, not the badge: 'Inactive' means the opp is deactivated or archived,
@@ -350,7 +350,17 @@ def test_opd_37_add_workers_hidden_when_ended(session, test_data, config):
     slug = _opd(test_data, "org_slug", config)
     if not opp_id:
         skip_needs_data("OPD.ended_opp_id not configured")
-    dash.goto_opp(base, slug, opp_id)
+    if config.env == "stage":
+        # Self-seeding, staging only. Connect's nightly auto_deactivate_ended_opportunities
+        # (opportunity/tasks.py, 00:00, migration 0118) deactivates every opportunity whose end
+        # date is 30 or more days in the past, so this fixture (ended 2026-09-05) is Inactive
+        # by design most mornings and is reactivated here on nearly every staging run.
+        # Never on prod: adding a prod fixture later must not make every run edit a prod opportunity.
+        if dash.ensure_active(base, slug, opp_id, test_data.get("OPD")["inactive_status_label"]):
+            dash._step(f"OD_37 fixture {opp_id} was Inactive (nightly auto-deactivation) and was reactivated")
+            record_property("fixture_reactivated", opp_id)
+    else:
+        dash.goto_opp(base, slug, opp_id)
     end_text = dash.end_date_text()
     assert end_text, "The fixture opp page shows no End Date, so it cannot be told whether it has ended"
     date_format = test_data.get("OPD")["end_date_format"]
