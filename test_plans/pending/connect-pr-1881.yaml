@@ -1,0 +1,28 @@
+connect_pr: 1881
+title: "ci: dispatch the QA agent on PR events and after prod deploys"
+jira: []                   # no Jira key in the PR title, body or branch
+epic: null
+feature_plan: null
+classification: internal_only
+qa_plan_from_pr: |
+  QA will not be performed for this change. Below is the testing plan for reference:
+
+  - [ ] Open this PR as non-draft and check that the `QA agent` workflow runs and
+    `qa_agent_from_pr.yaml` starts in `dimagi-qa-ccc` with `event=pull_request.opened`
+  - [ ] Approve a PR and check that the dispatch sends `event=pull_request_review.submitted`
+  - [ ] Leave a comment-only review and check that the job is skipped
+  - [ ] After the next prod deploy, check that `qa_pending_cleanup.yaml` starts in `dimagi-qa-ccc`
+
+# Scenario A: no existing script is affected. The diff only touches GitHub Actions
+# workflow YAML (.github/workflows/deploy.yml, .github/workflows/qa-agent.yml), not
+# Connect application code. The impact check found no locator anchors disappearing.
+updated_scripts: []
+
+# Scenario B: nothing for the Playwright web/mobile suite to cover. The change adds
+# `gh workflow run` dispatches into dimagi-qa-ccc and has no user-facing surface; its
+# QA plan is GitHub Actions behaviour, exercised only by CI events, not the UI suite.
+new_cases: []
+
+skipped:
+  - .github/workflows/qa-agent.yml, new CI workflow that dispatches qa_agent_from_pr.yaml on PR events; no user-facing change
+  - .github/workflows/deploy.yml, adds a qa_pending_cleanup.yaml dispatch to the prod running-qa-test job; CI only, no user-facing change
