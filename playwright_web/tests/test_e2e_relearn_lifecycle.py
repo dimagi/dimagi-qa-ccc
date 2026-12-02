@@ -15,7 +15,7 @@ from utils.skips import skip_needs_data
 # to cost too much device time, restoring @pytest.mark.on_demand here (and adding
 # it to test_messaging_hybrid.py) puts the old behaviour back - the pytest.ini
 # marker and the workflow's PYTEST_MARKERS wiring are both still in place.
-def test_e2e_relearn_lifecycle(page, test_data, config, settings):
+def test_e2e_relearn_lifecycle(page, test_data, config, settings, record_property):
     """P2-A - assign on web, complete on a real device, verify on web.
 
     Web assigns the re-learn task, a Maestro flow on a BrowserStack device has
@@ -100,6 +100,7 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
         tasks.delete_tasks_for_workers([worker_name])
 
     tasks.create_task(task_type, worker_name, due_in_days=7)
+    record_property("create_task_retries", tasks.create_task_retries)
     tasks.verify_success_message("Task created successfully")
     tasks.verify_task_row(worker_name, task_type, status="To Do")
 
@@ -207,6 +208,7 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
     # that makes the whole tasking suite re-runnable against a single worker, so
     # it is worth asserting rather than assuming.
     tasks.create_task(task_type, worker_name, due_in_days=7)
+    record_property("create_task_retries", tasks.create_task_retries)
     tasks.verify_success_message("Task created successfully")
     tasks.verify_task_row(worker_name, task_type, status="To Do")
     print("STEP [Hybrid] Same task type re-assigned after completion")
