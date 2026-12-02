@@ -234,6 +234,12 @@ def _save_summary_charts(stats: dict) -> None:
     skipped = stats.get("skipped", 0)
     reruns  = stats.get("reruns",  0)
 
+    if passed + failed + skipped == 0:
+        # Nothing ran (e.g. a collection error): matplotlib's pie raises on all-zero sizes, which
+        # turned a clear "1 error during collection" into an unrelated sessionfinish traceback.
+        print("[charts] No passed/failed/skipped tests - skipping chart generation.")
+        return
+
     # Donut pie chart
     fig, ax = plt.subplots()
     wedges, _ = ax.pie(
