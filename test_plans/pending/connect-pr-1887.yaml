@@ -1,0 +1,96 @@
+connect_pr: 1887
+title: Add an invoice detail endpoint and invoice fields to the v2 invoice list
+jira: [CI-1077]
+epic: null                 # CI-1077 (Bug) has no parent epic in the fetched ticket
+feature_plan: null
+classification: feature    # new data-export API endpoint + new v2 list fields
+qa_plan_from_pr: |
+  **No QA will be done for this change.** The tests above cover it.
+
+# Scenario A: nothing to update. The change is to the data_export REST API
+# (/export/opportunity/<id>/invoice/...), which the Playwright/Selenium UI suites
+# do not exercise. The impact check finds no locator anchors removed, and the PR
+# makes no UI change, so no existing script breaks. The large first commit only
+# splits backend unit tests (test_invoice_line_items.py) into four files with no
+# behaviour change (see skipped).
+updated_scripts: []
+
+# Scenario B: a new, user-facing (data-engineer-facing) API surface that no script
+# covers. The web/mobile suites have no API-request harness and service-delivery
+# invoices with line items are not seeded (the Invoices List page suite defers
+# exactly this data: Invoice_18/19/20/29), so these are manual for now. The core
+# intent of CI-1077 is that the API numbers match the invoice review page UI.
+new_cases:
+  - id: TC-INVOICE-NEW-1
+    plan_tab: Invoices List page
+    description: Invoice detail endpoint returns one invoice with its line items, matching the review page
+    steps:
+      - Note the FLW Pay, Org Pay, Number Approved and Total for each line item on a
+        service-delivery invoice's review page in the web UI (its payment_invoice_id is the
+        UUID in the review page URL).
+      - "With an API token that has the export scope, GET /api/.../export/opportunity/<opp_id>/invoice/<invoice_id>/
+        where <invoice_id> is that payment_invoice_id."
+    expected: >-
+      200 with the invoice's invoice_id, status, start_date, end_date and exchange_rate_value,
+      and a line_items array. Each line item has month, payment_unit_id, payment_unit_name,
+      number_approved, late_delta_units, flw_amount_local/usd, org_amount_local/usd,
+      total_amount_local/usd and exchange_rate_value. FLW pay, org pay, total and number
+      approved equal the values shown on the review page, and total = flw + org.
+    automation: manual       # API surface; no API harness in the suite and line-item data not seeded
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-2
+    plan_tab: Invoices List page
+    description: v2 invoice list adds invoice_id, status, period and the exchange rate value
+    steps:
+      - "GET /api/.../export/opportunity/<opp_id>/invoice/ requesting v2 (Accept header version=2.0),
+        for an opportunity that has at least one invoice."
+      - Take an invoice_id from the results and call the detail endpoint from TC-INVOICE-NEW-1.
+    expected: >-
+      200 paginated JSON (next/results). Each row adds invoice_id, status, start_date, end_date and
+      exchange_rate_value (the rate itself), while exchange_rate stays the rate record's id as in v1.
+      No line_items on the list rows. The invoice_id resolves on the detail endpoint.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-3
+    plan_tab: Invoices List page
+    description: v1 CSV invoice export is unchanged
+    steps:
+      - "GET /api/.../export/opportunity/<opp_id>/invoice/ with no version (default v1)."
+    expected: >-
+      200 CSV with exactly the original columns in order - opportunity_id, amount, amount_usd, date,
+      invoice_number, service_delivery, exchange_rate - with exchange_rate still the rate record's id
+      and no new fields or line items.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-4
+    plan_tab: Invoices List page
+    description: A custom (non service-delivery) invoice has no line items
+    steps:
+      - Call the detail endpoint (TC-INVOICE-NEW-1) for a Custom invoice's payment_invoice_id.
+    expected: 200 with the invoice fields and line_items equal to an empty list.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-5
+    plan_tab: Invoices List page
+    description: Detail endpoint access control - 404 for the wrong opportunity or no access
+    steps:
+      - Call the detail endpoint with an <opp_id> the token cannot access.
+      - "Call the detail endpoint with a valid <opp_id> the token can access, but an <invoice_id>
+        that belongs to a different opportunity."
+    expected: >-
+      404 in both cases - the caller never learns the invoice exists, and an invoice is only
+      returned under the opportunity it belongs to.
+    automation: manual
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/opportunity/tests/* refactor - splits test_invoice_line_items.py into
+    test_invoice_billable.py, test_invoice_billing.py, test_invoice_money.py, invoice_helpers.py
+    and conftest.py; the PR's own backend unit tests, no behaviour change (56 tests before and after).
+  - commcare_connect/data_export/tests/test_views.py - the PR's own backend unit tests for the two views.
+  - commcare_connect/opportunity/tests/test_tables.py - one-line backend unit test for LineItem.payment_unit_id.
