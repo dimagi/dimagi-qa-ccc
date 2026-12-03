@@ -1,0 +1,43 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - never listed in TEST_FLOWS. Run right after a form is finished:
+# waits for the screen the app returns to, checks the form went to the server,
+# and syncs so nothing stays queued.
+#
+# - 2.65: the app's home screen. Its Sync tile says "form sent to server", and
+#   "Sync with Server" syncs.
+# - 2.66 (commcare-android #4034): the opportunity screen, which sends the form
+#   itself. Its sync card ("Press here to sync", delivery_sync_card) syncs the
+#   opportunity and the app; it shows "Forms pending: N" while forms are unsent
+#   and "Last synced: ..." with the app's last sync time.
+#
+# No env needed.
+# Ids at the top of each screen: the sync card is below the fold, and "visible"
+# means on screen. home_gridview_buttons = 2.65 app home; the progress cards =
+# 2.66 Delivery dashboard / Learn progress screen.
+- extendedWaitUntil:
+    visible:
+      id: "home_gridview_buttons|delivery_progress_card|learn_progress_card"
+    timeout: 120000
+
+# 2.65
+- runFlow:
+    when:
+      visible:
+        text: "Sync with Server"
+    commands:
+      - assertVisible:
+          text: ".*form sent to server.*"
+      - tapOn: "Sync with Server"
+      - extendedWaitUntil:
+          visible:
+            text: ".*Sync Successful.*|.*form sent to server.*"
+          timeout: 180000
+
+# 2.66
+- runFlow:
+    when:
+      visible:
+        id: "delivery_progress_card|learn_progress_card"
+    commands:
+      - runFlow: shared_opportunity_sync.yaml

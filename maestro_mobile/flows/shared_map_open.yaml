@@ -117,26 +117,18 @@ env:
           timeout: 15000
 
 # --- 2. Open the Connect opportunity's deliver app ---
+- extendedWaitUntil:
+    visible: { id: "org.commcare.dalvik:id/connect_login_button" }
+    timeout: 30000
+- tapOn: { id: "org.commcare.dalvik:id/connect_login_button" }
+# 2.66's "Complete Your Profile" dialog covers the list, and on stage the list
+# sometimes loads empty: dismiss / refresh until a card shows.
+- runFlow: shared_connect_list_ready.yaml
 # Connect menu: find the opportunity card and resume it. Resume downloads the
 # deliver app on a fresh install, so allow a long wait for the home screen.
-# The Connect job list sometimes never loads on the first open (grey screen for
-# the full minute; the next flow, same account, opens it fine), so one more try:
-# back out to the Connect button and open the list again.
-- retry:
-    maxRetries: 1
-    commands:
-      - runFlow:
-          when:
-            notVisible: { id: "org.commcare.dalvik:id/connect_login_button" }
-          commands:
-            - back
-      - extendedWaitUntil:
-          visible: { id: "org.commcare.dalvik:id/connect_login_button" }
-          timeout: 30000
-      - tapOn: { id: "org.commcare.dalvik:id/connect_login_button" }
-      - extendedWaitUntil:
-          visible: { text: "${OPPORTUNITY}" }
-          timeout: 60000
+- extendedWaitUntil:
+    visible: { text: "${OPPORTUNITY}" }
+    timeout: 60000
 # 2.65 dropped the card's Resume button (connect_job_info_view_resume) and made
 # the whole card (job_card_root) the tap target; tapping its title lands on it.
 - runFlow:
@@ -154,18 +146,24 @@ env:
           visible: { text: "Download App|Start" }
           timeout: 60000
       - tapOn: { text: "Download App|Start" }
+# 2.65 lands on the app's home screen (Start / Sync with Server). 2.66
+# (commcare-android #4034) skips it and opens the app's first menu, where
+# "${MODULE}" is listed; its first launch logs in, which downloads the cases.
 - extendedWaitUntil:
-    visible: { text: "Sync with Server" }
+    visible: { text: "Sync with Server|${MODULE}" }
     timeout: 600000
 
-# Sync so the seeded geo cases are present before opening the list.
-- tapOn: { text: "Sync with Server" }
-- extendedWaitUntil:
-    visible: { text: ".*Sync Successful.*|.*Sync Complete.*|.*up to date.*" }
-    timeout: 180000
+# 2.65 only: sync so the seeded geo cases are present, then open the menu.
+- runFlow:
+    when: { visible: { text: "Sync with Server" } }
+    commands:
+      - tapOn: { text: "Sync with Server" }
+      - extendedWaitUntil:
+          visible: { text: ".*Sync Successful.*|.*Sync Complete.*|.*up to date.*" }
+          timeout: 180000
+      - tapOn: { text: "Start" }
 
 # --- 3. Case List -> follow-up list -> View on Map ---
-- tapOn: { text: "Start" }
 - tapOn: { text: "${MODULE}" }
 - tapOn: { text: "${CASE_LIST_MENU}" }
 - extendedWaitUntil:

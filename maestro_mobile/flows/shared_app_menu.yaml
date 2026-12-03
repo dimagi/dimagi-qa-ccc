@@ -1,0 +1,49 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - never listed in TEST_FLOWS. Opens the deliver app's module menu
+# from where the app leaves the worker between forms:
+#
+# - 2.65: the app's home screen (Start / Sync with Server). Start opens the menu.
+# - 2.66: the opportunity screen. commcare-android #4034 dropped the app home
+#   screen for Connect apps: the app opens straight to its menu, and finishing a
+#   form returns to the opportunity screen (delivery_sync_card is on it). Its
+#   footer button (cta_button, "Start") opens the app, but it is disabled while a
+#   task is pending; the "Pending Task" card (delivery_task_card) then opens the
+#   app instead.
+#
+# Callers wait for their own module name after this, since the app takes a few
+# seconds to load. No env needed.
+
+# 2.66: the opportunity screen.
+- runFlow:
+    when:
+      visible:
+        id: "delivery_task_card"
+    commands:
+      - tapOn:
+          id: "delivery_task_card"
+- runFlow:
+    when:
+      visible:
+        id: "cta_button"
+      notVisible:
+        id: "delivery_task_card"
+    commands:
+      # Start is also disabled when no further work can earn progress: the
+      # opportunity has ended, the user is suspended, or every payment unit is
+      # out of visits (ConnectJobRecord.isFurtherWorkBlocked; e.g. the daily
+      # visit limit, which repeated runs on one worker can hit). Fail here, by
+      # name, rather than after the caller's 120s wait for its module.
+      - assertVisible:
+          id: "cta_button"
+          enabled: true
+      - tapOn:
+          id: "cta_button"
+
+# 2.65: the app's home screen.
+- runFlow:
+    when:
+      visible:
+        text: "Sync with Server"
+    commands:
+      - tapOn: "Start"

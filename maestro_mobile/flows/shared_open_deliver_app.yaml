@@ -1,6 +1,8 @@
 appId: org.commcare.dalvik
-# Sign in, open the long-lived opportunity and land on the deliver app's home
-# screen, with the pending-task warning showing (TC-E2E-006, first half).
+# Sign in, open the long-lived opportunity and download its deliver app, with the
+# pending-task warning showing (TC-E2E-006, first half). Ends on the app's home
+# screen on 2.65 and on the opportunity screen on 2.66 (no app home screen there);
+# shared_app_menu.yaml opens the app's menu from either.
 #
 # Shared because the blocked visit and the re-learn task now run as two separate
 # device sessions: the web side has to confirm Connect evaluated the blocked visit
@@ -60,6 +62,9 @@ appId: org.commcare.dalvik
 # --- Open the opportunity ---
 - tapOn:
     id: "connect_login_button"
+# 2.66's "Complete Your Profile" dialog covers the list, and on stage the list
+# sometimes loads empty: dismiss / refresh until a card shows.
+- runFlow: shared_connect_list_ready.yaml
 - extendedWaitUntil:
     visible:
       id: "rvJobList"
@@ -112,38 +117,77 @@ appId: org.commcare.dalvik
           timeout: 60000
       - tapOn:
           text: "Download App|Start"
+# 2.65 opens the app's home screen. 2.66 (commcare-android #4034) skips it and
+# opens the app's menu, where ${VISIT_MODULE} is listed; Back from there returns
+# to the opportunity screen.
 - extendedWaitUntil:
     visible:
-      text: "Sync with Server"
+      text: "Sync with Server|${VISIT_MODULE}"
     timeout: 600000
+- runFlow:
+    when:
+      notVisible:
+        text: "Sync with Server"
+    commands:
+      - back
+      # The top card: the sync card is below the fold, and "visible" means on screen.
+      - extendedWaitUntil:
+          visible:
+            id: "delivery_progress_card"
+          timeout: 60000
 
 # --- The pending-task warning must be showing (TC-E2E-006, first half) ---
-# cv_relearn_tasks_pending is on the deliver app's home job tile as well as the
-# Connect delivery-progress card, so it can be checked here without going back.
 # The warning only arrives with a sync, and the login sync can run before the web side's
-# task assignment has reached CommCare HQ (it lags on staging) - the home screen then
-# shows no warning, and waiting without syncing never changes that (stage run, 4 Nov
-# 2026: tile showed no warning, last synced seconds earlier). So sync again until it
-# shows, a bounded number of times, then assert it.
-- repeat:
-    while:
-      notVisible:
-        text: ".*${PENDING_WARNING}.*"
-    times: 6
+# task assignment has reached CommCare HQ (it lags on staging) - the screen then shows
+# no warning, and waiting without syncing never changes that (stage run, 4 Nov 2026:
+# tile showed no warning, last synced seconds earlier). So sync again until it shows,
+# a bounded number of times, then assert it.
+#
+# 2.65: cv_relearn_tasks_pending on the app home screen's job tile.
+- runFlow:
+    when:
+      visible:
+        text: "Sync with Server"
     commands:
+      - repeat:
+          while:
+            notVisible:
+              text: ".*${PENDING_WARNING}.*"
+          times: 6
+          commands:
+            - tapOn: "Sync with Server"
+            - extendedWaitUntil:
+                visible:
+                  text: ".*Sync Successful.*"
+                timeout: 180000
+      - extendedWaitUntil:
+          visible:
+            text: ".*${PENDING_WARNING}.*"
+          timeout: 30000
+      # Sync so the case property set at assignment arrives and unhides the form.
       - tapOn: "Sync with Server"
       - extendedWaitUntil:
           visible:
             text: ".*Sync Successful.*"
           timeout: 180000
-- extendedWaitUntil:
-    visible:
-      text: ".*${PENDING_WARNING}.*"
-    timeout: 30000
 
-# Sync so the case property set at assignment arrives and unhides the form.
-- tapOn: "Sync with Server"
-- extendedWaitUntil:
-    visible:
-      text: ".*Sync Successful.*"
-    timeout: 180000
+# 2.66: no app home screen, so the warning is the opportunity screen's "Pending
+# Task" card (delivery_task_card, "Complete to continue delivery."). Its sync card
+# also syncs the app, which brings the case property that unhides the form.
+- runFlow:
+    when:
+      visible:
+        id: "delivery_progress_card"
+    commands:
+      - repeat:
+          while:
+            notVisible:
+              id: "delivery_task_card"
+          times: 6
+          commands:
+            - runFlow: shared_opportunity_sync.yaml
+      - extendedWaitUntil:
+          visible:
+            id: "delivery_task_card"
+          timeout: 30000
+      - runFlow: shared_opportunity_sync.yaml
