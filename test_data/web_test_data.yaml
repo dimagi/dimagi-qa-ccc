@@ -411,6 +411,11 @@ TASKING_HYBRID:
   opp_id: "d3cb6361-46ae-4b0f-8d58-7a084ca561e3"
   opp_id_staging: "9d533d0d-b835-488a-8726-7d2aac52df95"
   task_type: "Relearn Task Unit"
+  # The worker's PersonalID (connect-id) username - the address for the notifications
+  # injected onto its Notifications list (flows/notification_injection.py). Read it from
+  # the opportunity's Workers > Payments tab (second line under the name). Empty: the
+  # injected bell checks skip with a [BLOCKED] reason; everything else still runs.
+  connectid_username: ""
   # Visit statuses that mean "processed normally, not blocked by the pending task" for
   # TC-E2E-003. "Over Limit" is what Connect assigns once the worker has used the
   # payment unit's DAILY cap (max daily 10 on both prod and staging, checked 30 Oct 2026; the
