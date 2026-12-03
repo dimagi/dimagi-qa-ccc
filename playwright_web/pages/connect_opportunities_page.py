@@ -7,6 +7,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from pages.base_page import BasePage
 from pages.connect_opportunity_list_page import ConnectOpportunityListPage
 from utils.helpers import LocatorLoader
+from utils.hq_app_copies import app_options_state
 
 locators = LocatorLoader()
 
@@ -93,14 +94,47 @@ class ConnectOpportunitiesPage(BasePage):
         self.scroll_into_view(self.OPP_DELIVER_APP_DOMAIN_DROPDOWN)
         self.select_by_visible_text(self.OPP_DELIVER_APP_DOMAIN_DROPDOWN, value)
 
+    def _wait_for_hq_app_options(self, app_selector, domain_selector, timeout=90000, refetches=1):
+        """Wait for an htmx-loaded learn/deliver app list, failing fast on Connect's HQ error.
+
+        Connect fills the app <select> from CommCare HQ and gives up after 30s,
+        leaving the single option "Couldn't load apps from CommCare HQ. Try
+        again." - no real options ever follow, so a plain wait burns the whole
+        timeout. On that message, re-fire the fetch (a change event on the domain
+        select) up to `refetches` times, then fail naming the likely cause.
+        """
+        deadline = time.monotonic() + timeout / 1000
+        attempts_left = refetches
+        while True:
+            texts = self.page.locator(f"{app_selector} option").all_inner_texts()
+            state = app_options_state(texts)
+            disabled = self.page.locator(app_selector).first.is_disabled()
+            if state == "ready" and not disabled:
+                return
+            if state == "hq_error":
+                if attempts_left <= 0:
+                    raise AssertionError(
+                        f"Connect could not load the app list from CommCare HQ for {app_selector} "
+                        f"({texts[0].strip()!r}). Connect gives up on HQ after 30s; a usual cause is "
+                        "too many apps in the HQ project (old 'Learn App [...]' / 'Delivery App [...]' "
+                        "copies) - delete stale copies there."
+                    )
+                attempts_left -= 1
+                self._step(f"HQ app list failed for {app_selector} - re-fetching via {domain_selector}")
+                self._locator(domain_selector).dispatch_event("change")
+                deadline = max(deadline, time.monotonic() + 45)
+            if time.monotonic() > deadline:
+                raise AssertionError(f"App options never loaded in {app_selector}; last options: {texts}")
+            self.page.wait_for_timeout(1000)
+
     def select_learn_app_in_opportunity(self, value):
         self.scroll_into_view(self.OPP_LEARN_APP_DROPDOWN)
-        self.wait_for_select_options_loaded(self.OPP_LEARN_APP_DROPDOWN, timeout=90000)
+        self._wait_for_hq_app_options(self.OPP_LEARN_APP_DROPDOWN, self.OPP_LEARN_APP_DOMAIN_DROPDOWN)
         self.select_by_visible_text(self.OPP_LEARN_APP_DROPDOWN, value)
 
     def select_deliver_app_in_opportunity(self, value):
         self.scroll_into_view(self.OPP_DELIVER_APP_DROPDOWN)
-        self.wait_for_select_options_loaded(self.OPP_DELIVER_APP_DROPDOWN, timeout=90000)
+        self._wait_for_hq_app_options(self.OPP_DELIVER_APP_DROPDOWN, self.OPP_DELIVER_APP_DOMAIN_DROPDOWN)
         self.select_by_visible_text(self.OPP_DELIVER_APP_DROPDOWN, value)
 
     def enter_learn_app_description_in_opportunity(self, value):
