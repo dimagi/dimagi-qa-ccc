@@ -18,7 +18,7 @@ appId: org.commcare.dalvik
 #             jobs_list   - the opportunity list (rvJobList)
 #             messaging   - the messaging channel list ("Channels")
 # Precondition: a Connect screen with the bell (action_bell, menu_connect.xml) - the
-# opportunity list or the opportunity home. Postcondition: back on that screen for
+# opportunity list or the opportunity home - or the Notifications list already open. Postcondition: back on that screen for
 # stay/none, otherwise on the landing screen.
 #
 # Ids: notification_cloud_sync (menu_notification.xml) reloads from the server;
@@ -26,8 +26,15 @@ appId: org.commcare.dalvik
 # notification is handed to one device sign-in only, and a fresh sign-in can find the
 # list empty for minutes on staging - so poll with the cloud sync, the way
 # ldvp_rollback.yaml does. The final assertion is never optional.
-- tapOn:
-    id: "action_bell"
+# A caller that opened the list itself (the drawer's "Notifications" entry, from a
+# screen without the bell) skips the tap.
+- runFlow:
+    when:
+      visible:
+        id: "action_bell"
+    commands:
+      - tapOn:
+          id: "action_bell"
 - extendedWaitUntil:
     visible:
       text: "Notifications"

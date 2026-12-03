@@ -27,6 +27,8 @@ env:
   # Exactly what CreateChannelView sends.
   NOTIFICATION_TITLE: "New Channel"
   NOTIFICATION_BODY: "A new messaging channel is available from"
+  # The same notice on the app's Notifications list (N12; design 2026-12-03 §4).
+  BELL_TEXT: ".*A new messaging channel is available from.*"
 ---
 - launchApp:
     clearState: true
@@ -136,3 +138,42 @@ env:
     visible:
       text: "${CHANNEL_NAME}"
     timeout: 120000
+
+# --- N12: "New Channel" on the Notifications list, and its tap opens Messaging ---
+# Checked last so the shade wait and TC-CHN-002 above run exactly as before. This
+# worker's home screen has no bell (action_bell is on Connect screens), so the list
+# is opened from the drawer's "Notifications" entry - with the same settle-and-retry
+# as the Messaging tap above, the drawer being prone to swallowing a tap.
+- back
+- extendedWaitUntil:
+    visible:
+      text: "Open navigation drawer"
+    timeout: 30000
+- tapOn:
+    text: "Open navigation drawer"
+- extendedWaitUntil:
+    visible:
+      id: "nav_drawer_recycler"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: "rvNotifications|tvNoNotifications"
+          commands:
+            - tapOn:
+                text: "Notifications"
+                optional: true
+            - waitForAnimationToEnd:
+                timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: "rvNotifications|tvNoNotifications"
+    timeout: 30000
+- evalScript: ${output.bellText = BELL_TEXT}
+- evalScript: ${output.bellLandsOn = 'messaging'}
+- runFlow: shared_bell_check.yaml
