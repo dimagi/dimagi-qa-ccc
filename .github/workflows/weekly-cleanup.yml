@@ -311,7 +311,7 @@ jobs:
             <a href="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}">
             View Full Run
             </a>
-          attachments: ${{ steps.aggregate.outputs.stage_attachments }}
+            <p>Reports are in the run's artifacts (not attached: Gmail blocks the scripted HTML report and its zip).</p>
 
       - name: Send Email - Prod
         if: ${{ steps.aggregate.outputs.prod_status != '' && env.SEND_EMAIL == 'true' }}
@@ -338,7 +338,7 @@ jobs:
             <a href="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}">
             View Full Run
             </a>
-          attachments: ${{ steps.aggregate.outputs.prod_attachments }}
+            <p>Reports are in the run's artifacts (not attached: Gmail blocks the scripted HTML report and its zip).</p>
 
       - name: Fail Workflow If Tests Failed
         if: ${{ steps.aggregate.outputs.stage_status == 'FAILURE' || steps.aggregate.outputs.prod_status == 'FAILURE' }}
