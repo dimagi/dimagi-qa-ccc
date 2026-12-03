@@ -326,6 +326,9 @@ onFlowComplete:
             - tapOn:
                 id: "revisit_learning_view_button"
                 optional: true
+            # What View shows (a dialog or a toast) when it opens nothing on prod -
+            # kept in the session's screenshots for diagnosis.
+            - takeScreenshot: "revisit_view_after_tap"
             - waitForAnimationToEnd:
                 timeout: 5000
             - extendedWaitUntil:
