@@ -146,6 +146,18 @@ env:
           visible: { text: "Download App|Start" }
           timeout: 60000
       - tapOn: { text: "Download App|Start" }
+# Stage sometimes answers the first launch with "Couldn't open the app ... try
+# again?" (CANCEL / RETRY). A user taps RETRY; do the same, at most twice.
+- repeat:
+    times: 2
+    commands:
+      - extendedWaitUntil:
+          visible: { text: ".*Couldn.t open the app.*|Sync with Server|${MODULE}" }
+          timeout: 600000
+      - runFlow:
+          when: { visible: { text: ".*Couldn.t open the app.*" } }
+          commands:
+            - tapOn: { text: "RETRY" }
 # 2.65 lands on the app's home screen (Start / Sync with Server). 2.66
 # (commcare-android #4034) skips it and opens the app's first menu, where
 # "${MODULE}" is listed; its first launch logs in, which downloads the cases.
