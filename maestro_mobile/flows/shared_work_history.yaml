@@ -1,0 +1,100 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - never listed in TEST_FLOWS. Opens Work History from the drawer,
+# refreshes it from PersonalID, checks one earned credential, and goes back.
+#
+# Parameters come from Maestro outputs, set by the caller just before runFlow (per-call
+# runFlow env is unproven on 1.39.13):
+#   - evalScript: ${output.whTitle = 'Passed learning assessment for .*'}
+#   - evalScript: ${output.whLevel = 'LEARN_PASSED|Learning passed'}
+#   - runFlow: shared_work_history.yaml
+# whTitle  regex for the card title. Connect builds it in UserCredential.get_title:
+#          "Passed learning assessment for <delivery type>" or
+#          "Completed <N> deliveries for <delivery type>".
+# whLevel  regex for the level line. The app maps only the *MON_ACTIVE levels to words
+#          (StringUtils.getLocalizedLevel) and shows any other code as sent, e.g.
+#          LEARN_PASSED or 25_DELIVERIES.
+#
+# Precondition: the setup screen after sign-in, drawer closed (shared_ldvp_signin.yaml).
+# Postcondition: the same screen, drawer closed.
+#
+# Ids from commcare-android commcare_2.65.0: PersonalIdWorkHistoryActivity
+# (activity_personal_id_work_history.xml: tab_work_history, vp_work_history), the Earned
+# tab (fragment_work_history_earned.xml: rvEarnedWorkHistory, tvNoWorkHistoryAvailable),
+# a card (item_earned_work_history.xml: tvAppName = title, tvActivity = level,
+# tvIssuedDate = issued date), and the Sync menu item (menu_work_history.xml: cloud_sync).
+# Credentials come from Connect's daily issue_user_credentials job (01:00), so a worker's
+# credential is there from the day after it was earned.
+- tapOn:
+    text: "Open navigation drawer"
+- extendedWaitUntil:
+    visible:
+      id: "nav_drawer_recycler"
+    timeout: 15000
+# The drawer slides in, and a tap during the slide is swallowed while reporting
+# success (messaging_channel_created.yaml, prod build 2b090dc6) - so settle, then
+# retry while the screen has not opened. The wait after the loop decides.
+- waitForAnimationToEnd:
+    timeout: 5000
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: "tab_work_history"
+          commands:
+            - tapOn:
+                text: "Work History"
+                optional: true
+            - waitForAnimationToEnd:
+                timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: "tab_work_history"
+    timeout: 30000
+- assertVisible:
+    text: "Earned"
+    childOf:
+      id: "tab_work_history"
+# The screen loads from PersonalID on open; Sync fetches again, in case the open-time
+# fetch raced the sign-in. Then wait for the list or its empty message.
+- tapOn:
+    id: "cloud_sync"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "rvEarnedWorkHistory|tvNoWorkHistoryAvailable"
+    timeout: 60000
+- assertNotVisible:
+    id: "tvNoWorkHistoryAvailable"
+# Newest first; a worker can hold many, so scroll to the one asked for.
+- scrollUntilVisible:
+    element:
+      id: "tvAppName"
+      text: ${output.whTitle}
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "tvActivity"
+    text: ${output.whLevel}
+- assertVisible:
+    id: "tvIssuedDate"
+    text: ".*\\d.*"
+- back
+- extendedWaitUntil:
+    notVisible:
+      id: "tab_work_history"
+    timeout: 15000
+# Back can land with the drawer still open; close it by its scrim, as sign-in does.
+- runFlow:
+    when:
+      visible:
+        id: "nav_drawer_recycler"
+    commands:
+      - tapOn:
+          point: "92%,50%"
+      - extendedWaitUntil:
+          notVisible:
+            id: "nav_drawer_recycler"
+          timeout: 15000

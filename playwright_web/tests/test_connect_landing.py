@@ -3,6 +3,7 @@ from datetime import date
 
 import pytest
 
+from flows.landing_setup import credential_config_problem
 from flows.ldvp_setup import resume_ldvp_opportunity
 from flows.tasking_static import require_hybrid_opp
 from utils.helpers import poll_until
@@ -125,6 +126,26 @@ def test_connect_landing_and_delivery_tabs(page, test_data, config, settings):
         tasks.goto_task_list(opp.base_url, hybrid["org"], hybrid["opp_id"])
         tasks.verify_page_loaded()
 
+    # --- Work History (TC-WKH-001 / 002): the credentials the device must list ---
+    # Connect issues them daily from each opportunity's credential settings, which the
+    # fixtures were created with; a fixture edited since would make the device checks
+    # fail for the wrong reason, so check the settings first. Read only.
+    from pages.connect_opportunity_dashboard_page import OpportunityDashboardPage
+    dash = OpportunityDashboardPage(opp.connect_page)
+    for label, (slug, opp_id), want in (
+        ("F1", (opp.org_slug, f1_id), {"learn": "LEARN_PASSED"}),
+        ("Tasking", (hybrid["org"], hybrid["opp_id"]), {"delivery": "25_DELIVERIES"}),
+    ):
+        problem = credential_config_problem(dash.edit_form_snapshot(opp.base_url, slug, opp_id), **want)
+        assert problem is None, f"Work History: {label} opportunity {opp_id}: {problem}"
+    # The 25-deliveries credential needs 25 approved visits; the relearn lifecycle test
+    # adds one a run, so check it only once web shows the worker is past that.
+    workers.goto_workers_page(opp.base_url, hybrid["org"], hybrid["opp_id"], "Deliver")
+    task_approved = _count(workers.table_cell(task_worker, "approved"))
+    wh_delivery = task_approved >= 25
+    print(f"STEP [LANDING] Work History: {task_worker!r} has {task_approved} approved visits on "
+          f"{hybrid['opportunity_name']!r} - 25-deliveries check {'on' if wh_delivery else 'skipped'}")
+
     open_tasks()
     assignable = tasks.create_modal_worker_labels()
     assert any(task_worker in label for label in assignable), (
@@ -154,6 +175,7 @@ def test_connect_landing_and_delivery_tabs(page, test_data, config, settings):
                 "UNIT_NAME": ldvp["payment_unit_name"], "UNIT_AMOUNT": ldvp["amount"],
                 # landing_task.yaml's own opportunity: OPPORTUNITY above is F1 for every flow.
                 "TASK_OPPORTUNITY": hybrid["opportunity_name"], "TASK_NAME": hybrid["task_type"],
+                "WH_DELIVERY": "true" if wh_delivery else "false",
                 # landing_visits.yaml: F2 and the visits web read above.
                 "OPP_MANUAL": f2_name, "REJECT_REASON": ldvp["reject_reason"],
                 **{f"F2_{k}": f"LDVP-{k}-{f2_stamp}" for k in ("V1", "V2", "V3")},

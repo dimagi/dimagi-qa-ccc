@@ -29,8 +29,19 @@ env:
   TASK_OPPORTUNITY: "Demo Opportunity"
   TASK_NAME: "Relearn Task Unit"
   PENDING_WARNING: "Complete assigned tasks to continue delivering services"
+  # "true" when web counts 25+ approved visits for this worker on TASK_OPPORTUNITY,
+  # whose credential settings include "25 Deliveries" (TC-WKH-002).
+  WH_DELIVERY: "false"
 ---
 - runFlow: shared_ldvp_signin.yaml
+# --- TC-WKH-002: Work History lists the 25-deliveries credential ---
+- runFlow:
+    when:
+      true: ${WH_DELIVERY == 'true'}
+    commands:
+      - evalScript: ${output.whTitle = 'Completed 25 deliveries for .*'}
+      - evalScript: ${output.whLevel = '25_DELIVERIES|25 Deliveries'}
+      - runFlow: shared_work_history.yaml
 # shared_ldvp_job_list.yaml's steps, inline: the runner bakes the build's env
 # (OPPORTUNITY = F1) into every file, subflows included, and a subflow's own env
 # beats what runFlow passes it - so it would look for F1 here.

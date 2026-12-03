@@ -300,6 +300,12 @@ class OpportunityDashboardPage(BasePage):
         self.goto_opp(base_url, slug, opp_id)
         return True
 
+    def edit_form_snapshot(self, base_url, slug, opp_id):
+        """Open an opportunity's Edit page and return its form as name -> value (read only)."""
+        self.page.goto(f"{base_url}/a/{slug}/opportunity/{opp_id}/edit")
+        self.page.wait_for_load_state("load")
+        return self._edit_form_snapshot()
+
     def _edit_form_snapshot(self):
         """name -> value (checked state for checkboxes/radios) of every field in the Edit
         Opportunity form, minus the CSRF token."""

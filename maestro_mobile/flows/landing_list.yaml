@@ -25,6 +25,13 @@ env:
 ---
 - runFlow: shared_ldvp_signin.yaml
 
+# --- TC-WKH-001: Work History lists the learning credential ---
+# Worker A passed the assessment on F1, whose credential settings include "Learning
+# passed" (the suite checks that on web), so Connect's daily job has issued it.
+- evalScript: ${output.whTitle = 'Passed learning assessment for .*'}
+- evalScript: ${output.whLevel = 'LEARN_PASSED|Learning passed'}
+- runFlow: shared_work_history.yaml
+
 # --- TC-LND-001: "Go to Connect menu" opens the list ---
 - runFlow: shared_ldvp_job_list.yaml
 - assertVisible:

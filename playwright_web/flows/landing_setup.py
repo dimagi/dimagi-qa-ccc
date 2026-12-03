@@ -34,3 +34,20 @@ def create_new_fixture(page, config, settings, test_data, full_number, phone_num
     status = workers.worker_status(phone_number)
     assert status == "Invite pending", f"New fixture invite reads {status!r}, expected 'Invite pending'"
     return opp, workers
+
+
+def credential_config_problem(edit_form, learn=None, delivery=None):
+    """Why an opportunity's credential settings would not issue the credential the Work
+    History checks expect, or None. `edit_form` is the Edit Opportunity form as
+    name -> value (OpportunityDashboardPage.edit_form_snapshot); `learn` /
+    `delivery` are the levels required (UserCredential level codes), None to skip one."""
+    if "enable_credentials" not in edit_form:
+        return ("its Edit page has no Manage Credentials section - Connect's "
+                "opportunity_credentials switch is off on this server")
+    if not edit_form["enable_credentials"]:
+        return "Manage Credentials is off on its Edit page - turn it on and set the level"
+    for field, want in (("learn_level", learn), ("delivery_level", delivery)):
+        if want and edit_form.get(field) != want:
+            return (f"its {field} is {edit_form.get(field) or 'None'!r}, not {want!r} - "
+                    f"set it under Manage Credentials on its Edit page")
+    return None
