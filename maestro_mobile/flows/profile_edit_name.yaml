@@ -17,7 +17,12 @@ appId: org.commcare.dalvik
 # the app shows the create-backup-code screen instead of the recovery one. An
 # earlier version renamed to a timestamped value and did not restore, which left
 # these fixtures unrecoverable under a name nobody could reconstruct.
-- runFlow: shared_signed_in.yaml
+# If a failed run left the account at the interim name, sign in with that
+# (shared_recover_account.yaml); the restore below puts it back.
+- runFlow:
+    file: shared_signed_in.yaml
+    env:
+      ALT_USERNAME: ${NEW_NAME}
 
 - tapOn:
     text: "Open navigation drawer"

@@ -3,12 +3,25 @@ env:
   COUNTRY_CODE: "+7426"
   PHONE_NUMBER: "7426005"
   USERNAME: "Deb Test 161202"
+  BACKUP_CODE: "742605"
 ---
+# A locked account now reaches the backup-code screen; the lock shows on submit.
+# The real code is used, so no failed attempt is counted.
+# The fixture must have no email, or the app moves to email recovery instead.
 - launchApp:
     clearState: true
 - runFlow: shared_login_signup.yaml
-- assertVisible:
-    id: "org.commcare.dalvik:id/connect_message_message"
-    text: ".*Your account has been locked. Please contact support.*"
+- extendedWaitUntil:
+    visible:
+      id: "org.commcare.dalvik:id/backup_code_view"
+    timeout: 60000
+- inputText: "${BACKUP_CODE}"
+- tapOn:
+    id: "org.commcare.dalvik:id/connect_backup_code_button"
+- extendedWaitUntil:
+    visible:
+      id: "org.commcare.dalvik:id/connect_message_message"
+      text: ".*Your account has been locked. Please contact support.*"
+    timeout: 45000
 - tapOn:
     text: "OK"

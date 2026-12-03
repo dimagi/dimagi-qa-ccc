@@ -27,8 +27,6 @@ import json
 import os
 import urllib.request
 
-import pytest
-
 CONNECT_REPO = "dimagi/commcare-connect"
 # Suite --env name -> commcare-connect's GitHub deployment environment.
 DEPLOYMENT_ENVIRONMENTS = {"stage": "staging", "prod": "production"}
@@ -135,6 +133,10 @@ def env_or_option(config, option, env_var):
 
 def select_tests(config, items, fetch=None):
     """pytest_collection_modifyitems body: add a skip to every test the deployed build rules out."""
+    # Imported here, not at module level: qa_pending_cleanup.yaml runs pending_cleanup
+    # (which imports this module) before installing anything beyond the standard library.
+    import pytest
+
     marked = []
     for item in items:
         pending = {marker_pr(m) for m in item.iter_markers(PENDING_MARKER)}

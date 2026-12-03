@@ -383,6 +383,9 @@ connect_workers_page:
   # depending on the column layout (Date, Entity Name, Deliver Unit, Payment Unit,
   # Last Activity, Status).
   worker_visit_rows: "//table//tr[@hx-get]"
+  # Status icons in a visit row (Tasks-era Visits table, which has no Status
+  # column); the status text is the x-tooltip.raw attribute.
+  worker_visit_row_tooltips: ".//*[@x-tooltip.raw]"
   confirm_modal_title: "confirm-modal-title"
   confirm_delete_btn: "//div[contains(@class,'modal-backdrop')][.//h2[@id='confirm-modal-title']]//button[.//span[normalize-space()='Delete'] or normalize-space()='Delete']"
 
