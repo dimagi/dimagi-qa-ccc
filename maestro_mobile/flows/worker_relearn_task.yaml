@@ -70,7 +70,13 @@ env:
 - runFlow: shared_open_deliver_app.yaml
 
 # --- Complete the re-learn task form ---
-- tapOn: "Start"
+# 2.65: Start on the app home screen. 2.66: the opportunity screen opens the app
+# (through the Pending Task card while the task is pending).
+- runFlow: shared_app_menu.yaml
+- extendedWaitUntil:
+    visible:
+      text: "${TASK_MODULE}"
+    timeout: 120000
 - tapOn: "${TASK_MODULE}"
 - scrollUntilVisible:
     element:
@@ -105,22 +111,10 @@ env:
     id: "nav_btn_finish"
     optional: true
 
-# Back on the app home screen means the form closed, and CommCare submits it
-# immediately when online - the Sync tile reports that.
-- extendedWaitUntil:
-    visible:
-      text: "Sync with Server"
-    timeout: 120000
-- assertVisible:
-    text: ".*form sent to server.*"
-
-# Sync again so nothing stays queued.
-- tapOn: "Sync with Server"
-- extendedWaitUntil:
-    visible:
-      text: ".*Sync Successful.*|.*form sent to server.*"
-    timeout: 180000
-
+# Back on the app home screen (2.65) or the opportunity screen (2.66) means the
+# form closed, and CommCare submits it immediately when online. Sync again so
+# nothing stays queued.
+- runFlow: shared_app_sync.yaml
 # --- Wait for Connect's task-completion push (TC-E2E-005) ---
 # The submission travels device -> CommCare HQ -> Connect's form receiver, which
 # is far from instant on staging. Connect fires the task-completion push only
@@ -159,87 +153,103 @@ env:
 # assertion after it failed against system UI instead of the app.
 - back
 # The shade is a system window, so what Back reveals is not guaranteed. Bring
-# CommCare forward if the app home screen is not the thing behind it.
+# CommCare forward if neither the app home screen (2.65) nor the opportunity
+# screen (2.66) is the thing behind it.
 - runFlow:
     when:
       notVisible:
-        text: "Sync with Server"
+        id: "home_gridview_buttons|delivery_progress_card"
     commands:
       - launchApp
-
+- extendedWaitUntil:
+    visible:
+      id: "home_gridview_buttons|delivery_progress_card"
+    timeout: 60000
 # --- The warning must be gone, replaced by the success message (TC-E2E-006) ---
 # Now that Connect has confirmed completion, a sync actually fetches fresh state.
-# Sync from the app home screen first.
-- extendedWaitUntil:
-    visible:
-      text: "Sync with Server"
-    timeout: 60000
-- tapOn: "Sync with Server"
-- extendedWaitUntil:
-    visible:
-      text: ".*Sync Successful.*|.*form sent to server.*"
-    timeout: 180000
-
-# The delivery-progress card is checked first because its own "Click to sync
-# progress" button (btnSync; delivery_sync_card from 2.65) is what definitively refetches delivery progress -
-# neither a CommCare sync nor merely opening the screen is guaranteed to.
-- tapOn: "View Job Status"
-# 2.65: "View Job Status" opens the delivery Dashboard tab, where the sync card
-# ("Press here to sync", delivery_sync_card) replaced btnSync - confirmed on the
-# 24 Nov post-deploy runs, which timed out waiting for btnSync on that tab. Older
-# builds still show btnSync, so handle both.
-- extendedWaitUntil:
-    visible:
-      id: "connect_delivery_home_tabs|btnSync"
-    timeout: 90000
+# 2.65: sync from the app home screen, then open the delivery Dashboard tab with
+# "View Job Status". 2.66 is already on that Dashboard (no app home screen).
+# output.fromAppHome records which, for the Back step after the checks below.
+- evalScript: ${output.fromAppHome = false}
 - runFlow:
     when:
       visible:
-        id: "btnSync"
+        text: "Sync with Server"
     commands:
-      - tapOn:
-          id: "btnSync"
+      - evalScript: ${output.fromAppHome = true}
+      - tapOn: "Sync with Server"
+      - extendedWaitUntil:
+          visible:
+            text: ".*Sync Successful.*|.*form sent to server.*"
+          timeout: 180000
+      - tapOn: "View Job Status"
+      # 2.65's Dashboard tab has the sync card ("Press here to sync",
+      # delivery_sync_card) in place of btnSync - confirmed on the 24 Nov
+      # post-deploy runs. Older builds still show btnSync, so handle both.
+      - extendedWaitUntil:
+          visible:
+            id: "connect_delivery_home_tabs|btnSync"
+          timeout: 90000
+      - runFlow:
+          when:
+            visible:
+              id: "btnSync"
+          commands:
+            - tapOn:
+                id: "btnSync"
+# The Dashboard's own sync card is what definitively refetches delivery progress -
+# neither a CommCare sync nor merely opening the screen is guaranteed to.
 - runFlow:
     when:
       notVisible:
         id: "btnSync"
     commands:
-      - scrollUntilVisible:
-          element:
-            id: "delivery_sync_card"
-          direction: DOWN
-          timeout: 20000
-      - tapOn:
-          id: "delivery_sync_card"
+      - runFlow: shared_opportunity_sync.yaml
+# The Dashboard's "Pending Task" card (delivery_task_card) goes, and the progress
+# card shows the success message instead. Checked straight after completion,
+# while inside the six-hour window in which ConnectJobRecord surfaces it.
+- extendedWaitUntil:
+    notVisible:
+      id: "delivery_task_card"
+    timeout: 180000
 - extendedWaitUntil:
     notVisible:
       text: ".*${PENDING_WARNING}.*"
-    timeout: 180000
-# Checked straight after completion, while inside the six-hour window in which
-# ConnectJobRecord surfaces this message.
+    timeout: 30000
 - extendedWaitUntil:
     visible:
       text: ".*${COMPLETED_MESSAGE}.*"
     timeout: 120000
-
-# ...and the same pair on the app home screen's job tile. Both surfaces render
-# cv_relearn_tasks_pending - view_progress_job_card.xml for the card above and
-# view_job_card.xml here - so both are worth asserting.
-- back
-- extendedWaitUntil:
-    visible:
-      text: "Sync with Server"
-    timeout: 60000
-- assertNotVisible:
-    text: ".*${PENDING_WARNING}.*"
-- assertVisible:
-    text: ".*${COMPLETED_MESSAGE}.*"
-
+# 2.65 only: the same pair on the app home screen's job tile
+# (cv_relearn_tasks_pending in view_progress_job_card.xml). 2.66 has no app home
+# screen for Connect apps, so the Dashboard is the only place - and visit #2
+# starts from it, so 2.66 stays put. No Back there: after the form, the
+# opportunity screen is the bottom of CommCare's back stack, so Back closes the
+# app (1 Dec 2.66 run).
+- runFlow:
+    when:
+      true: ${output.fromAppHome}
+    commands:
+      - back
+      - extendedWaitUntil:
+          visible:
+            text: "Sync with Server"
+          timeout: 30000
+      - assertNotVisible:
+          text: ".*${PENDING_WARNING}.*"
+      - assertVisible:
+          text: ".*${COMPLETED_MESSAGE}.*"
 # --- Delivery visit #2, submitted with no task outstanding (TC-E2E-003) ---
 # Same form, a different entity, so the two visits are told apart by entity name on
 # web. This one must not pick up the pending_task flag. Mirrors the block above -
 # change both together.
-- tapOn: "Start"
+# 2.65: Start on the app home screen. 2.66: the opportunity screen opens the app
+# (through the Pending Task card while the task is pending).
+- runFlow: shared_app_menu.yaml
+- extendedWaitUntil:
+    visible:
+      text: "${VISIT_MODULE}"
+    timeout: 120000
 - tapOn: "${VISIT_MODULE}"
 - scrollUntilVisible:
     element:
@@ -270,14 +280,6 @@ env:
 - tapOn:
     id: "nav_btn_finish"
     optional: true
-- extendedWaitUntil:
-    visible:
-      text: "Sync with Server"
-    timeout: 120000
-- assertVisible:
-    text: ".*form sent to server.*"
-- tapOn: "Sync with Server"
-- extendedWaitUntil:
-    visible:
-      text: ".*Sync Successful.*|.*form sent to server.*"
-    timeout: 180000
+# Back on the app home screen (2.65) or the opportunity screen (2.66): the form
+# was sent, then sync so nothing stays queued.
+- runFlow: shared_app_sync.yaml

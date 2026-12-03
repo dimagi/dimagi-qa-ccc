@@ -1,0 +1,50 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - never listed in TEST_FLOWS. On the opportunity's Delivery
+# dashboard or Learn progress screen (2.65 and 2.66), taps the sync card and
+# waits until no form is left unsent and the card reports a sync within the last
+# minute.
+#
+# The card (ConnectSyncStatusCard: delivery_sync_card, or learn_progress_sync_card
+# on the Learn screen) reads "Press here to sync" over "Last synced: <time>", plus
+# "Forms pending: N" while forms are unsent. Its text is built in commcare-android
+# app/src/org/commcare/views/connect/OpportunitySyncCardState.kt from these
+# strings in app/res/values/strings.xml:
+#   connect_last_synced            "Last synced: %s"
+#   connect_sync_successful        "Last synced: Just Now"
+#   connect_sync_card_forms_pending "Forms pending: %d"
+# Once the app has been opened, %s is the app's last sync as
+# DateUtils.getRelativeTimeSpanString(..., MINUTE_IN_MILLIS) ("0 minutes ago");
+# before that the card shows the opportunity's "Just Now".
+#
+# The "Last synced" wait below matches that wording. If a build rewords those
+# strings, this step times out after 180s on "Last synced": update the regex
+# from the strings above. 1 minute ago is accepted so a sync that ends just
+# past a minute boundary still counts.
+#
+# No env needed.
+- scrollUntilVisible:
+    element:
+      id: "delivery_sync_card|learn_progress_sync_card"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "delivery_sync_card|learn_progress_sync_card"
+# The app sync shows CommCare's sync progress dialog; let it open before checking.
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    notVisible:
+      text: ".*Forms pending.*"
+    timeout: 180000
+- extendedWaitUntil:
+    visible:
+      text: ".*Last synced: ([Jj]ust [Nn]ow|0 minutes ago|1 minute ago|In 0 minutes).*"
+    timeout: 180000
+# Scroll back to the top, so callers' checks on the cards above it (progress,
+# Pending Task) see them on screen.
+- scrollUntilVisible:
+    element:
+      id: "delivery_progress_card|learn_progress_card"
+    direction: UP
+    timeout: 20000
