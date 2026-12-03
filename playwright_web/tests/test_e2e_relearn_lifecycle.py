@@ -141,10 +141,15 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
         # with provably the same.
         **worker,
         "OPPORTUNITY": hybrid.get("opportunity_name") or "",
-        # Connect builds this body from the task type's name
-        # (send_task_completion_notification), so derive it from the same value the
-        # task was assigned with rather than restating it.
-        "COMPLETION_NOTIFICATION_BODY": f"You have completed the task '{task_type}'.",
+        # Session 2's Notifications list (design 2026-12-03 §7.1): the re-assignment's
+        # "New Task Assigned" (N6) and the stored-only "Task Completed" (N7). Connect
+        # builds N7's body from the task type's name (send_task_completion_notification),
+        # so derive it from the value the task was assigned with.
+        "N6_TEXT": maestro_regex(
+            "A task has been assigned to you. You must complete it before continuing "
+            "Delivery activities."
+        ),
+        "N7_TEXT": maestro_regex(f"You have completed the task '{task_type}'."),
         # Unique per run so each visit is findable by entity name on web, and so a
         # re-run cannot match a previous run's rows.
         "VISIT_NAME_BLOCKED": blocked_visit_name,
@@ -193,9 +198,18 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
         f"rejected (status Rejected or flag Pending Task). Row reads: {blocked_row!r}"
     )
 
+    # R4: delete and re-assign, so session 2's "New Task Assigned" (N6) is this run's.
+    # Session 1's sign-in took every older one, and notifications go to one sign-in only.
+    tasks.goto_task_list(base_url, org, opp)
+    tasks.delete_tasks_for_workers([worker_name])
+    tasks.create_task(task_type, worker_name, due_in_days=7)
+    tasks.verify_success_message("Task created successfully")
+    tasks.verify_task_row(worker_name, task_type, status="To Do")
+    print("STEP [Hybrid] Pending task deleted and re-assigned before session 2")
+
     # Session 2: only now complete the task, then submit the allowed visit. That
     # second visit needs no gate of its own - the flow waits for Connect's
-    # task-completion push, which is fired after the completion is committed.
+    # "Task Completed" notification, which is stored after the completion is committed.
     run_device_flow(hybrid["flow"])
 
     # --- WEB: the form receiver round trip is async, so poll ---
