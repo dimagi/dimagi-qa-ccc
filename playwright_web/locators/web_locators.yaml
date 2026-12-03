@@ -56,6 +56,8 @@ connect_home_page:
   # CommCare HQ's OAuth consent screen requires at least one project space before
   # the Authorize button enables; "Select all" grants them all in one click.
   authorize_select_all: "//a[normalize-space()='Select all'] | //button[normalize-space()='Select all']"
+  # Connect's page after a failed OAuth round trip with CommCare HQ (staging flake).
+  third_party_login_failure: "//h1[normalize-space()='Third-Party Login Failure']"
   opportunities_navbar_item: "//a[contains(@href, '/opportunity/')]"
   programs_navbar_item: "//a[contains(@href, '/program/')]"
   organization_container: "//ul[contains(@class,'overflow-y-auto')]"
