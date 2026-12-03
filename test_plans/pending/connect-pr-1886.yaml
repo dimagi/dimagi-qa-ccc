@@ -1,0 +1,37 @@
+connect_pr: 1886
+title: "ci: dispatch the QA agent on ready, merged and closed PRs only"
+jira: []                   # no Jira key in the PR title, body or branch
+epic: null
+feature_plan: null
+classification: internal_only
+qa_plan_from_pr: |
+  After merge, check that the dispatch runs and sends the right `event` value for a
+  PR marked ready, a merged PR and a PR closed without merging.
+
+# Scenario A: no existing script is affected. The PR touches only
+# .github/workflows/qa-agent.yml (CI dispatch in commcare-connect); it changes no
+# Connect UI, route, field, default, permission or asserted message.
+#
+# The impact check's locator hits are all false positives: the tool substring-matches
+# anchor text against the diff, and the diff removes lines containing "submitted"
+# (pull_request_review: types: [submitted]) and "approved" (review.state == 'approved').
+# Every locator flagged has the anchor "submit" or "approve" and lives in a Connect UI
+# page object, not in the workflow file, so none of them actually change.
+updated_scripts: []
+
+# Scenario B: no user-facing Connect behaviour changes, so there is nothing for the
+# Playwright web suite to cover.
+new_cases: []
+
+skipped:
+  - >-
+    .github/workflows/qa-agent.yml — CI-only change to the QA-agent dispatch in the
+    commcare-connect repo (trigger events and the computed `event` input). No Connect
+    application code, UI or user-facing behaviour changes, so nothing for the Playwright
+    web suite to test. The PR's QA Plan is a CI/infrastructure check (correct `event`
+    value on ready / merged / closed-without-merge), outside the automated suite's scope.
+  - >-
+    Contract note (not testable here): the PR body says the QA repo's qa_agent_from_pr.yaml
+    must handle the new `pull_request.merged` event value, or merged PRs will be ignored.
+    This lives in dimagi/dimagi-qa-ccc, not in the Playwright suite; flagged for QA to
+    confirm the dispatch side handles it.
