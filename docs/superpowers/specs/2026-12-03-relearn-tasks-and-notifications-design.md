@@ -152,10 +152,10 @@ read 2026-12-03.
 
 | Session (env) | New web steps before it | Bell / screen checks added |
 |---|---|---|
-| Re-learn S1 `worker_blocked_visit.yaml` (stage + prod) | existing assign; send N11 with a run stamp; inject N1-N3, N9, N10, N13a-c, N14, N15 | unread red dot on the bell; N11 (tap → no navigation); each injected entry, plus taps for the distinct destinations: Dashboard (N1), deliver app (N9), jobs list (N14), no navigation (N10); R1. Drains leftover N6 rows without asserting them |
-| Re-learn S2 `worker_relearn_task.yaml` (stage + prod) | **new:** between S1 and S2, delete the pending task and re-assign the same type (R4; the task stays pending, so S2's flow is unchanged) | N6 + tap → deliver app (R3, R4), before the task form; after the form is submitted, N7 replaces the optional shade wait; R2 |
+| Re-learn S1 `worker_blocked_visit.yaml` (stage + prod) | existing assign; send N11 with a run stamp; inject N1-N3, N9, N10, N13a-c, N14, N15 | N11 (tap → no navigation); each injected entry, plus taps for the distinct destinations: Dashboard (N1), jobs list (N14), no navigation (N10) - the deliver app destination is N6's tap in S2; R1. Drains leftover N6 rows without asserting them |
+| Re-learn S2 `worker_relearn_task.yaml` (stage + prod) | **new:** between S1 and S2, delete the pending task and re-assign the same type (R4; the task stays pending, so S2's flow is unchanged) | N6 + tap → deliver app (R3, R4), before the task form; after the form is submitted, N7 replaces the optional shade wait (checked from the opportunity Dashboard: after a form, Back from 2.66's opportunity screen closes the app); R2 |
 | LDVP `ldvp_assess_fail` / `ldvp_assess_pass` / `ldvp_deliver` (#80 follow-up) | none | N8 for the fail score and for the pass score. Check in the submitting session if the entry has already arrived, else in the next sign-in, mirroring `CHECK_PAYMENT_PUSH` in `ldvp_payment.yaml`. Tap → Dashboard |
-| `messaging_channel_created.yaml` (prod only; messaging is off on stage) | none | N12 on the bell list + tap → messaging, in addition to the shade check |
+| `messaging_channel_created.yaml` (prod only; messaging is off on stage) | none | N12 on the bell list + tap → messaging, in addition to the shade check. Checked after TC-CHN-002, with the list opened from the drawer's "Notifications" entry (the home screen has no bell) |
 N4 and N5 are already covered in #80, so nothing changes for them.
 
 **N9/N10 moved to injection** *(builder's call, after the builder check).* No existing device session
@@ -216,13 +216,15 @@ them. Their real triggers are recorded in §9.
   work-area assignee.
 - Notifications_18 (tapping a push mid-form shows the exit dialog) is not built. It needs a push
   timed to land during form entry; a follow-up could use the `mid_build_web` pattern.
+- The unread indicator on the bell (Notifications_11) is not automated. `ConnectActivity` swaps
+  `action_bell`'s icon drawable (`getNotificationIcon`) without changing its title or content
+  description, so Maestro cannot observe it. It stays a manual check.
 - E2E-004, OCS tasks, and multiple simultaneous tasks are unchanged from the tasking handoff
   blueprint.
 
 ## 10. Left to the builder
 
 - Exact ids:
-  - the unread indicator on `action_bell`;
   - the entry text view (`tv_notification`);
   - the empty-state view;
   - the landing-screen anchor for each destination.
