@@ -120,6 +120,10 @@ class ConnectAssignedTasksPage(BasePage):
     # Retries used by create_task in this page object's lifetime; tests record it
     # (record_property) so a retry that starts firing on most runs gets noticed.
     create_task_retries = 0
+    # Set when the last create_task found its task on the reloaded list after a failed
+    # save: the page was reloaded, so "Task created successfully" is gone and
+    # verify_success_message accepts the To Do row already confirmed instead.
+    created_without_message = False
 
     def create_task(self, task_type, worker, due_in_days=7):
         """Fill and save Create Task, retrying only when the save got no usable answer.
@@ -130,6 +134,10 @@ class ConnectAssignedTasksPage(BasePage):
         the task was not created anyway, so a slow success is never assigned twice.
         A real rejection (4xx, or a 200 that re-renders the form) fails at once.
         """
+        self.created_without_message = False
+        # Counted before saving, so a To Do row left over from earlier cannot pass
+        # for this save having gone through.
+        pending_before = self._pending_task_row_count(worker, task_type)
         for attempt in range(1, self.CREATE_TASK_ATTEMPTS + 1):
             due = self._fill_create_form(task_type, worker, due_in_days)
             save = self.page.locator(self.CREATE_TASK_SAVE_BTN).first
@@ -142,8 +150,9 @@ class ConnectAssignedTasksPage(BasePage):
                 f"{'no response' if status is None else f'HTTP {status}'}"
             )
             self.page.reload(wait_until="load")
-            if self._pending_task_row_exists(worker, task_type):
+            if self._pending_task_row_count(worker, task_type) > pending_before:
                 self._step("The task was created after all - not saving again")
+                self.created_without_message = True
                 return due
             if attempt == self.CREATE_TASK_ATTEMPTS:
                 raise AssertionError(
@@ -159,12 +168,16 @@ class ConnectAssignedTasksPage(BasePage):
     def _save_create_form(self):
         """Click Save and return the HTTP status of the form's POST, or None if none arrived."""
         form = self.page.locator(self.CREATE_TASK_FORM).first
-        target = form.get_attribute("hx-post") or form.get_attribute("action") or ""
-        target_path = urlsplit(urljoin(self.page.url, target)).path
+        target = form.get_attribute("hx-post") or form.get_attribute("action")
+        # Without a declared target, any POST from the page is the save: matching the
+        # page's own path instead would turn a real 4xx into "no response".
+        target_path = urlsplit(urljoin(self.page.url, target)).path if target else None
         responses = []
 
         def collect(response):
-            if response.request.method == "POST" and urlsplit(response.url).path == target_path:
+            if response.request.method != "POST":
+                return
+            if target_path is None or urlsplit(response.url).path == target_path:
                 responses.append(response.status)
 
         self.page.on("response", collect)
@@ -174,9 +187,9 @@ class ConnectAssignedTasksPage(BasePage):
             self.page.remove_listener("response", collect)
         return responses[-1] if responses else None
 
-    def _pending_task_row_exists(self, worker, task_type):
+    def _pending_task_row_count(self, worker, task_type):
         rows = self.page.locator(self.ROW_BY_WORKER_STATUS.format(worker=worker, status="To Do"))
-        return any(task_type in text for text in rows.all_inner_texts())
+        return sum(task_type in text for text in rows.all_inner_texts())
 
     def _raise_if_create_form_still_open(self):
         """Surface a rejected submission.
@@ -269,6 +282,12 @@ class ConnectAssignedTasksPage(BasePage):
     # -- row assertions -------------------------------------------------------------
 
     def verify_success_message(self, fragment):
+        if self.created_without_message:
+            # See created_without_message: the reload after a failed save cleared the
+            # banner, and the new To Do row was what proved the create instead.
+            self.created_without_message = False
+            self._step(f"No {fragment!r} banner expected - the task was confirmed on the reloaded list")
+            return
         # Filter on the text rather than reading the first banner: several
         # actions can leave messages behind (a delete before a create), and the
         # HX-Redirect that carries the new one may not have landed yet.
