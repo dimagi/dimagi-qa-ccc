@@ -49,6 +49,17 @@ def test_missing_username_skips():
     send.assert_not_called()
 
 
+def test_username_argument_wins_over_test_data():
+    with mock.patch.object(ni, "load_connectid_credentials", return_value=mock.Mock()), \
+            mock.patch.object(ni, "send_bulk") as send:
+        ni.inject_for_relearn_worker(
+            mock.Mock(), "prod", {"connectid_username": "", "opportunity_name": OPP, "opp_id": "x"},
+            username="read_from_web",
+        )
+    messages = send.call_args.args[1]
+    assert all(m["usernames"] == ["read_from_web"] for m in messages)
+
+
 def test_missing_creds_skips():
     with mock.patch.object(ni, "load_connectid_credentials", return_value=None):
         with pytest.raises(pytest.skip.Exception) as skipped:

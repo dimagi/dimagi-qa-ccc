@@ -66,8 +66,63 @@ env:
   VISIT_ID_BLOCKED: "911001"
   VISIT_NAME_ALLOWED: "Allowed Visit"
   VISIT_ID_ALLOWED: "911002"
+  # Notifications list checks (design 2026-12-03 §7.2). The test bakes the
+  # run-stamped "Send Message" body and whether the connect-id injection ran.
+  N11_TEXT: ".*QA notification check.*"
+  INJECTED: "false"
 ---
 - runFlow: shared_open_deliver_app.yaml
+
+# --- Notifications list and the blocked Start bar (session 1) ---
+# 2.65 lands on the app home screen; its "View Job Status" opens the opportunity's
+# Dashboard. 2.66 is already there.
+- runFlow:
+    when:
+      visible:
+        text: "Sync with Server"
+    commands:
+      - tapOn: "View Job Status"
+- extendedWaitUntil:
+    visible:
+      id: "connect_delivery_home_tabs"
+    timeout: 90000
+# R1: with a task pending and the deliver app installed, the bottom Start bar is
+# disabled (ConnectDeliveryHomeFragment.updateCtaBarEnabled).
+- extendedWaitUntil:
+    visible:
+      id: "delivery_task_card"
+    timeout: 60000
+- assertVisible:
+    id: "cta_button"
+    enabled: false
+# The bell checks start from the opportunity list. This sign-in also takes every
+# leftover "New Task Assigned" row, so session 2 sees only this run's (design §7.1).
+- back
+- extendedWaitUntil:
+    visible:
+      id: "rvJobList"
+    timeout: 30000
+# N11: Connect's "Send Message" - listed, and tapping it opens nothing.
+- evalScript: ${output.bellText = N11_TEXT}
+- evalScript: ${output.bellLandsOn = 'none'}
+- runFlow: shared_bell_check.yaml
+- runFlow:
+    when:
+      true: ${INJECTED == 'true'}
+    commands:
+      - runFlow: shared_bell_injected_batch.yaml
+# Back into the opportunity, where the existing steps pick up.
+- scrollUntilVisible:
+    element:
+      text: "${OPPORTUNITY}"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    text: "${OPPORTUNITY}"
+- extendedWaitUntil:
+    visible:
+      id: "connect_delivery_home_tabs"
+    timeout: 60000
 
 # --- Delivery visit #1, submitted while the task is still pending (TC-E2E-002) ---
 # The app only warns; it does not block the form. Connect's form receiver is what
