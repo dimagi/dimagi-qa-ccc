@@ -2,11 +2,13 @@ import time
 
 import pytest
 
+from flows.notification_injection import inject_for_relearn_worker, maestro_regex
 from flows.olp_setup import PM_ORG
 from flows.tasking_static import login_to_connect, require_hybrid_opp, skip_if_tasks_switch_off
 from pages.connect_assigned_tasks_page import ConnectAssignedTasksPage
+from pages.connect_send_message_page import ConnectSendMessagePage
 from pages.connect_workers_page import ConnectWorkersPage
-from utils.skips import skip_needs_data
+from utils.skips import skip_blocked, skip_needs_data
 
 
 # Drives a real device via a BrowserStack Maestro build. Deliberately NOT marked
@@ -103,6 +105,24 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
     tasks.verify_success_message("Task created successfully")
     tasks.verify_task_row(worker_name, task_type, status="To Do")
 
+    # --- WEB: notifications for session 1's Notifications list (design 2026-12-03 §7.2) ---
+    # N11, Connect's "Send Message": run-stamped so an older copy cannot satisfy the
+    # check. The page also shows the worker's PersonalID username, which addresses the
+    # connect-id injection below.
+    message_body = f"QA notification check {stamp}"
+    send_page = ConnectSendMessagePage(connect_page)
+    send_page.goto(base_url, org, opp)
+    connectid_username = send_page.send(worker_name, "QA notification check", message_body)
+    # Notifications no device session can trigger for real, stored for this worker. Missing
+    # QA credentials skip only these ([BLOCKED], reported at the end); the real-trigger
+    # checks still run.
+    injection_skipped = None
+    try:
+        injected_env = inject_for_relearn_worker(settings, config.env, hybrid, username=connectid_username)
+    except pytest.skip.Exception as skipped:
+        injection_skipped, injected_env = str(skipped), {}
+        print(f"STEP [Hybrid] Injected notifications skipped: {injection_skipped}")
+
     # --- MOBILE + WEB, in two device sessions ------------------------------------
     # Submissions reach Connect through CommCare HQ, and on staging that hop lags.
     # With the blocked visit and the re-learn form submitted in one session, the
@@ -131,6 +151,9 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
         "VISIT_ID_BLOCKED": blocked_visit_id,
         "VISIT_NAME_ALLOWED": allowed_visit_name,
         "VISIT_ID_ALLOWED": allowed_visit_id,
+        "N11_TEXT": maestro_regex(message_body),
+        "INJECTED": "false" if injection_skipped else "true",
+        **injected_env,
     }
 
     def run_device_flow(flow):
@@ -244,3 +267,8 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings):
     )
     print(f"STEP [Hybrid] Blocked visit: {blocked_row!r}")
     print(f"STEP [Hybrid] Allowed visit: {allowed_row!r}")
+
+    # Everything else passed; report the injected notifications as not run rather than
+    # letting a green result imply they were checked.
+    if injection_skipped:
+        skip_blocked(f"Injected bell-list checks not run: {injection_skipped}")

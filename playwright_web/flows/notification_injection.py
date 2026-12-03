@@ -57,7 +57,7 @@ def injected_bell_env(payloads, opp_name):
     }
 
 
-def inject_for_relearn_worker(settings, env, hybrid):
+def inject_for_relearn_worker(settings, env, hybrid, username=None):
     """Store every injected notification for the re-learn worker and return the device
     env for the bell check. Skips ([BLOCKED]) when the QA credentials are not set;
     credentials that are set but rejected raise ConnectIdError and fail the test."""
@@ -68,7 +68,8 @@ def inject_for_relearn_worker(settings, env, hybrid):
             "CONNECTID_QA_CLIENT_ID / CONNECTID_QA_CLIENT_SECRET (with _STAGING on staging) "
             "or the [connectid] section of settings.cfg"
         )
-    username = hybrid.get("connectid_username")
+    # The caller normally reads it off Connect's Send Message page; test data is the fallback.
+    username = username or hybrid.get("connectid_username")
     if not username:
         skip_blocked(
             "TASKING_HYBRID.connectid_username is not set - the re-learn worker's PersonalID "
