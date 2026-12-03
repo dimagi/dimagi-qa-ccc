@@ -95,18 +95,40 @@ env:
       text: ".*${F2_V1}.*"
     direction: DOWN
     timeout: 60000
-# The three were made a minute apart, so they sit together in the list.
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "delivery_item_name"
+      text: ".*${F2_V1}.*"
+    direction: UP
+    timeout: 60000
+# The list is not in date order (stage run 47116352174: V3 sat above V1 and V2), so
+# each visit is looked for down, then back up - the job list's pattern.
 - scrollUntilVisible:
     element:
       id: "delivery_item_name"
       text: ".*${F2_V2}.*"
     direction: DOWN
     timeout: 20000
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "delivery_item_name"
+      text: ".*${F2_V2}.*"
+    direction: UP
+    timeout: 20000
 - scrollUntilVisible:
     element:
       id: "delivery_item_name"
       text: ".*${F2_V3}.*"
     direction: DOWN
+    timeout: 20000
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "delivery_item_name"
+      text: ".*${F2_V3}.*"
+    direction: UP
     timeout: 20000
 
 # --- TC-VIS-004: each filter lists its own visit and not the others ---
@@ -120,6 +142,13 @@ env:
       text: ".*${F2_V1}.*"
     direction: DOWN
     timeout: 60000
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "delivery_item_name"
+      text: ".*${F2_V1}.*"
+    direction: UP
+    timeout: 60000
 - assertNotVisible:
     text: ".*${F2_V2}.*"
 - assertNotVisible:
@@ -132,6 +161,13 @@ env:
       id: "delivery_item_name"
       text: ".*${F2_V2}.*"
     direction: DOWN
+    timeout: 60000
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "delivery_item_name"
+      text: ".*${F2_V2}.*"
+    direction: UP
     timeout: 60000
 - assertVisible:
     id: "delivery_item_reason"
@@ -148,6 +184,13 @@ env:
       id: "delivery_item_name"
       text: ".*${F2_V3}.*"
     direction: DOWN
+    timeout: 60000
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "delivery_item_name"
+      text: ".*${F2_V3}.*"
+    direction: UP
     timeout: 60000
 - assertNotVisible:
     text: ".*${F2_V1}.*"

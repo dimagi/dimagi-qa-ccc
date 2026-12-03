@@ -312,8 +312,27 @@ onFlowComplete:
       id: "revisit_learning_view_button"
     direction: DOWN
     timeout: 15000
-- tapOn:
-    id: "revisit_learning_view_button"
+# The tap can be swallowed while reporting success (prod run 47116352174: More still
+# on screen 60s after "Tap on View COMPLETED"), so retry while the tabs are still
+# showing; the wait after the loop decides.
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: "connect_delivery_home_tabs"
+          commands:
+            - tapOn:
+                id: "revisit_learning_view_button"
+                optional: true
+            - waitForAnimationToEnd:
+                timeout: 5000
+            - extendedWaitUntil:
+                notVisible:
+                  id: "connect_delivery_home_tabs"
+                timeout: 15000
+                optional: true
 - extendedWaitUntil:
     notVisible:
       id: "connect_delivery_home_tabs"
