@@ -75,6 +75,29 @@ appId: org.commcare.dalvik
     notVisible: { id: "org.commcare.dalvik:id/progress_bar" }
     timeout: 40000
 
+# A flow that renames its account and dies before restoring it leaves the stored
+# name at its interim value, and the name step then answers "Access denied" (403
+# REGISTRATION_INELIGIBLE: the name does not match). Flows that rename pass that
+# interim name as ALT_USERNAME; sign in with it once, and the flow's own restore
+# step puts the account back. Flows without ALT_USERNAME are unaffected.
+- runFlow:
+    when:
+      visible: ".*Access denied.*"
+      true: ${typeof ALT_USERNAME !== 'undefined'}
+    commands:
+      # A tap lands mid-text, so one erase leaves the tail; repeat until clear.
+      - repeat:
+          times: 3
+          commands:
+            - tapOn: { id: "org.commcare.dalvik:id/nameTextValue" }
+            - eraseText: 60
+      - inputText: "${ALT_USERNAME}"
+      - hideKeyboard
+      - tapOn: { text: "CONTINUE" }
+      - extendedWaitUntil:
+          notVisible: { id: "org.commcare.dalvik:id/progress_bar" }
+          timeout: 40000
+
 # GUARD: recovery shows ONE code field; registration shows a confirm field too.
 # If confirm_code_view is present the account does not exist on this environment
 # and this is silently registering instead - fail here rather than several steps

@@ -370,9 +370,11 @@ MAESTRO_PROFILE_RENAME_FIXTURE:
 MAESTRO_PROFILE_EMAIL_FIXTURE:
   country_code: "+7426"
   phone_number: "1290103"
-  # Resting name on BOTH environments: MP_12 renamed these before the restore
-  # step existed, and this is what the database holds.
-  username: "QA Renamed Before OTP"
+  # Resting name on BOTH environments, confirmed by signing in on each: a run
+  # that died between MP_12's rename and the restore left both accounts at the
+  # old `renamed` value, and the name step then answered "Access denied" (403
+  # REGISTRATION_INELIGIBLE from check_user_similarity) for the old username.
+  username: "QA Email Edit Check"
   backup_code: "129103"
   phone_number_staging: "1290203"
   backup_code_staging: "129203"
@@ -382,7 +384,7 @@ MAESTRO_PROFILE_EMAIL_FIXTURE:
   # before the email does. That leaves the account renamed, so the flow restores
   # it afterwards - see the note on MAESTRO_PROFILE_RENAME_FIXTURE for why a
   # drifted name makes an account unrecoverable. Must differ from username.
-  renamed: "QA Email Edit Check"
+  renamed: "QA Renamed Before OTP"
 
 # Must stay email-less: RE_01 asserts the email step is OFFERED, which only
 # happens while the account has no verified email. RE_02 skips it, so the account

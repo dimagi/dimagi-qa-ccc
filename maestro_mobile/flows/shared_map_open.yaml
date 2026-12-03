@@ -117,15 +117,26 @@ env:
           timeout: 15000
 
 # --- 2. Open the Connect opportunity's deliver app ---
-- extendedWaitUntil:
-    visible: { id: "org.commcare.dalvik:id/connect_login_button" }
-    timeout: 30000
-- tapOn: { id: "org.commcare.dalvik:id/connect_login_button" }
 # Connect menu: find the opportunity card and resume it. Resume downloads the
 # deliver app on a fresh install, so allow a long wait for the home screen.
-- extendedWaitUntil:
-    visible: { text: "${OPPORTUNITY}" }
-    timeout: 60000
+# The Connect job list sometimes never loads on the first open (grey screen for
+# the full minute; the next flow, same account, opens it fine), so one more try:
+# back out to the Connect button and open the list again.
+- retry:
+    maxRetries: 1
+    commands:
+      - runFlow:
+          when:
+            notVisible: { id: "org.commcare.dalvik:id/connect_login_button" }
+          commands:
+            - back
+      - extendedWaitUntil:
+          visible: { id: "org.commcare.dalvik:id/connect_login_button" }
+          timeout: 30000
+      - tapOn: { id: "org.commcare.dalvik:id/connect_login_button" }
+      - extendedWaitUntil:
+          visible: { text: "${OPPORTUNITY}" }
+          timeout: 60000
 # 2.65 dropped the card's Resume button (connect_job_info_view_resume) and made
 # the whole card (job_card_root) the tap target; tapping its title lands on it.
 - runFlow:
