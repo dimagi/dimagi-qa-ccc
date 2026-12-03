@@ -15,7 +15,12 @@ appId: org.commcare.dalvik
 # with MP_13 and MP_19 in the Appium suite.
 #
 # MP_13 (entering the correct code) is likewise Appium.
-- runFlow: shared_signed_in.yaml
+# If a failed run left the account at the interim name, sign in with that
+# (shared_recover_account.yaml); the restore below puts it back.
+- runFlow:
+    file: shared_signed_in.yaml
+    env:
+      ALT_USERNAME: ${RENAMED}
 
 - tapOn:
     text: "Open navigation drawer"
@@ -122,7 +127,15 @@ appId: org.commcare.dalvik
     timeout: 30000
 - assertVisible:
     text: "Confirm Backup Code"
+# The screen opens with the keyboard up on the first code box, so the first back
+# only closes the keyboard; a second one leaves the screen.
 - back
+- runFlow:
+    when:
+      visible:
+        id: "org.commcare.dalvik:id/backup_code_view"
+    commands:
+      - back
 - extendedWaitUntil:
     visible:
       id: "org.commcare.dalvik:id/profile_email_edit_text"

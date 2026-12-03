@@ -1,5 +1,6 @@
 import time
 from datetime import date, timedelta
+from urllib.parse import urljoin, urlsplit
 
 from utils.helpers import LocatorLoader
 
@@ -115,13 +116,80 @@ class ConnectAssignedTasksPage(BasePage):
         self.page.locator(self.CREATE_TASK_FORM).locator("#id_due_date").fill(due)
         return due
 
+    CREATE_TASK_ATTEMPTS = 3
+    # Retries used by create_task in this page object's lifetime; tests record it
+    # (record_property) so a retry that starts firing on most runs gets noticed.
+    create_task_retries = 0
+    # Set when the last create_task found its task on the reloaded list after a failed
+    # save: the page was reloaded, so "Task created successfully" is gone and
+    # verify_success_message accepts the To Do row already confirmed instead.
+    created_without_message = False
+
     def create_task(self, task_type, worker, due_in_days=7):
-        due = self._fill_create_form(task_type, worker, due_in_days)
-        save = self.page.locator(self.CREATE_TASK_SAVE_BTN).first
-        self._step(f"Save task '{task_type}' for '{worker}' via button {save.inner_text().strip()!r}")
-        self.click_and_await_redirect(self.CREATE_TASK_SAVE_BTN)
+        """Fill and save Create Task, retrying only when the save got no usable answer.
+
+        Staging sometimes answers the save with a 5xx (or not in time): htmx swaps
+        nothing, so the modal just stays open with no error. Only that case is
+        retried, up to CREATE_TASK_ATTEMPTS, and only after the reloaded list shows
+        the task was not created anyway, so a slow success is never assigned twice.
+        A real rejection (4xx, or a 200 that re-renders the form) fails at once.
+        """
+        self.created_without_message = False
+        # Counted before saving, so a To Do row left over from earlier cannot pass
+        # for this save having gone through.
+        pending_before = self._pending_task_row_count(worker, task_type)
+        for attempt in range(1, self.CREATE_TASK_ATTEMPTS + 1):
+            due = self._fill_create_form(task_type, worker, due_in_days)
+            save = self.page.locator(self.CREATE_TASK_SAVE_BTN).first
+            self._step(f"Save task '{task_type}' for '{worker}' via button {save.inner_text().strip()!r}")
+            status = self._save_create_form()
+            if status is not None and status < 500:
+                break
+            self._step(
+                f"Create Task save attempt {attempt}/{self.CREATE_TASK_ATTEMPTS} got "
+                f"{'no response' if status is None else f'HTTP {status}'}"
+            )
+            self.page.reload(wait_until="load")
+            if self._pending_task_row_count(worker, task_type) > pending_before:
+                self._step("The task was created after all - not saving again")
+                self.created_without_message = True
+                return due
+            if attempt == self.CREATE_TASK_ATTEMPTS:
+                raise AssertionError(
+                    f"Create Task save for '{task_type}' / '{worker}' got no usable response "
+                    f"{self.CREATE_TASK_ATTEMPTS} times (last: "
+                    f"{'no response' if status is None else f'HTTP {status}'})"
+                )
+            self.create_task_retries += 1
+            self.page.wait_for_timeout(5000 * attempt)
         self._raise_if_create_form_still_open()
         return due
+
+    def _save_create_form(self):
+        """Click Save and return the HTTP status of the form's POST, or None if none arrived."""
+        form = self.page.locator(self.CREATE_TASK_FORM).first
+        target = form.get_attribute("hx-post") or form.get_attribute("action")
+        # Without a declared target, any POST from the page is the save: matching the
+        # page's own path instead would turn a real 4xx into "no response".
+        target_path = urlsplit(urljoin(self.page.url, target)).path if target else None
+        responses = []
+
+        def collect(response):
+            if response.request.method != "POST":
+                return
+            if target_path is None or urlsplit(response.url).path == target_path:
+                responses.append(response.status)
+
+        self.page.on("response", collect)
+        try:
+            self.click_and_await_redirect(self.CREATE_TASK_SAVE_BTN)
+        finally:
+            self.page.remove_listener("response", collect)
+        return responses[-1] if responses else None
+
+    def _pending_task_row_count(self, worker, task_type):
+        rows = self.page.locator(self.ROW_BY_WORKER_STATUS.format(worker=worker, status="To Do"))
+        return sum(task_type in text for text in rows.all_inner_texts())
 
     def _raise_if_create_form_still_open(self):
         """Surface a rejected submission.
@@ -136,10 +204,11 @@ class ConnectAssignedTasksPage(BasePage):
         # The field text alone says nothing about *why*, so also report what rejected it:
         # a Django error banner, server field errors, or the browser's own validation
         # (e.g. a due date below the input's `min`) that stops the form being submitted.
-        banners = [t.strip() for t in self.page.locator(self.ERROR_MESSAGE).all_inner_texts() if t.strip()]
-        field_errors = [
-            t.strip() for t in wrapper.locator(self.CREATE_TASK_FIELD_ERRORS).all_inner_texts() if t.strip()
-        ]
+        # Visible ones only: Connect renders the "Failed to load task" banner and the
+        # OCS-account notice on every page, hidden, and inner text still returns a
+        # hidden element's text - which made every rejection look like that error.
+        banners = self._visible_texts(self.page.locator(self.ERROR_MESSAGE))
+        field_errors = self._visible_texts(wrapper.locator(self.CREATE_TASK_FIELD_ERRORS))
         invalid_inputs = wrapper.evaluate(
             "el => [...el.querySelectorAll('input,select,textarea')]"
             ".filter(e => !e.checkValidity()).map(e => (e.id || e.name) + ': ' + e.validationMessage)"
@@ -150,6 +219,10 @@ class ConnectAssignedTasksPage(BasePage):
             f"Error banners: {banners or 'none'}; field errors: {field_errors or 'none'}; "
             f"browser-invalid inputs: {invalid_inputs or 'none'}"
         )
+
+    @staticmethod
+    def _visible_texts(locator):
+        return [el.inner_text().strip() for el in locator.all() if el.is_visible() and el.inner_text().strip()]
 
     def check_past_due_date_cannot_be_selected(self, days_ago=3):
         """Verify the due-date field will not accept a date before today.
@@ -209,6 +282,12 @@ class ConnectAssignedTasksPage(BasePage):
     # -- row assertions -------------------------------------------------------------
 
     def verify_success_message(self, fragment):
+        if self.created_without_message:
+            # See created_without_message: the reload after a failed save cleared the
+            # banner, and the new To Do row was what proved the create instead.
+            self.created_without_message = False
+            self._step(f"No {fragment!r} banner expected - the task was confirmed on the reloaded list")
+            return
         # Filter on the text rather than reading the first banner: several
         # actions can leave messages behind (a delete before a create), and the
         # HX-Redirect that carries the new one may not have landed yet.

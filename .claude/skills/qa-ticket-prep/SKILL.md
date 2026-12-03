@@ -159,7 +159,7 @@ master-plan row (`TC-...`) whose steps change.
 - Automate a case when it fits the existing page objects. Mark it `pending_prod(pr=<n>)`, set `automation: automated` and fill in `test`. Use `candidate` when automation is possible but needs new setup or data, and `manual` otherwise.
 
 Write `test_plans/pending/connect-pr-<n>.yaml` in the format from `test_plans/README.md`.
-A rerun for the same PR (approval re-check) updates this file and the existing copies; it
+A rerun for the same PR (reopened, or merged) updates this file and the existing copies; it
 does not create new ones.
 
 ### Step 4: Code standards (QA reviews every agent PR against these)
