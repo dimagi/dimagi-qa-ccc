@@ -19,7 +19,7 @@ title: Clear work areas when an opportunity is re-planned
 jira: [CCCT-2649]
 epic: CCCT-2600            # null when the ticket has no epic
 feature_plan: features/CCCT-2600.yaml   # null when there is no kickoff plan
-classification: feature    # feature | bug_fix | internal_only
+classification: feature    # feature | bug_fix (internal-only PRs get no pending file)
 qa_plan_from_pr: |         # the PR template's "QA Plan" section, verbatim
   ...
 
