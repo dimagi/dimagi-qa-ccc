@@ -236,12 +236,19 @@ def test_solicitations_02_pm_org_member_without_access(browser, config, settings
         page.locator("xpath=//button[@type='submit'][.//span[normalize-space()='Login']]").first.click()
         page.wait_for_load_state("load")
         member_sp = SolicitationsPage(page)
+        assert "/accounts/login" not in page.url, (
+            f"Member login did not complete (still on {page.url}) - check the invite was accepted and the secrets"
+        )
         page.goto(pm_base + "/opportunity/")
         page.wait_for_load_state("load")
+        assert "/accounts/login" not in page.url, f"Member session was not kept: landed on {page.url}"
         assert not member_sp.sidebar_has_solicitations(), "PM-org member must not see a Solicitations item"
         for path in ("/solicitations/", "/solicitations/new/"):
-            status = member_sp.status_of(pm_base + path)
-            assert status == 404, f"{pm_base + path} returned {status} for a non-admin member, expected 404"
+            response = page.goto(pm_base + path)
+            status = response.status if response else None
+            assert status == 404, (
+                f"{pm_base + path} returned {status} for a non-admin member (landed on {page.url}), expected 404"
+            )
     finally:
         context.close()
 
