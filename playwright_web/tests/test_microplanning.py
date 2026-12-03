@@ -277,7 +277,6 @@ def test_microplanning_17_modify_work_area_form_fields(review_session):
 # -- Connect #1406: Clear Data menu (new case, test_plans/pending/connect-pr-1406.yaml)
 
 
-@pytest.mark.pending_prod(pr=1406)
 def test_microplanning_clear_data_menu(session, test_data):
     """The Clear Data menu lists its three clear actions, and Clear Work Areas is
     disabled with the reason whenever clearing is blocked. Read-only: it never
