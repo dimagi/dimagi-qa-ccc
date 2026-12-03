@@ -116,7 +116,7 @@ jobs:
             if .isDraft then "draft"
             elif (.author.login | test("dependabot")) then "Dependabot"
             elif ([.labels[].name] | index("no-qa")) then "no-qa label"
-            elif ([.files[].path | select(test("[.]md$|^docs/|^[.]github/") | not)] | length) == 0 then "docs or CI only"
+            elif ([.files[].path | select(test("[.]md$|^docs/") | not)] | length) == 0 then "docs only"
             else "" end' "$RUNNER_TEMP/pr.json")
           if [ -n "$reason" ]; then
             echo "Skipping Connect PR #$PR: $reason"
