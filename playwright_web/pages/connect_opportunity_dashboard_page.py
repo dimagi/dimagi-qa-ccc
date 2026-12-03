@@ -296,6 +296,8 @@ class OpportunityDashboardPage(BasePage):
             f"Reactivating {opp_id} should change only the Active field, but these changed: "
             f"{ {k: (before.get(k), after.get(k)) for k in changed} }"
         )
+        # The snapshot check leaves the browser on the Edit page; hand the caller back the dashboard.
+        self.goto_opp(base_url, slug, opp_id)
         return True
 
     def _edit_form_snapshot(self):

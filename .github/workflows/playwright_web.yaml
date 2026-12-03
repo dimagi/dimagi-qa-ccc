@@ -85,6 +85,22 @@ on:
         description: "Or: space-separated test files to run, e.g. tests/test_olp_04.py (overrides connect_pr's selection)"
         required: false
         default: ""
+      # Off by default. The LDVP tests (marker ldvp) create an opportunity, app
+      # copies and payments, or review visits, on every run, and take an hour or
+      # more on staging. Ignored when source is post-deploy.
+      include_ldvp:
+        description: "Also run the LDVP end-to-end tests (CCCT-2670); ignored for post-deploy"
+        required: false
+        default: false
+        type: boolean
+      # Off by default. The Connect landing suite (marker landing) assigns and
+      # deletes a task on the shared tasking opportunity and reverts then
+      # re-confirms a prod payment. Ignored when source is post-deploy.
+      include_landing:
+        description: "Also run the Connect landing / 2.65 delivery tabs suite; ignored for post-deploy"
+        required: false
+        default: false
+        type: boolean
 
 # A push cancels the previous push's run - newest commit wins - but a manual
 # dispatch is its own group, so dispatching one environment does not kill a run
@@ -165,6 +181,8 @@ jobs:
       cancel-in-progress: false
     needs: resolve-matrix
     runs-on: ubuntu-latest
+    # A slow staging run must not hold the shared-data queue indefinitely.
+    timeout-minutes: 300
     strategy:
       # Report both environments even when one fails - a prod-only failure is the
       # interesting case and cancelling it would hide it.
@@ -187,7 +205,9 @@ jobs:
       # consumes_seed_data tests (they permanently use up seeded prod fixtures) - PR,
       # post-deploy and ordinary manual dispatches alike. Only a manual dispatch with
       # include_seed_consuming=true (and source other than post-deploy) runs them.
-      PYTEST_MARKERS: ${{ github.event_name == 'pull_request' && 'not on_demand and not consumes_seed_data' || (github.event_name == 'workflow_dispatch' && inputs.include_seed_consuming == true && inputs.source != 'post-deploy' && 'consumes_seed_data or not consumes_seed_data' || 'not consumes_seed_data') }}
+      # ldvp and landing tests are likewise excluded unless a non-post-deploy
+      # manual dispatch sets include_ldvp / include_landing.
+      PYTEST_MARKERS: ${{ format('({0}){1}{2}', github.event_name == 'pull_request' && 'not on_demand and not consumes_seed_data' || (github.event_name == 'workflow_dispatch' && inputs.include_seed_consuming == true && inputs.source != 'post-deploy' && 'consumes_seed_data or not consumes_seed_data' || 'not consumes_seed_data'), (github.event_name != 'workflow_dispatch' || inputs.include_ldvp != true || inputs.source == 'post-deploy') && ' and not ldvp' || '', (github.event_name != 'workflow_dispatch' || inputs.include_landing != true || inputs.source == 'post-deploy') && ' and not landing' || '') }}
       # Connect PR gating (utils/pr_gating.py). Both empty means the suite looks up
       # the latest successful commcare-connect deployment to this environment, so a
       # Connect PR feature run checks whether that PR is really deployed.
@@ -626,18 +646,21 @@ jobs:
               import matplotlib
               matplotlib.use("Agg")
               import matplotlib.pyplot as plt
-              fig, ax = plt.subplots(figsize=(2.7, 2.7))
+              # Labels live in a legend beside the donut: labelling the wedges themselves made the
+              # small slices (Failed, Blocked, Needs data, ...) overlap each other.
+              fig, ax = plt.subplots(figsize=(4.4, 2.7))
               ax.pie([v for _, v, _ in segs],
-                     labels=[f"{l} ({v})" for l, v, _ in segs],
                      colors=[c for _, _, c in segs],
                      startangle=90, counterclock=False,
-                     wedgeprops={"width": 0.42, "edgecolor": "white"},
-                     textprops={"fontsize": 7})
+                     wedgeprops={"width": 0.42, "edgecolor": "white"})
               ax.text(0, 0, f"{total}\ntests", ha="center", va="center",
                       fontsize=10, fontweight="bold")
+              ax.legend(ax.patches, [f"{l} ({v})" for l, v, _ in segs],
+                        loc="center left", bbox_to_anchor=(1.0, 0.5),
+                        frameon=False, fontsize=8, handlelength=1, handleheight=1)
               ax.set_title(f"[{env_name}] Run #{run_number} — {status}", fontsize=8)
               path = "/tmp/run-result.png"
-              fig.savefig(path, bbox_inches="tight", dpi=100)
+              fig.savefig(path, bbox_inches="tight", dpi=130)
               plt.close(fig)
               return path
 
