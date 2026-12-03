@@ -1,12 +1,12 @@
 connect_pr: 1886
-title: "ci: dispatch the QA agent on ready, merged and closed PRs only"
+title: "ci: change when the QA agent is dispatched"
 jira: []                   # no Jira key in the PR title, body or branch
 epic: null
 feature_plan: null
 classification: internal_only
 qa_plan_from_pr: |
-  After merge, check that the dispatch runs and sends the right `event` value for a
-  PR marked ready, a merged PR and a PR closed without merging.
+  After merge, check that the dispatch runs and sends the right `event` value for each
+  row of the table above, and that a draft PR starts no run.
 
 # Scenario A: no existing script is affected. The PR touches only
 # .github/workflows/qa-agent.yml (CI dispatch in commcare-connect); it changes no
