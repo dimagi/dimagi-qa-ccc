@@ -183,6 +183,10 @@ jobs:
       # viewer_password to enable it in CI.
       viewer_username: ${{ secrets.viewer_username }}
       viewer_password: ${{ secrets.viewer_password }}
+      # Non-admin member of the PM org for Solicitations_02 (Connect-native login). The test skips
+      # while these are unset. Repo secrets: SOL_MEMBER_EMAIL / SOL_MEMBER_PASSWORD.
+      sol_member_username: ${{ secrets.SOL_MEMBER_EMAIL }}
+      sol_member_password: ${{ secrets.SOL_MEMBER_PASSWORD }}
       # PR runs skip on_demand tests (real-device Maestro builds). Every run excludes
       # consumes_seed_data tests (they permanently use up seeded prod fixtures) - PR,
       # post-deploy and ordinary manual dispatches alike. Only a manual dispatch with
