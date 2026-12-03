@@ -28,6 +28,7 @@ class ConnectWorkersPage(BasePage):
     WORKER_TASK_ROW_CHECKBOX_BY_SLUG = locators.get("connect_workers_page", "worker_task_row_checkbox_by_slug")
     WORKER_TASK_STATUS_BY_SLUG = locators.get("connect_workers_page", "worker_task_status_by_slug")
     WORKER_VISIT_ROWS = locators.get("connect_workers_page", "worker_visit_rows")
+    WORKER_VISIT_ROW_TOOLTIPS = locators.get("connect_workers_page", "worker_visit_row_tooltips")
     CONFIRM_MODAL_TITLE = locators.get("connect_workers_page", "confirm_modal_title")
     CONFIRM_DELETE_BTN = locators.get("connect_workers_page", "confirm_delete_btn")
     CREATE_TASK_FORM = locators.get("connect_assigned_tasks_page", "create_task_form")
@@ -241,6 +242,30 @@ class ConnectWorkersPage(BasePage):
         rows = [r.strip() for r in self.page.locator(self.WORKER_VISIT_ROWS).all_inner_texts()]
         return [r for r in rows if r]
 
+    # Connect's Tasks-era Visits table (UserVisitVerificationTable) excludes the
+    # Status column: the status is only an icon whose
+    # tooltip text sits in an x-tooltip.raw attribute, so it never reaches the row's
+    # inner text. These map the tooltips back to the old status words, so a caller
+    # matching "Approved" / "Pending" / "Rejected" works on either table. Over Limit
+    # needs no entry - that table prints it in the Flags column as "over limit".
+    VISIT_ICON_TOOLTIP_STATUS = {
+        "auto-approved": "Approved",
+        "manually approved by nm": "Approved",
+        "waiting for nm review": "Pending",
+        "rejected by nm": "Rejected",
+    }
+
+    def _visit_row_icon_statuses(self, entity_name):
+        """Statuses shown only as icon tooltips on the row mentioning `entity_name`."""
+        row = self.page.locator(self.WORKER_VISIT_ROWS).filter(has_text=entity_name).first
+        statuses = []
+        for icon in row.locator(self.WORKER_VISIT_ROW_TOOLTIPS).all():
+            tooltip = icon.get_attribute("x-tooltip.raw") or ""
+            status = self.VISIT_ICON_TOOLTIP_STATUS.get(tooltip.strip().lower())
+            if status and status not in statuses:
+                statuses.append(status)
+        return statuses
+
     def wait_for_visit(self, entity_name, timeout_seconds=900, poll_seconds=20):
         """Reload the Visits tab until a row mentions `entity_name`; return its text.
 
@@ -260,6 +285,11 @@ class ConnectWorkersPage(BasePage):
             match = next((r for r in rows if entity_name in r), None)
             self._step(f"Visit check {attempt} for '{entity_name}': {len(rows)} row(s)")
             if match:
+                # Appended rather than returned separately so callers keep reading one
+                # string; on the old table there are no such icons and nothing changes.
+                icon_statuses = self._visit_row_icon_statuses(entity_name)
+                if icon_statuses:
+                    match = f"{match}\tStatus: {', '.join(icon_statuses)}"
                 self._step(f"Visit row found: {match!r}")
                 return match
             if time.monotonic() >= deadline:
