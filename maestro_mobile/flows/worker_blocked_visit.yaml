@@ -48,13 +48,6 @@ env:
   PENDING_WARNING: "Complete assigned tasks to continue delivering services"
   # connect_progress_relearn_tasks_completed - only shown for 6h after completion
   COMPLETED_MESSAGE: "All required tasks have been completed"
-  # Connect's task-completion push (send_task_completion_notification): fired from
-  # transaction.on_commit once the task is marked complete server side, so its
-  # arrival is proof that Connect has processed the submission. The body carries
-  # the task type name, so the runner injects it to keep it in step with
-  # TASKING_HYBRID.task_type.
-  COMPLETION_NOTIFICATION_TITLE: "Task Completed"
-  COMPLETION_NOTIFICATION_BODY: "You have completed the task 'Relearn Task Unit'."
   # Delivery visits for TC-E2E-002 / TC-E2E-003: Start -> Case List ->
   # Registration Form -> name -> next -> unique numeric id -> skip the rest.
   # Casing is tolerated for the same reason as the re-learn labels.
