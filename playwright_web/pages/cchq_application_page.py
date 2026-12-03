@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pages.base_page import BasePage
 from utils.helpers import LocatorLoader
-from utils.hq_app_copies import HqAppCopy, app_ref_from_url, is_automation_copy
+from utils.hq_app_copies import HqAppCopy, app_ref_from_url, hq_target, is_automation_copy
 
 locators = LocatorLoader()
 
@@ -98,9 +98,9 @@ class CCHQApplicationPage(BasePage):
                 self.page.wait_for_timeout(2000)
         raise AssertionError(f"App copy form (Actions tab) never became ready: {last_error}")
 
-    def _create_copy(self, prefix):
+    def _create_copy(self, prefix, config):
+        _, project = hq_target(config.get("cchq_url"))
         self._open_copy_form()
-        project = "connectqa-automation-prod" if "www" in self.page.url else "connectqa-automation"
         self.select_copy_app_to_project_dropdown(project)
         full_name = self._enter_app_name(prefix)
         self.click_copy_button()
@@ -110,23 +110,25 @@ class CCHQApplicationPage(BasePage):
         self.click_make_new_version_button()
         return full_name
 
-    def delete_app_copy(self, copy):
+    def delete_app_copy(self, copy, config):
         """Delete an app copy this run made, via HQ's own delete_app endpoint.
 
         Refuses anything is_automation_copy rejects, so masters, renamed fixture
         apps and other projects can never be deleted through here. HQ soft-deletes
         (the app stays restorable from the project's deleted-apps list).
         """
-        assert is_automation_copy(copy), f"Refusing to delete a non-automation app: {copy}"
-        base = re.match(r"https?://[^/]+", self.page.url).group(0)
+        # Host and project come from config, not from wherever the page happens to
+        # be: teardown can run while this tab is on another site.
+        base, project = hq_target(config.get("cchq_url"))
+        assert is_automation_copy(copy, project), f"Refusing to delete a non-automation app: {copy}"
         csrf = next(
             (c["value"] for c in self.page.context.cookies(base) if c["name"] == "csrftoken"), None
         )
         assert csrf, "No HQ csrftoken cookie - is this page still logged in to HQ?"
         view_url = f"{base}/a/{copy.domain}/apps/view/{copy.app_id}/"
         statuses = []
-        # A POST answered with a redirect does not always stick on staging (seen
-        # 2026-12-03: the app still opened afterwards), so confirm with a 404 on
+        # A POST answered with a redirect does not always stick on staging (the
+        # app can still open afterwards), so confirm with a 404 on
         # the app's own page and re-send the delete if it is not there yet.
         for attempt in range(1, 4):
             self._step(f"delete HQ app copy '{copy.name}' ({copy.app_id}) in {copy.domain}, attempt {attempt}")
@@ -149,8 +151,8 @@ class CCHQApplicationPage(BasePage):
                 self.page.wait_for_timeout(2000)
         raise AssertionError(f"HQ app {copy.app_id} still opens after delete (HTTP {statuses})")
 
-    def create_copy_of_learn_app(self):
-        return self._create_copy("Learn App")
+    def create_copy_of_learn_app(self, config):
+        return self._create_copy("Learn App", config)
 
-    def create_copy_of_delivery_app(self):
-        return self._create_copy("Delivery App")
+    def create_copy_of_delivery_app(self, config):
+        return self._create_copy("Delivery App", config)

@@ -11,12 +11,10 @@ dropdown state, so both can be unit-tested without a browser.
 import re
 from dataclasses import dataclass
 
-# The only HQ projects the setup copies into (see CCHQApplicationPage._create_copy).
-AUTOMATION_PROJECTS = ("connectqa-automation", "connectqa-automation-prod")
-
 # Names CCHQApplicationPage._enter_app_name gives a copy: "<prefix> [dd/mm/yyyy : hh:mm]".
 _COPY_NAME = re.compile(r"^(Learn App|Delivery App) \[\d{2}/\d{2}/\d{4} : \d{2}:\d{2}\]$")
 _APP_URL = re.compile(r"/a/([^/]+)/apps/view/([^/?#]+)")
+_HQ_URL = re.compile(r"^(https?://[^/]+)/a/([^/]+)/")
 
 # Connect's text for the single placeholder option when its HQ app-list call fails.
 HQ_APPS_LOAD_ERROR = "Couldn't load apps from CommCare HQ"
@@ -29,20 +27,31 @@ class HqAppCopy:
     name: str
 
 
+def hq_target(cchq_url):
+    """(base_url, project) from the environment's cchq_url config value.
+
+    cchq_url is the project's login URL (https://<host>/a/<project>/login/), so it
+    names both the HQ host and the automation project the setup copies into.
+    """
+    match = _HQ_URL.match(cchq_url or "")
+    assert match, f"cchq_url is not an HQ project URL: {cchq_url!r}"
+    return match.group(1), match.group(2)
+
+
 def app_ref_from_url(url):
     """(domain, app_id) from an HQ app URL such as /a/<domain>/apps/view/<id>/settings/."""
     match = _APP_URL.search(url or "")
     return (match.group(1), match.group(2)) if match else (None, None)
 
 
-def is_automation_copy(copy):
-    """True only for a timestamped Learn/Delivery copy in an automation project.
+def is_automation_copy(copy, project):
+    """True only for a timestamped Learn/Delivery copy in the automation `project`.
 
     The guard keeps the delete away from the masters, anything renamed (e.g. a
     "DO NOT DELETE" fixture app) and any other project, whatever a caller passes.
     """
     return bool(
-        copy.domain in AUTOMATION_PROJECTS and copy.app_id and _COPY_NAME.match(copy.name or "")
+        project and copy.domain == project and copy.app_id and _COPY_NAME.match(copy.name or "")
     )
 
 

@@ -1,6 +1,6 @@
 import pytest
 
-from utils.hq_app_copies import HqAppCopy, app_options_state, app_ref_from_url, is_automation_copy
+from utils.hq_app_copies import HqAppCopy, app_options_state, app_ref_from_url, hq_target, is_automation_copy
 
 
 @pytest.mark.parametrize(
@@ -18,14 +18,34 @@ def test_app_ref_from_url(url, expected):
 
 
 @pytest.mark.parametrize(
-    "copy",
+    "cchq_url, expected",
     [
-        HqAppCopy("connectqa-automation", "id1", "Learn App [02/12/2026 : 10:05]"),
-        HqAppCopy("connectqa-automation-prod", "id2", "Delivery App [31/01/2027 : 23:59]"),
+        ("https://staging.commcarehq.org/a/connectqa-automation/login/", ("https://staging.commcarehq.org", "connectqa-automation")),
+        ("https://www.commcarehq.org/a/connectqa-automation-prod/login/", ("https://www.commcarehq.org", "connectqa-automation-prod")),
     ],
 )
-def test_is_automation_copy_accepts_run_copies(copy):
-    assert is_automation_copy(copy)
+def test_hq_target_reads_host_and_project_from_cchq_url(cchq_url, expected):
+    assert hq_target(cchq_url) == expected
+
+
+@pytest.mark.parametrize("cchq_url", ["https://staging.commcarehq.org/accounts/login/", "", None])
+def test_hq_target_rejects_url_without_project(cchq_url):
+    with pytest.raises(AssertionError):
+        hq_target(cchq_url)
+
+
+PROJECT = "connectqa-automation"
+
+
+@pytest.mark.parametrize(
+    "copy, project",
+    [
+        (HqAppCopy(PROJECT, "id1", "Learn App [02/12/2026 : 10:05]"), PROJECT),
+        (HqAppCopy("connectqa-automation-prod", "id2", "Delivery App [31/01/2027 : 23:59]"), "connectqa-automation-prod"),
+    ],
+)
+def test_is_automation_copy_accepts_run_copies(copy, project):
+    assert is_automation_copy(copy, project)
 
 
 @pytest.mark.parametrize(
@@ -36,13 +56,18 @@ def test_is_automation_copy_accepts_run_copies(copy):
         HqAppCopy("connectqa-automation", "id", "Learn App [02/12/2026 : 10:05] DO NOT DELETE"),
         HqAppCopy("connectqa-automation", "id", "DO NOT DELETE Delivery App [02/12/2026 : 10:05]"),
         HqAppCopy("some-other-project", "id", "Learn App [02/12/2026 : 10:05]"),
+        HqAppCopy("connectqa-automation-prod", "id", "Learn App [02/12/2026 : 10:05]"),
         HqAppCopy("connectqa-automation", "", "Learn App [02/12/2026 : 10:05]"),
         HqAppCopy("connectqa-automation", None, "Learn App [02/12/2026 : 10:05]"),
         HqAppCopy("connectqa-automation", "id", None),
     ],
 )
 def test_is_automation_copy_rejects_everything_else(copy):
-    assert not is_automation_copy(copy)
+    assert not is_automation_copy(copy, PROJECT)
+
+
+def test_is_automation_copy_rejects_when_project_unknown():
+    assert not is_automation_copy(HqAppCopy(PROJECT, "id", "Learn App [02/12/2026 : 10:05]"), None)
 
 
 @pytest.mark.parametrize(

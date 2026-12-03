@@ -44,13 +44,13 @@ def login_cchq_and_copy_master_apps(page, config, settings, created_apps=None):
     cchq_login_page.dismiss_guide_popup()
 
     cchq_home_page.select_app_under_applications_tab(LEARN_APP_MASTER)
-    learn_app_name = cchq_application_page.create_copy_of_learn_app()
+    learn_app_name = cchq_application_page.create_copy_of_learn_app(config)
     if created_apps is not None:
         created_apps.append(cchq_application_page.last_copy)
     cchq_home_page.verify_app_present_under_applications_tab(learn_app_name)
 
     cchq_home_page.select_app_under_applications_tab(DELIVER_APP_MASTER)
-    delivery_app_name = cchq_application_page.create_copy_of_delivery_app()
+    delivery_app_name = cchq_application_page.create_copy_of_delivery_app(config)
     if created_apps is not None:
         created_apps.append(cchq_application_page.last_copy)
     cchq_home_page.verify_app_present_under_applications_tab(delivery_app_name)
