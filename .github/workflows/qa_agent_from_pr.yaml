@@ -299,8 +299,9 @@ jobs:
 
           Do not commit, push or open a PR; the workflow does that. When you finish,
           write the step-5 summary (Updated scripts, New test cases, and anything you
-          could not check) to $RUNNER_TEMP/summary.md. If PR mode stops at step 1,
-          write the one-line reason to $RUNNER_TEMP/skip.txt and change no files.
+          could not check) to $RUNNER_TEMP/summary.md. If PR mode stops at step 1
+          (including when the PR is internal-only), write the one-line reason to
+          $RUNNER_TEMP/skip.txt and change no files.
           EOF
           claude -p "$(cat "$RUNNER_TEMP/prompt.md")" \
             --settings "$auth/settings.json" \

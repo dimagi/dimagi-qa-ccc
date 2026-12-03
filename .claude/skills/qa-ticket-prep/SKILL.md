@@ -116,8 +116,13 @@ gh pr view <n> --repo dimagi/commcare-connect --json number,title,body,headRefNa
 gh pr diff <n> --repo dimagi/commcare-connect
 ```
 
-Stop, with a one-line note, when the PR is a draft, is from Dependabot, carries the
-`no-qa` label, or only touches docs. Otherwise:
+Stop, with a one-line note and no pending file, when the PR is a draft, is from
+Dependabot, carries the `no-qa` label, only touches docs, or is **internal-only**: it
+changes nothing a user can see and nothing our tests touch. Examples: CI or GitHub
+workflow files, build or deploy config, dependency bumps, analytics or logging, code
+comments, and refactors with no change in behaviour. Decide from the diff, not the
+title; if any user-facing behaviour could change, it is not internal-only, so continue.
+Otherwise:
 
 - Copy the PR template's **QA Plan** section verbatim into `qa_plan_from_pr`; treat it as the developer's intent, not as the full test scope.
 - Collect Jira keys (e.g. CCCT-1234) from the title, body and branch name. Read each ticket's description **and comments**, and note its parent epic.
@@ -149,7 +154,7 @@ master-plan row (`TC-...`) whose steps change.
 ### Step 3: New cases (scenario B: behaviour no script covers)
 
 - If the PR's epic has `test_plans/features/<EPIC-KEY>.yaml`, mark which of its cases this PR delivers (`delivered_by`), automate those, and add anything the plan missed to `new_cases`.
-- Otherwise classify the change (feature / bug fix / internal-only) and write cases as in release mode: happy path, regression around the change, edge cases.
+- Otherwise classify the change (feature / bug fix; internal-only PRs stopped at step 1) and write cases as in release mode: happy path, regression around the change, edge cases.
 - `plan_tab` must be an existing tab of `CCC_Web_Platform_MTP.xlsx` or `CCC_Mobile_App_Regression_MTP.xlsx` (list them with openpyxl). Use placeholder ids `TC-<AREA>-NEW-<k>`; finalize mode assigns real numbers.
 - Automate a case when it fits the existing page objects. Mark it `pending_prod(pr=<n>)`, set `automation: automated` and fill in `test`. Use `candidate` when automation is possible but needs new setup or data, and `manual` otherwise.
 

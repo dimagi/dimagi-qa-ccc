@@ -1,0 +1,26 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - never listed in TEST_FLOWS. Taps "Remind me Later" on the
+# "Complete Your Profile" dialog that app 2.66 (commcare-android #4062) shows on
+# Connect screens while the PersonalID profile is incomplete. Declining snoozes
+# it for 24h, so once per fresh install is enough. A no-op on 2.65, which has no
+# such dialog.
+#
+# The dialog can open a moment after the screen behind it, so give it a few
+# seconds to appear before deciding it isn't there.
+- extendedWaitUntil:
+    visible:
+      id: "org.commcare.dalvik:id/demographic_prompt_decline"
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "org.commcare.dalvik:id/demographic_prompt_decline"
+    commands:
+      - tapOn:
+          id: "org.commcare.dalvik:id/demographic_prompt_decline"
+      - extendedWaitUntil:
+          notVisible:
+            id: "org.commcare.dalvik:id/demographic_prompt_decline"
+          timeout: 10000
