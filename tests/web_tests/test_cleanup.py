@@ -1,6 +1,5 @@
 import allure
 import pytest
-from pygments.lexers import data
 
 from pages.web_pages.cchq_application_web_page import CCHQApplicationPage
 from pages.web_pages.cchq_home_web_page import CCHQHomePage
@@ -9,15 +8,6 @@ from pages.web_pages.connect_home_web_page import ConnectHomePage
 from pages.web_pages.cchq_login_web_page import LoginPage
 from pages.web_pages.connect_opportunities_web_page import ConnectOpportunitiesPage
 from pages.web_pages.connect_opportunity_dashboard_web_page import OpportunityDashboardPage
-
-@allure.feature("MISC")
-@allure.story("Delete all script generated apps")
-@allure.tag("cleanup")
-@allure.description("""
-  Covered manual test cases:
-  - MISC : Delete all script generated apps 
-  """)
-
 
 # Belt and braces on top of the app_list locator, which already limits this job to
 # the timestamped throwaway copies - it matches only names containing "Learn App ["
@@ -55,6 +45,13 @@ def is_protected_app(app_name):
     return any(marker.casefold() in haystack for marker in PROTECTED_APP_MARKERS)
 
 
+@allure.feature("MISC")
+@allure.story("Delete all script generated apps")
+@allure.tag("cleanup")
+@allure.description("""
+  Covered manual test cases:
+  - MISC : Delete all script generated apps 
+  """)
 @pytest.mark.web
 @pytest.mark.cleanup
 def test_00_cleanup_applications(web_driver, test_data, config, settings):
