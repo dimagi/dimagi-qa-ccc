@@ -173,3 +173,15 @@ def test_ldvp_workers_differ_per_environment():
     stage = env_by_flow(["ldvp_learn.yaml"], "stage")["ldvp_learn.yaml"]["PHONE_NUMBER"]
     prod = env_by_flow(["ldvp_learn.yaml"], "prod")["ldvp_learn.yaml"]["PHONE_NUMBER"]
     assert stage != prod
+
+
+# --- suites ------------------------------------------------------------------
+
+
+def test_core_suite_is_a_subset_of_the_full_suite():
+    # The PersonalID deploy hook runs --suite core (CI-1069): every core flow must
+    # also run in the daily full suite, so dropping one from TEST_FLOWS fails here.
+    from run_on_browserstack import CORE_FLOWS, SUITES, TEST_FLOWS
+
+    assert CORE_FLOWS and set(CORE_FLOWS) <= set(TEST_FLOWS)
+    assert SUITES == {"full": TEST_FLOWS, "core": CORE_FLOWS}
