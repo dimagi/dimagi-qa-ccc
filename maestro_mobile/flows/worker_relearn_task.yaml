@@ -81,17 +81,24 @@ env:
       id: "connect_delivery_home_tabs"
     timeout: 90000
 # 2.65 opened the Dashboard from the app home screen, so one Back returns there, not
-# to the list (prod run 47304125518). Back until the list shows; the condition stops
+# to the list, and the stack can hold the Dashboard twice (prod runs 47304125518,
+# 47308632920). Back until the list shows; the condition stops
 # the loop on it.
 - repeat:
     while:
       notVisible:
         id: "rvJobList"
-    times: 3
+    times: 5
     commands:
       - back
       - waitForAnimationToEnd:
           timeout: 5000
+      # Let the next screen draw before the while-check reads it.
+      - extendedWaitUntil:
+          visible:
+            id: "rvJobList"
+          timeout: 3000
+          optional: true
 - extendedWaitUntil:
     visible:
       id: "rvJobList"
