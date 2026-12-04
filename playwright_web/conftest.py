@@ -58,6 +58,29 @@ def pytest_terminal_summary(terminalreporter, config):
         terminalreporter.write_line(summary)
 
 
+@pytest.fixture
+def hq_app_copies(page, config):
+    """List the OLP setup appends its CommCare HQ app copies to; deleted after the test.
+
+    Each OLP run copies two apps into the HQ automation project. Once that project
+    holds a few hundred apps, Connect's Create Opportunity form times out loading
+    them. Use this only where the opportunity is throwaway:
+    an opportunity that must stay usable needs its apps to keep existing.
+    """
+    from pages.cchq_application_page import CCHQApplicationPage
+
+    copies = []
+    yield copies
+    hq = CCHQApplicationPage(page)
+    errors = []
+    for copy in copies:
+        try:
+            hq.delete_app_copy(copy, config)
+        except Exception as error:  # delete the rest even if one fails
+            errors.append(f"{copy.name}: {error}")
+    assert not errors, "Could not delete HQ app copies: " + "; ".join(errors)
+
+
 @pytest.fixture(scope="session")
 def config(request):
     return ConfigLoader(request.config.getoption("--env"))
