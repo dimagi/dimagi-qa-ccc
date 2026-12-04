@@ -3,6 +3,7 @@ from datetime import datetime
 
 from pages.base_page import BasePage
 from utils.helpers import LocatorLoader
+from utils.hq_app_copies import HqAppCopy, app_ref_from_url, hq_target, is_automation_copy
 
 locators = LocatorLoader()
 
@@ -15,6 +16,12 @@ class CCHQApplicationPage(BasePage):
     COPY_BUTTON = locators.get("cchq_application_page", "copy_button")
     MAKE_NEW_VERSION_BUTTON = locators.get("cchq_application_page", "make_new_version_button")
     RELEASED_BUTTON = locators.get("cchq_application_page", "released_button")
+
+    # Staging HQ can take over 30s (Playwright's request default) to answer.
+    HQ_REQUEST_TIMEOUT_MS = 90000
+
+    # Set by _create_copy to the HqAppCopy it just made.
+    last_copy = None
 
     def click_sidebar_settings_icon(self):
         self.click(self.SIDEBAR_SETTINGS_ICON)
@@ -91,17 +98,61 @@ class CCHQApplicationPage(BasePage):
                 self.page.wait_for_timeout(2000)
         raise AssertionError(f"App copy form (Actions tab) never became ready: {last_error}")
 
-    def _create_copy(self, prefix):
+    def _create_copy(self, prefix, config):
+        _, project = hq_target(config.get("cchq_url"))
         self._open_copy_form()
-        project = "connectqa-automation-prod" if "www" in self.page.url else "connectqa-automation"
         self.select_copy_app_to_project_dropdown(project)
         full_name = self._enter_app_name(prefix)
         self.click_copy_button()
+        # click_copy_button has landed on the new app, so the URL names the copy.
+        domain, app_id = app_ref_from_url(self.page.url)
+        self.last_copy = HqAppCopy(domain, app_id, full_name)
         self.click_make_new_version_button()
         return full_name
 
-    def create_copy_of_learn_app(self):
-        return self._create_copy("Learn App")
+    def delete_app_copy(self, copy, config):
+        """Delete an app copy this run made, via HQ's own delete_app endpoint.
 
-    def create_copy_of_delivery_app(self):
-        return self._create_copy("Delivery App")
+        Refuses anything is_automation_copy rejects, so masters, renamed fixture
+        apps and other projects can never be deleted through here. HQ soft-deletes
+        (the app stays restorable from the project's deleted-apps list).
+        """
+        # Host and project come from config, not from wherever the page happens to
+        # be: teardown can run while this tab is on another site.
+        base, project = hq_target(config.get("cchq_url"))
+        assert is_automation_copy(copy, project), f"Refusing to delete a non-automation app: {copy}"
+        csrf = next(
+            (c["value"] for c in self.page.context.cookies(base) if c["name"] == "csrftoken"), None
+        )
+        assert csrf, "No HQ csrftoken cookie - is this page still logged in to HQ?"
+        view_url = f"{base}/a/{copy.domain}/apps/view/{copy.app_id}/"
+        statuses = []
+        # A POST answered with a redirect does not always stick on staging (the
+        # app can still open afterwards), so confirm with a 404 on
+        # the app's own page and re-send the delete if it is not there yet.
+        for attempt in range(1, 4):
+            self._step(f"delete HQ app copy '{copy.name}' ({copy.app_id}) in {copy.domain}, attempt {attempt}")
+            response = self.page.request.post(
+                f"{base}/a/{copy.domain}/apps/delete_app/{copy.app_id}/",
+                headers={"X-CSRFToken": csrf, "Referer": view_url},
+                max_redirects=0,
+                timeout=self.HQ_REQUEST_TIMEOUT_MS,
+            )
+            location = response.headers.get("location") or ""
+            # HQ answers a successful delete with a redirect to the project dashboard.
+            assert response.status == 302 and "login" not in location, (
+                f"Deleting HQ app {copy.app_id} failed: HTTP {response.status} -> {location or 'no redirect'}"
+            )
+            for _ in range(5):
+                check = self.page.request.get(view_url, max_redirects=0, timeout=self.HQ_REQUEST_TIMEOUT_MS)
+                statuses.append(check.status)
+                if check.status == 404:
+                    return
+                self.page.wait_for_timeout(2000)
+        raise AssertionError(f"HQ app {copy.app_id} still opens after delete (HTTP {statuses})")
+
+    def create_copy_of_learn_app(self, config):
+        return self._create_copy("Learn App", config)
+
+    def create_copy_of_delivery_app(self, config):
+        return self._create_copy("Delivery App", config)

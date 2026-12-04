@@ -27,8 +27,14 @@ class OlpSetup:
     delivery_app_name: str
 
 
-def login_cchq_and_copy_master_apps(page, config, settings):
-    """CCHQ login + copy Learn/Deliver masters, returns (learn_copy, deliver_copy)."""
+def login_cchq_and_copy_master_apps(page, config, settings, created_apps=None):
+    """CCHQ login + copy Learn/Deliver masters, returns (learn_copy, deliver_copy).
+
+    created_apps: optional list; each copy (HqAppCopy) is appended as soon as it
+    exists, so a caller can delete them even if a later step fails. Pass the
+    hq_app_copies fixture for a throwaway opportunity; leave it out for one that
+    must stay usable (its apps have to outlive the run).
+    """
     cchq_login_page = LoginPage(page)
     cchq_home_page = CCHQHomePage(page)
     cchq_application_page = CCHQApplicationPage(page)
@@ -38,11 +44,15 @@ def login_cchq_and_copy_master_apps(page, config, settings):
     cchq_login_page.dismiss_guide_popup()
 
     cchq_home_page.select_app_under_applications_tab(LEARN_APP_MASTER)
-    learn_app_name = cchq_application_page.create_copy_of_learn_app()
+    learn_app_name = cchq_application_page.create_copy_of_learn_app(config)
+    if created_apps is not None:
+        created_apps.append(cchq_application_page.last_copy)
     cchq_home_page.verify_app_present_under_applications_tab(learn_app_name)
 
     cchq_home_page.select_app_under_applications_tab(DELIVER_APP_MASTER)
-    delivery_app_name = cchq_application_page.create_copy_of_delivery_app()
+    delivery_app_name = cchq_application_page.create_copy_of_delivery_app(config)
+    if created_apps is not None:
+        created_apps.append(cchq_application_page.last_copy)
     cchq_home_page.verify_app_present_under_applications_tab(delivery_app_name)
     return learn_app_name, delivery_app_name
 
@@ -101,9 +111,14 @@ def create_opportunity_with_budget(
     return opportunity_name
 
 
-def full_olp_setup(page, config, settings, test_data, days=7):
-    """Complete OLP flow: apps copied, program handshake done, opportunity ready."""
-    learn_app_name, delivery_app_name = login_cchq_and_copy_master_apps(page, config, settings)
+def full_olp_setup(page, config, settings, test_data, days=7, created_apps=None):
+    """Complete OLP flow: apps copied, program handshake done, opportunity ready.
+
+    created_apps: see login_cchq_and_copy_master_apps.
+    """
+    learn_app_name, delivery_app_name = login_cchq_and_copy_master_apps(
+        page, config, settings, created_apps=created_apps
+    )
     connect_page = open_connect_as_org(page, config)
     olp1_data = test_data.get("OLP_1")
     program_name = create_program_with_nm_handshake(connect_page, olp1_data)
