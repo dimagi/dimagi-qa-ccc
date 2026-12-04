@@ -12,6 +12,7 @@ POLL_SECONDS = 30
 # never in CI. LANDING_FIXTURE picks which: "new" (F5, web only) or "learning"
 # (F6, one device session). The delivering (F1) and ended (F3) fixtures are full
 # LDVP runs: test_e2e_ldvp.py with LDVP_DAYS=300 or LDVP_DAYS=2.
+# Always set PROTECT_APP_COPIES=1 so the weekly cleanup keeps the fixture's HQ apps.
 @pytest.mark.on_demand
 @pytest.mark.landing
 def test_create_landing_fixture(page, test_data, config, settings):
