@@ -919,11 +919,15 @@ LANDING:
   learning_opportunity_id: "3007fe0d-46a6-4b07-9326-4009fe6a377c"
   learning_opportunity_name: "Demo Opportunity_05-Nov-2026 : 13:44"
   #
+  # Rebuild every fixture with PROTECT_APP_COPIES=1 so its HQ app copies are named
+  # "[DO NOT DELETE] ..." and the weekly cleanup leaves them alone; it deleted the
+  # unmarked ones on 3 Dec 2026, and F1's "View" (More tab) needs its learn app.
+  #
   # F1 Delivering: a full LDVP run with LDVP_DAYS=300 - Worker A passed,
   # approved visits, payment confirmed. The suite reads expected values from
   # web, so visits added later do not break it.
-  delivering_opportunity_id: "2211ea82-4b4d-47fb-a513-154d481769c5"
-  delivering_opportunity_name: "Demo Opportunity_05-Nov-2026 : 13:54"
+  delivering_opportunity_id: "4ce050f2-e1cb-4a83-b106-20e9426bbe10"
+  delivering_opportunity_name: "LDVP Opportunity_04-Dec-2026 : 10:45"
   # F3 has ended once today is past this date (its device cases wait until then).
   ended_opportunity_end_date: "2026-11-06"
   learning_opportunity_id_staging: "67dae4af-5892-4ffe-a631-969234f2deed"
