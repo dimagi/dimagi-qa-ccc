@@ -1,0 +1,118 @@
+connect_pr: 1882
+title: Remember the current organization and limit solicitation management to PM orgs
+jira: [CCCT-2620]
+epic: CCCT-2730            # "Solicitation application" (CCCT-2620's parent)
+feature_plan: null        # no kickoff plan for CCCT-2730 in test_plans/features/
+classification: feature
+qa_plan_from_pr: |
+  1. Log in as a member of two organizations: you are asked to pick one. Open a page
+     without an org in the URL and check it uses the one you last opened.
+  2. As a user with no organization, follow a link to create one and check you are sent
+     back to where you started.
+  3. As staff with access to all organizations, open a network manager org: "My
+     solicitations" and "Applications" are not in the sidebar.
+
+# Scenario A: existing scripts this PR changes.
+#
+# The PR adds a post-login organization picker (templates/account/select_organization.html,
+# reached via UserRedirectView -> users:select_organization): a user who is a member of more
+# than one organization, with no remembered organization, now lands on that picker right after
+# login instead of on an opportunity list. Every Playwright web test enters through
+# flows.login_to_connect -> open_connect_as_org -> ConnectHomePage.signin_to_connect_page_using_cchq,
+# which expects the app sidebar (Opportunities link) straight after OAuth. The shared PM
+# automation account is a member of several orgs (the suite also logs in as the network manager
+# org, e.g. test_olp_list_page.py), and each test run uses a fresh browser context (no remembered
+# org), so where PR #1882 is deployed the picker would appear and break the login of the whole suite.
+#
+# This is shared login infrastructure, not a test with assertions, so it cannot be copied-and-gated
+# per PR the way scenario A normally works (there is no single test to mark, and pr_gating only gates
+# test functions). It is changed in place to *tolerate* the picker: pass it when present, no-op when
+# absent. That is backward-compatible and environment-agnostic - on prod / any build without the PR
+# the picker never appears and the login is unchanged - so it is safe to run everywhere without gating.
+updated_scripts:
+  - original: playwright_web/pages/connect_home_page.py::ConnectHomePage.signin_to_connect_page_using_cchq
+    copy: null              # backward-compatible in-place tolerance, not a gated copy (see note)
+    reason: >-
+      Post-login organization picker (PR #1882) now intercepts multi-org users after OAuth; the
+      new _clear_post_login_org_picker passes it when shown so the shared login flow still reaches
+      the app. No-op where the PR is not deployed.
+    locators_added:
+      - connect_home_page.post_login_org_select_pr1882
+      - connect_home_page.post_login_org_continue_pr1882
+    master_plan_row: null    # shared login helper; no single master-plan row changes
+    note: >-
+      Not marked pending_prod/replaced_by_pr: it is a shared flow used by every web test and the
+      change handles both the old and the new behaviour, so no per-PR gating is possible or needed.
+
+# Scenario B: behaviour no existing script covers.
+new_cases:
+  - id: TC-LOGIN-NEW-1
+    plan_tab: Login page
+    description: A user in several organizations is shown the post-login organization picker
+    steps:
+      - Log in through CommCare HQ as a user who is a member of two or more organizations,
+        in a fresh session with no previously opened organization
+      - On the "Choose an organization" page, confirm the dropdown lists the user's organizations
+      - Pick one and click Continue
+    expected: >-
+      After login the user lands on /users/select_organization/ ("Choose an organization"), not on
+      an opportunity list. Picking an organization opens that organization's opportunity list. A
+      user in exactly one organization is not asked and goes straight to their org.
+    automation: candidate    # the shared login flow now passes through the picker; a dedicated
+                             # assertion test needs the select_organization URL / a page object
+    test: null
+    status: ""
+  - id: TC-LOGIN-NEW-2
+    plan_tab: Login page
+    description: The last-opened organization is remembered and skips the picker
+    steps:
+      - As a member of two or more organizations, open one organization's pages
+      - Log out and log back in (or revisit /users/redirect/)
+    expected: >-
+      Login goes straight to the organization last opened without showing the picker. If the user
+      has since left that organization, the picker is shown again. Staff opening an organization
+      they are not a member of does not change the remembered one.
+    automation: candidate    # needs control over the session's remembered org across logins
+    test: null
+    status: ""
+  - id: TC-LOGIN-NEW-3
+    plan_tab: Login page
+    description: A page with no organization in its URL uses the remembered organization
+    steps:
+      - As a member of two or more organizations, open a page scoped to organization A
+      - Open a page whose URL names no organization (e.g. the marketplace)
+    expected: >-
+      The no-org page resolves to organization A (the last opened). With nothing remembered it
+      falls back to the user's oldest membership.
+    automation: manual       # few no-org pages exist in the suite to assert against
+    test: null
+    status: ""
+  - id: TC-ORG-NEW-1
+    plan_tab: Login page       # auth/onboarding redirect; no organization-onboarding tab exists
+    description: Creating an organization follows a safe ?next= and makes the new org current
+    steps:
+      - As a user with no organization, follow a link that creates one with a safe in-site
+        ?next= path (the solicitation apply flow, PR #1855)
+      - Complete the create-organization form
+    expected: >-
+      After creating the organization the user is returned to the ?next= page (an in-site path only;
+      off-site or non-path values fall back to the organization's opportunity list), and the new
+      organization is the current one there.
+    automation: candidate    # groundwork for the apply flow (PR #1855); not reachable standalone yet
+    test: null
+    status: ""
+
+skipped:
+  - >-
+    ALL_ORG_ACCESS staff can no longer manage solicitations ("My solicitations" / "Applications",
+    and the list/create/received-applications pages) in non-program-manager orgs - is_user_pm_org_admin
+    / org_pm_required now require a PM org. Covered by the PR's own Django tests
+    (organization/tests/test_permissions.py, solicitation/tests/test_views.py). Not added to the
+    Playwright suite: no ALL_ORG_ACCESS staff login is configured (the existing test_solicitations_02
+    covers only the non-PM-org admin half), and plan_tabs lists no Solicitations tab to anchor a case to.
+  - solicitation/views.py split into a views/ package (__init__, applications, management, marketplace,
+    participants) - a pure move, no behaviour change.
+  - solicitation/tables.py applications_url now builds the ?solicitation= query with reverse(query=...)
+    (URL-encoding) - internal correctness, covered by the PR's own tests.
+  - templates/organization/organization_create.html dropped the hardcoded form action (posts to the
+    current URL so the ?next= query is preserved) - supports TC-ORG-NEW-1, no separate case.

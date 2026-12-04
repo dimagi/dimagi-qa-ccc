@@ -65,6 +65,10 @@ connect_home_page:
   # The switcher's own Apply (Alpine @click="apply()"), so the filter modal's Apply can't match.
   organization_apply_button: "//button[@*[name()='@click']='apply()'][normalize-space()='Apply']"
   organization_name: "(//header//button/div[@class='text-left']//p[contains(@class,'medium')])[1]"
+  # Connect PR #1882: a user in several organizations is sent to a post-login picker
+  # (templates/account/select_organization.html) before any page with the app sidebar.
+  post_login_org_select_pr1882: "//select[@id='id_organization' and @name='organization']"
+  post_login_org_continue_pr1882: "//form//button[@type='submit'][normalize-space()='Continue']"
 
 connect_opportunities_page:
   name_input: "id_name"
