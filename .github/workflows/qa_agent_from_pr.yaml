@@ -305,12 +305,34 @@ jobs:
           (including when the PR is internal-only), write the one-line reason to
           $RUNNER_TEMP/skip.txt and change no files.
           EOF
-          claude -p "$(cat "$RUNNER_TEMP/prompt.md")" \
-            --settings "$auth/settings.json" \
-            --permission-mode acceptEdits \
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*)" \
-            --disallowedTools "Read(//proc/**),Read(//sys/**),Edit(.git/**),Write(.git/**),Edit(.claude/**),Write(.claude/**),Edit(/$auth/**),Write(/$auth/**)" \
-            --max-turns 80
+          # Retry only when the connection to the Claude API drops or it is overloaded
+          # (Connect #1888's run died on "Connection closed mid-response"). Any other
+          # failure, such as max turns or a refused token, fails the step at once.
+          # Edits from a failed attempt stay in the checkout; the prompt already tells
+          # the next attempt to update existing files rather than start again.
+          transient='API Error: (Connection|Request timed out|5[0-9][0-9]|Overloaded)|overloaded_error|ECONNRESET|socket hang up'
+          attempts=3
+          for attempt in $(seq 1 "$attempts"); do
+            rm -f "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/skip.txt"
+            set +e
+            claude -p "$(cat "$RUNNER_TEMP/prompt.md")" \
+              --settings "$auth/settings.json" \
+              --permission-mode acceptEdits \
+              --allowedTools "Read,Edit,Write,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*)" \
+              --disallowedTools "Read(//proc/**),Read(//sys/**),Edit(.git/**),Write(.git/**),Edit(.claude/**),Write(.claude/**),Edit(/$auth/**),Write(/$auth/**)" \
+              --max-turns 80 2>&1 | tee "$RUNNER_TEMP/claude.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq "$attempts" ] || ! grep -qE "$transient" "$RUNNER_TEMP/claude.log"; then
+              exit "$status"
+            fi
+            wait=$((attempt * 60))
+            echo "::warning::Claude API connection failed (attempt $attempt of $attempts); retrying in ${wait}s."
+            sleep "$wait"
+          done
 
       # No secrets here, not even the job's read-only token: git runs in a checkout the
       # agent could write to, so anything git might execute must not see a secret.
