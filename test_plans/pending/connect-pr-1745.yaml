@@ -1,0 +1,126 @@
+connect_pr: 1745
+title: Explain why opportunity setup can't load HQ domains or apps
+jira: [CCCT-3079]
+epic: null                 # the Jira context for CCCT-3079 named no parent epic
+feature_plan: null
+classification: bug_fix
+qa_plan_from_pr: |
+  On staging, re-run the ticket's cases (inactive key, space with no apps,
+  `connectqa`) and re-select a colleague's key on an Edit page; each should show a
+  message. Also load the app select for the largest project space we have; it
+  should list its apps within 25s.
+
+# Scenario A: no existing script breaks.
+# - The impact check's only hit, connect_llo_directory_page.status_info_icon
+#   (anchor "Status"), is a false positive: it matches "status" in raise_for_status /
+#   status_code in utils/commcarehq_api.py and belongs to the unrelated LLO directory
+#   table header, not the opportunity setup selects.
+# - The app select placeholder changes from "Loading..." to "Select a Domain to load
+#   applications." (APP_DOMAIN_PLACEHOLDER_CHOICE). hq_app_copies.app_options_state
+#   still classifies it as "loading" (its fallback), so _wait_for_hq_app_options in
+#   connect_opportunities_page keeps waiting exactly as before.
+# - The app-list error text "Couldn't load apps from CommCare HQ. Try again." is
+#   unchanged, so HQ_APPS_LOAD_ERROR and test_hq_app_copies still match it.
+# - The only automated opportunity-setup flow (flows/olp_setup, test_olp_01_02_03)
+#   uses valid keys/domains/apps and never reads these placeholder or error texts.
+updated_scripts: []
+
+# Scenario B: new, user-facing behaviour no script covers. The setup selects now say
+# why they can't load, and the Add API Key form rejects an invisible character.
+# plan_tab "Opportunity creation" is a tab of CCC_Web_Platform_MTP.xlsx.
+new_cases:
+  - id: TC-OPP-NEW-1
+    plan_tab: Opportunity creation
+    description: Domain select reports a refused (inactive) API key instead of hanging
+    steps:
+      - Create Opportunity, pick the HQ server, then pick an HQ API key that has been made inactive on HQ
+    expected: >-
+      The domain select shows "CommCare HQ refused this API key. Check that it is still
+      active, or select another key." - not a stuck "Loading..." or "Select an API key
+      to load domains."
+    automation: manual       # needs an HQ API key that HQ has deactivated
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-2
+    plan_tab: Opportunity creation
+    description: Domain select reports a key that can see no project spaces
+    steps:
+      - Create Opportunity, pick the HQ server, then pick an API key whose user has no project spaces
+    expected: The domain select shows "No project spaces found for this API key."
+    automation: manual       # needs a key with access to zero project spaces
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-3
+    plan_tab: Opportunity creation
+    description: App select reports a project space with no apps instead of hanging
+    steps:
+      - In Create Opportunity, select as the learn/deliver app domain a project space that has no applications
+    expected: >-
+      The app select shows "No apps found in this project space." instead of staying on
+      the placeholder or failing with a 500.
+    automation: candidate    # the happy-path flow selects a domain; needs an empty project space
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-4
+    plan_tab: Opportunity creation
+    description: App select for a large project space loads within 25s or fails with a message
+    steps:
+      - In Create Opportunity, select "connectqa" (a large space) as the deliver app domain
+    expected: >-
+      The apps list within 25s. If HQ does not answer in time the app select shows
+      "Couldn't load apps from CommCare HQ. Try again." instead of hanging on the
+      placeholder or showing a CloudFront 504.
+    automation: candidate    # needs the large project space; _wait_for_hq_app_options already reads this state
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-5
+    plan_tab: Opportunity creation
+    description: App select reports when every app is already used by active opportunities
+    steps:
+      - Select a domain whose only apps are all used by active opportunities
+    expected: >-
+      The app select shows "All apps in this project space are already used by active
+      opportunities."
+    automation: manual       # needs a domain whose apps are all bound to active opportunities
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-6
+    plan_tab: Opportunity creation
+    description: Edit page refuses a colleague's API key and asks for the user's own
+    steps:
+      - Open Edit Opportunity for an opportunity whose current HQ API key was added by a colleague
+      - Re-select that key (or trigger a domain/app refresh)
+    expected: >-
+      The select shows "Select one of your own API keys to load project spaces and
+      apps." and never loads domains/apps with the colleague's key.
+    automation: manual       # needs an opportunity whose key is owned by another user
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-7
+    plan_tab: Opportunity creation
+    description: An invalid project space name is rejected before any HQ call
+    steps:
+      - Drive the app-options request (e.g. via the Edit page / htmx) with a domain value that is not a project space name, such as "../.."
+    expected: >-
+      The app select shows "This isn't a valid project space name. Select another
+      domain." and no request reaches HQ.
+    automation: manual       # not reachable from the normal UI (domains come from HQ); a defensive guard
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-8
+    plan_tab: Opportunity creation
+    description: Add API Key form rejects a key with an invisible (non-ASCII) character
+    steps:
+      - Open the Add API Key form
+      - Paste an HQ API key that carries an invisible character (e.g. a trailing zero-width space) and submit
+    expected: >-
+      The form is rejected with "The API key has a character that isn't in CommCare HQ
+      API keys. Copy it from HQ again." and no key is saved.
+    automation: candidate    # no add-API-key page object exists yet in the suite
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/commcarehq/const.py, select_options.html and the forms placeholder wiring - mechanical, exercised by the happy-path opportunity setup
+  - utils/commcarehq_api.py internals (25s request deadline, 404/refusal classification, truncated error bodies, non-list/maintenance-page handling) - backend, covered by the PR's own unit tests in utils/tests/test_commcarehq_api.py
+  - Sentry log levels (refusals at WARNING, HQ failures at ERROR) - not user-visible; covered by commcarehq/tests/test_views.py
