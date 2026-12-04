@@ -18,6 +18,8 @@ class ConnectHomePage(BasePage):
     ORGANIZATION_CONTAINER = locators.get("connect_home_page", "organization_container")
     ORGANIZATION_DROPDOWN = locators.get("connect_home_page", "organization_dropdown")
     ORGANIZATION_NAME = locators.get("connect_home_page", "organization_name")
+    POST_LOGIN_ORG_SELECT = locators.get("connect_home_page", "post_login_org_select_pr1882")
+    POST_LOGIN_ORG_CONTINUE = locators.get("connect_home_page", "post_login_org_continue_pr1882")
 
     def click_organizations_in_sidebar(self):
         self.click(self.OPPORTUNITIES_NAVBAR_LINK)
@@ -40,6 +42,7 @@ class ConnectHomePage(BasePage):
             except Exception:
                 print("Login with CommCareHQ button not shown - continuing")
             self._authorize_if_prompted()
+            self._clear_post_login_org_picker()
             if not self._third_party_login_failed():
                 break
             self._step(f"Connect login attempt {attempt}/{self.SIGNIN_ATTEMPTS} ended on 'Third-Party Login Failure'")
@@ -63,6 +66,33 @@ class ConnectHomePage(BasePage):
         except PlaywrightTimeoutError:
             return False  # neither appeared: let click_organizations_in_sidebar report the timeout
         return self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE).first.is_visible()
+
+    def _clear_post_login_org_picker(self):
+        """Pass the post-login organization picker added by Connect PR #1882.
+
+        A user in several organizations with no remembered one lands on this picker right
+        after login, before any page with the app sidebar, so click_organizations_in_sidebar
+        would find no Opportunities link. Picking any organization enters the app; the caller's
+        select_organization_from_list then switches to the one it wants. A no-op where the PR
+        is not deployed, or the account has one organization or a remembered one, so the login
+        on those builds is unchanged. Waits on the picker, the Opportunities link and the
+        failure page together, so a normal login adds no wait."""
+        picker = self.page.locator(self.POST_LOGIN_ORG_SELECT)
+        settled = picker.or_(self.page.locator(self.OPPORTUNITIES_NAVBAR_LINK)).or_(
+            self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE)
+        ).first
+        try:
+            settled.wait_for(state="visible", timeout=self.LOGIN_OUTCOME_TIMEOUT_MS)
+        except PlaywrightTimeoutError:
+            return  # neither appeared: _third_party_login_failed / the sidebar click reports it
+        if not picker.first.is_visible():
+            return
+        slug = picker.first.evaluate("el => (Array.from(el.options).find(o => o.value) || {}).value || ''")
+        assert slug, "Post-login organization picker offered no organization"
+        self._step(f"post-login organization picker shown - entering the app as '{slug}'")
+        picker.first.select_option(value=slug)
+        self.click(self.POST_LOGIN_ORG_CONTINUE)
+        self.page.wait_for_load_state("load")
 
     def _authorize_if_prompted(self):
         """Clear CommCare HQ's OAuth consent screen if it appears.
