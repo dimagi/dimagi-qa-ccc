@@ -56,14 +56,33 @@ on:
         options:
           - manual
           - post-deploy
+      # Which flows to run. The PersonalID deploy hook (CI-1069) dispatches
+      # environment=prod, source=post-deploy, suite=core: deploys may become
+      # continuous, so each one gets only the quick PersonalID check (CORE_FLOWS in
+      # run_on_browserstack.py, about 10 minutes) and the full suite runs daily.
+      suite:
+        description: "Flows to run: full (every flow, about 40 min) or core (sign-up, profile view, recovery email prompt, about 10 min)"
+        required: false
+        default: "full"
+        type: choice
+        options:
+          - full
+          - core
 
-  # Mon-Fri 04:00 IST (22:30 UTC the evening before), staging only: the dev/beta build
-  # against Connect staging, before anyone is online. A full stage run takes about 40
-  # minutes, so even a scheduled start that is half an hour late finishes before the
-  # CommCare mobile suite takes the shared BrowserStack slots at 00:30 UTC. Building a
-  # fresh master APK adds about 30 minutes before the first BrowserStack session; the
-  # build runs on commcare-android's runners, not on the shared slots.
+  # Daily full runs (agreed with Shubham on CI-1069, 3 Dec 2026), in place of a full
+  # run after every deploy. They share BrowserStack slots, so they are spaced out:
+  #   21:00 UTC (02:30 IST) prod: the committed release test build against Connect
+  #       prod. About 40 minutes, so it is done before the staging run starts.
+  #   22:30 UTC (04:00 IST) staging: the dev/beta build against Connect staging. A
+  #       full stage run takes about 40 minutes, so even a start half an hour late
+  #       finishes before the CommCare mobile suite takes the shared BrowserStack
+  #       slots at 00:30 UTC. Building a fresh master APK adds about 30 minutes before
+  #       the first BrowserStack session; the build runs on commcare-android's
+  #       runners, not on the shared slots.
+  # Both Mon-Fri IST (Sun-Thu UTC). resolve-matrix picks the environment from the
+  # cron string, so keep the two in step.
   schedule:
+    - cron: "0 21 * * 0-4"
     - cron: "30 22 * * 0-4"
 
 # Keyed on the environment as well, so a stage run and a prod run of the same
@@ -92,7 +111,12 @@ jobs:
               echo "matrix={\"environment\":[\"${{ inputs.environment }}\"]}" >> $GITHUB_OUTPUT
             fi
           elif [ "${{ github.event_name }}" = "schedule" ]; then
-            echo 'matrix={"environment":["stage"]}' >> $GITHUB_OUTPUT
+            # One cron per environment (see on.schedule).
+            if [ "${{ github.event.schedule }}" = "0 21 * * 0-4" ]; then
+              echo 'matrix={"environment":["prod"]}' >> $GITHUB_OUTPUT
+            else
+              echo 'matrix={"environment":["stage"]}' >> $GITHUB_OUTPUT
+            fi
           else
             echo 'matrix={"environment":["stage","prod"]}' >> $GITHUB_OUTPUT
           fi
@@ -137,6 +161,8 @@ jobs:
 
     env:
       APP_ENV: ${{ matrix.environment }}
+      # Scheduled and PR runs have no inputs, so they run the full suite.
+      SUITE: ${{ inputs.suite || 'full' }}
       BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
       BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
       # Secrets can't be tested in a step's if:, so expose whether the token exists.
@@ -175,6 +201,8 @@ jobs:
               raise SystemExit(0)
 
           env_name = os.environ.get("APP_ENV", "stage").upper()
+          if os.environ.get("SUITE") == "core":
+              env_name += " · CORE"
           run_number = os.environ.get("GITHUB_RUN_NUMBER", "")
           repo = os.environ.get("GITHUB_REPOSITORY", "")
           run_url = f"https://github.com/{repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
@@ -266,7 +294,7 @@ jobs:
         # forward_signals.sh so a cancelled job stops its BrowserStack build
         # instead of leaving it running on the shared accounts.
         run: |
-          exec .github/scripts/forward_signals.sh 'python maestro_mobile/scripts/run_on_browserstack.py --app-env "$APP_ENV" | tee -i bs_output.log'
+          exec .github/scripts/forward_signals.sh 'python maestro_mobile/scripts/run_on_browserstack.py --app-env "$APP_ENV" --suite "$SUITE" | tee -i bs_output.log'
 
       - name: Parse Results
         id: aggregate
@@ -397,6 +425,8 @@ jobs:
               raise SystemExit(0)
 
           env_name = os.environ.get("APP_ENV", "stage").upper()
+          if os.environ.get("SUITE") == "core":
+              env_name += " · CORE"
           status = os.environ.get("STATUS") or "FAILURE"
           cancelled = status == "CANCELLED"
           icon = {"SUCCESS": "✅", "CANCELLED": "🚫"}.get(status, "❌")
