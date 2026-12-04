@@ -48,13 +48,11 @@ env:
   PENDING_WARNING: "Complete assigned tasks to continue delivering services"
   # connect_progress_relearn_tasks_completed - only shown for 6h after completion
   COMPLETED_MESSAGE: "All required tasks have been completed"
-  # Connect's task-completion push (send_task_completion_notification): fired from
-  # transaction.on_commit once the task is marked complete server side, so its
-  # arrival is proof that Connect has processed the submission. The body carries
-  # the task type name, so the runner injects it to keep it in step with
-  # TASKING_HYBRID.task_type.
-  COMPLETION_NOTIFICATION_TITLE: "Task Completed"
-  COMPLETION_NOTIFICATION_BODY: "You have completed the task 'Relearn Task Unit'."
+  # Notifications list checks (design 2026-12-03 §7.1). The test bakes both:
+  # N6, "New Task Assigned" for the task re-assigned just before this session, and
+  # N7, the stored-only "Task Completed", whose body carries the task type name.
+  N6_TEXT: ".*A task has been assigned to you.*"
+  N7_TEXT: ".*You have completed the task.*"
   # Delivery visits for TC-E2E-002 / TC-E2E-003: Start -> Case List ->
   # Registration Form -> name -> next -> unique numeric id -> skip the rest.
   # Casing is tolerated for the same reason as the re-learn labels.
@@ -69,9 +67,50 @@ env:
 ---
 - runFlow: shared_open_deliver_app.yaml
 
+# --- R3/R4: the re-assignment's "New Task Assigned" opens the deliver app (N6) ---
+# Same route to the opportunity list as session 1: 2.65 goes through "View Job
+# Status", 2.66 is already on the opportunity's Dashboard.
+- runFlow:
+    when:
+      visible:
+        text: "Sync with Server"
+    commands:
+      - tapOn: "View Job Status"
+- extendedWaitUntil:
+    visible:
+      id: "connect_delivery_home_tabs"
+    timeout: 90000
+# 2.65 opened the Dashboard from the app home screen, so one Back returns there, not
+# to the list, and the stack can hold the Dashboard twice (prod runs 47304125518,
+# 47308632920). Back until the list shows; the condition stops
+# the loop on it.
+- repeat:
+    while:
+      notVisible:
+        id: "rvJobList"
+    times: 5
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 5000
+      # Let the next screen draw before the while-check reads it.
+      - extendedWaitUntil:
+          visible:
+            id: "rvJobList"
+          timeout: 3000
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "rvJobList"
+    timeout: 30000
+- evalScript: ${output.bellText = N6_TEXT}
+- evalScript: ${output.bellLandsOn = 'deliver_app'}
+- runFlow: shared_bell_check.yaml
+
 # --- Complete the re-learn task form ---
-# 2.65: Start on the app home screen. 2.66: the opportunity screen opens the app
-# (through the Pending Task card while the task is pending).
+# From where the tap landed: 2.65's app home screen (Start opens the menu) or 2.66's
+# menu itself (nothing to tap). shared_app_menu covers both, and the opportunity
+# screen should a build route the tap there instead.
 - runFlow: shared_app_menu.yaml
 - extendedWaitUntil:
     visible:
@@ -111,60 +150,39 @@ env:
     id: "nav_btn_finish"
     optional: true
 
-# Back on the app home screen (2.65) or the opportunity screen (2.66) means the
-# form closed, and CommCare submits it immediately when online. Sync again so
-# nothing stays queued.
-- runFlow: shared_app_sync.yaml
-# --- Wait for Connect's task-completion push (TC-E2E-005) ---
-# The submission travels device -> CommCare HQ -> Connect's form receiver, which
-# is far from instant on staging. Connect fires the task-completion push only
-# once it has marked the task complete, so the notification arriving IS the
-# signal that the server state is ready to be fetched.
-#
-# Waiting on the notification replaces the old fixed wait, which was unsound:
-# it synced ~10s after submitting - far too early on staging - and then waited
-# 5 minutes without ever re-fetching, so the stale "pending" state could never
-# clear. It passed once by timing luck. This is also a single passive wait, so
-# it sidesteps the retry problem entirely: a failing command inside a Maestro
-# repeat aborts the whole loop, so a sync-then-wait loop cannot be used here.
-#
-# The shade is opened first and left open: notifications land in it live, so one
-# extendedWaitUntil resolves the moment the push arrives.
-- swipe:
-    start: "50%,1%"
-    end: "50%,80%"
-#
-# UPDATE (2026-11-26): Connect no longer pushes this notice once connect-id#373 is
-# deployed (merged 26 Nov; staging first) - commcare-connect 593b6c7f sends it with
-# send_push=False, so it lands only in the app's own Notifications list (the bell).
-# The push is therefore optional: when one arrives it still ends the wait early;
-# without one, the 5-minute wait is the time Connect needs to mark the task
-# complete, and the sync + "pending warning gone" checks below prove it did.
+# The form closed. 2.65 returns to the app home screen. 2.66 returns to whatever
+# opened the app - the opportunity screen normally, but this session opened it from
+# the Notifications list, so allow for that list or the opportunity list too and
+# walk back into the opportunity, where the form is sent.
 - extendedWaitUntil:
     visible:
-      text: ".*${COMPLETION_NOTIFICATION_TITLE}.*"
-    timeout: 300000
-    optional: true
-- assertVisible:
-    text: ".*${COMPLETION_NOTIFICATION_BODY}.*"
-    optional: true
-# Back closes the shade. An upward swipe does not - inside an open shade a
-# vertical drag scrolls the notification list, so the panel stayed up and every
-# assertion after it failed against system UI instead of the app.
-- back
-# The shade is a system window, so what Back reveals is not guaranteed. Bring
-# CommCare forward if neither the app home screen (2.65) nor the opportunity
-# screen (2.66) is the thing behind it.
+      id: "home_gridview_buttons|delivery_progress_card|rvNotifications|rvJobList"
+    timeout: 120000
 - runFlow:
     when:
-      notVisible:
-        id: "home_gridview_buttons|delivery_progress_card"
+      visible:
+        id: "rvNotifications"
     commands:
-      - launchApp
-- extendedWaitUntil:
-    visible:
-      id: "home_gridview_buttons|delivery_progress_card"
-    timeout: 60000
+      - back
+      - extendedWaitUntil:
+          visible:
+            id: "rvJobList"
+          timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "rvJobList"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "${OPPORTUNITY}"
+          direction: DOWN
+          timeout: 30000
+      - tapOn:
+          text: "${OPPORTUNITY}"
+# CommCare submits the form immediately when online. Sync again so nothing stays
+# queued.
+- runFlow: shared_app_sync.yaml
 # --- The warning must be gone, replaced by the success message (TC-E2E-006) ---
 # Now that Connect has confirmed completion, a sync actually fetches fresh state.
 # 2.65: sync from the app home screen, then open the delivery Dashboard tab with
@@ -197,6 +215,28 @@ env:
           commands:
             - tapOn:
                 id: "btnSync"
+# --- N7: "Task Completed" on the Notifications list (TC-E2E-005) ---
+# The submission travels device -> CommCare HQ -> Connect's form receiver, which is
+# far from instant on staging, and Connect stores this notice only once it has marked
+# the task complete - so its arrival is the signal that the sync below will fetch the
+# completed state. Since connect-id#373 (26 Nov) it is stored without a push, so the
+# bell, not the shade, is where it shows. The bell check polls with the list's cloud
+# sync for up to ~5 minutes, the time the old shade wait allowed.
+#
+# Checked from the opportunity's Dashboard rather than the opportunity list: after a
+# form, 2.66's opportunity screen is the bottom of CommCare's back stack and Back
+# closes the app (1 Dec 2.66 run). "stay" returns here.
+- extendedWaitUntil:
+    visible:
+      id: "connect_delivery_home_tabs"
+    timeout: 60000
+- evalScript: ${output.bellText = N7_TEXT}
+- evalScript: ${output.bellLandsOn = 'stay'}
+- runFlow: shared_bell_check.yaml
+- extendedWaitUntil:
+    visible:
+      id: "connect_delivery_home_tabs"
+    timeout: 30000
 # The Dashboard's own sync card is what definitively refetches delivery progress -
 # neither a CommCare sync nor merely opening the screen is guaranteed to.
 - runFlow:
@@ -220,6 +260,29 @@ env:
     visible:
       text: ".*${COMPLETED_MESSAGE}.*"
     timeout: 120000
+# --- R2: the More tab once nothing is pending ---
+# No mandatory task left (delivery_tasks_empty), no count badge on the tab, and the
+# Start bar enabled again on the Dashboard.
+- tapOn:
+    text: "More"
+    childOf:
+      id: "connect_delivery_home_tabs"
+- extendedWaitUntil:
+    visible:
+      id: "delivery_tasks_empty"
+      text: "No pending tasks available at the moment.*"
+    timeout: 30000
+- assertNotVisible:
+    id: "tab_badge"
+- tapOn:
+    text: "Dashboard"
+    childOf:
+      id: "connect_delivery_home_tabs"
+- extendedWaitUntil:
+    visible:
+      id: "cta_button"
+      enabled: true
+    timeout: 30000
 # 2.65 only: the same pair on the app home screen's job tile
 # (cv_relearn_tasks_pending in view_progress_job_card.xml). 2.66 has no app home
 # screen for Connect apps, so the Dashboard is the only place - and visit #2
@@ -280,6 +343,34 @@ env:
 - tapOn:
     id: "nav_btn_finish"
     optional: true
-# Back on the app home screen (2.65) or the opportunity screen (2.66): the form
-# was sent, then sync so nothing stays queued.
+# The form closed. The app was opened from the Notifications list in this session,
+# so even 2.65 can return there instead of the app home screen (prod run
+# 47305526727). Same recovery as after the re-learn form: walk back into the
+# opportunity, then sync so nothing stays queued.
+- extendedWaitUntil:
+    visible:
+      id: "home_gridview_buttons|delivery_progress_card|rvNotifications|rvJobList"
+    timeout: 120000
+- runFlow:
+    when:
+      visible:
+        id: "rvNotifications"
+    commands:
+      - back
+      - extendedWaitUntil:
+          visible:
+            id: "rvJobList"
+          timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "rvJobList"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "${OPPORTUNITY}"
+          direction: DOWN
+          timeout: 30000
+      - tapOn:
+          text: "${OPPORTUNITY}"
 - runFlow: shared_app_sync.yaml

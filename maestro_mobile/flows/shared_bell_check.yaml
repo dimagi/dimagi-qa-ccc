@@ -1,0 +1,117 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - never listed in TEST_FLOWS. Opens the Notifications list from a
+# Connect screen, waits for one entry, and optionally taps it and checks where it
+# lands (design: docs/superpowers/specs/2026-12-03-relearn-tasks-and-notifications-design.md §7.1).
+#
+# Parameters come from Maestro outputs, set by the caller just before runFlow, so one
+# session can check several entries (per-call runFlow env is unproven on 1.39.13):
+#   - evalScript: ${output.bellText = '.*A task has been assigned to you.*'}
+#   - evalScript: ${output.bellLandsOn = 'deliver_app'}
+#   - runFlow: shared_bell_check.yaml
+# bellText    regex for the entry's body (the list shows the body, never the title)
+# bellLandsOn stay        - don't tap; Back to the starting screen
+#             none        - tap; nothing should open (no action); Back to the start
+#             dashboard   - opportunity home tabs (connect_delivery_home_tabs)
+#             deliver_app - the deliver app: 2.65 app home (home_gridview_buttons) or
+#                           2.66 straight to its menu (screen_suite_menu_list)
+#             jobs_list   - the opportunity list (rvJobList)
+#             messaging   - the messaging channel list ("Channels")
+# Precondition: a Connect screen with the bell (action_bell, menu_connect.xml) - the
+# opportunity list or the opportunity home - or the Notifications list already open. Postcondition: back on that screen for
+# stay/none, otherwise on the landing screen.
+#
+# Ids: notification_cloud_sync (menu_notification.xml) reloads from the server;
+# rvNotifications / tvNoNotifications (activity_push_notification.xml). Each
+# notification is handed to one device sign-in only, and a fresh sign-in can find the
+# list empty for minutes on staging - so poll with the cloud sync, the way
+# ldvp_rollback.yaml does. The final assertion is never optional.
+# A caller that opened the list itself (the drawer's "Notifications" entry, from a
+# screen without the bell) skips the tap.
+- runFlow:
+    when:
+      visible:
+        id: "action_bell"
+    commands:
+      - tapOn:
+          id: "action_bell"
+- extendedWaitUntil:
+    visible:
+      text: "Notifications"
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: ${output.bellText}
+    times: 15
+    commands:
+      - tapOn:
+          id: "notification_cloud_sync"
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            text: ${output.bellText}
+          timeout: 20000
+          optional: true
+- scrollUntilVisible:
+    element:
+      text: ${output.bellText}
+    direction: DOWN
+    timeout: 20000
+    optional: true
+- assertVisible:
+    text: ${output.bellText}
+
+- runFlow:
+    when:
+      true: ${output.bellLandsOn == 'stay'}
+    commands:
+      - back
+- runFlow:
+    when:
+      true: ${output.bellLandsOn != 'stay'}
+    commands:
+      - tapOn:
+          text: ${output.bellText}
+- runFlow:
+    when:
+      true: ${output.bellLandsOn == 'none'}
+    commands:
+      # An entry with no action routes nowhere: the list is still the screen.
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - assertVisible:
+          id: "rvNotifications"
+      - back
+- runFlow:
+    when:
+      true: ${output.bellLandsOn == 'dashboard'}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "connect_delivery_home_tabs"
+          timeout: 60000
+- runFlow:
+    when:
+      true: ${output.bellLandsOn == 'deliver_app'}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "home_gridview_buttons|screen_suite_menu_list"
+          timeout: 120000
+- runFlow:
+    when:
+      true: ${output.bellLandsOn == 'jobs_list'}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "rvJobList"
+          timeout: 60000
+- runFlow:
+    when:
+      true: ${output.bellLandsOn == 'messaging'}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: "Channels"
+          timeout: 60000

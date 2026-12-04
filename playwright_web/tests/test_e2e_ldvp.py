@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import Error as PlaywrightError
 
 from flows.ldvp_setup import create_ldvp_opportunity, invite_and_wait, resume_ldvp_opportunity
-from flows.ldvp_values import assert_percent, expected_earned, new_run
+from flows.ldvp_values import assert_percent, expected_earned, n8_bell_env, new_run
 from pages.connect_worker_visits_page import WorkerVisitsPage
 from pages.connect_workers_page import ConnectWorkersPage
 from utils.helpers import poll_until
@@ -128,11 +128,15 @@ def test_e2e_ldvp(page, test_data, config, settings):
 
         if resume_at != "pass":
             # --- 4. DEVICE: 2 of 2 (TC-LRN-002); fail the assessment (TC-LRN-004) ---
-            run_device_flow(["ldvp_assess_fail.yaml"], FAIL_SCORE=ldvp["assessment_fail_score"])
+            run_device_flow(["ldvp_assess_fail.yaml"], FAIL_SCORE=ldvp["assessment_fail_score"],
+                            **n8_bell_env(config.env, opp.opportunity_name, previous_ran=False))
             wait_on_web(lambda: workers.verify_assessment_status(worker_name, "Failed"), tab="Learn")
 
         # --- 5. DEVICE: failed state shown (TC-LRN-004); pass it (TC-LRN-005) ---
-        run_device_flow(["ldvp_assess_pass.yaml"], PASS_SCORE=ldvp["assessment_pass_score"])
+        # N8 for the fail score is checked here on staging only if the fail session ran
+        # in this run.
+        run_device_flow(["ldvp_assess_pass.yaml"], PASS_SCORE=ldvp["assessment_pass_score"],
+                        **n8_bell_env(config.env, opp.opportunity_name, previous_ran=resume_at != "pass"))
         wait_on_web(lambda: workers.verify_assessment_status(worker_name, "Passed"), tab="Learn")
 
     if resume_at not in ("verify", "payment"):
@@ -144,6 +148,8 @@ def test_e2e_ldvp(page, test_data, config, settings):
             MAX_TOTAL=ldvp["max_total"],
             SUBMIT_DUPLICATE="false",
             **run.device_env(),
+            # N8 for the pass score (staging): only if the pass session ran in this run.
+            **n8_bell_env(config.env, opp.opportunity_name, previous_ran=resume_at != "deliver"),
         )
         delivered_on = date.today()
     else:

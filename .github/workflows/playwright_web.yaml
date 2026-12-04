@@ -221,6 +221,15 @@ jobs:
       # self-skip while TASKING_HYBRID was unset, which is why they were not here.
       BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
       BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      # The re-learn hybrid test stores the notifications no device session can trigger
+      # through connect-id's send_bulk, as a dedicated QA OAuth app (design 2026-12-03 §8).
+      # Unset, only those bell checks skip ([BLOCKED]); the real-trigger ones still run.
+      CONNECTID_URL: ${{ secrets.CONNECTID_URL }}
+      CONNECTID_QA_CLIENT_ID: ${{ secrets.CONNECTID_QA_CLIENT_ID }}
+      CONNECTID_QA_CLIENT_SECRET: ${{ secrets.CONNECTID_QA_CLIENT_SECRET }}
+      CONNECTID_URL_STAGING: ${{ secrets.CONNECTID_URL_STAGING }}
+      CONNECTID_QA_CLIENT_ID_STAGING: ${{ secrets.CONNECTID_QA_CLIENT_ID_STAGING }}
+      CONNECTID_QA_CLIENT_SECRET_STAGING: ${{ secrets.CONNECTID_QA_CLIENT_SECRET_STAGING }}
 
     steps:
       - uses: actions/checkout@v4

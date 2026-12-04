@@ -1,0 +1,77 @@
+# Notifications injected through connect-id /messaging/send_bulk/ for the bell-list
+# checks in re-learn session 1 (design: docs/superpowers/specs/
+# 2026-12-03-relearn-tasks-and-notifications-design.md, §4 and §6).
+#
+# Only the notifications no existing device session can trigger for real live here.
+# Titles, bodies and data are copied verbatim from the servers (2026-12-03):
+#   N1-N3   commcare-connect opportunity/tasks.py _get_learn_message / _get_deliver_message
+#   N9      commcare-connect microplanning/tasks.py send_work_area_assignment_notification
+#   N10     commcare-connect microplanning/views.py act_on_inaccessibility_request (no data)
+#   N13a-c  connect-id payments/views.py ValidatePhoneNumbers. N13b really is sent with
+#           confirmation_status "approved" - suspected server bug, copied as sent.
+#   N14     connect-id users/models.py UserCredential.notify_awarded
+#   N15     connect-id users/views.py ForwardHQInvite
+# "{opp}" is the opportunity's name; build_messages fills it and adds opportunity_uuid
+# to every ccc_ opportunity action. Commcare-connect also sends a numeric
+# opportunity_id, which the app does not read; it is left out.
+#
+# lands_on: where tapping the entry goes - dashboard, deliver_app, jobs_list, none.
+
+N1:
+  title: "Resume your learning journey for {opp}"
+  body: "You have not completed your learning for {opp}. Please complete the learning modules to start delivering visits."
+  data: {action: "ccc_learn_progress"}
+  lands_on: dashboard
+N2:
+  title: "Claim your job for {opp}"
+  body: "You have completed your learning for {opp}. Please claim the opportunity to start delivering visits."
+  data: {action: "ccc_learn_progress"}
+  lands_on: dashboard
+N3:
+  title: "Resume your job for {opp}"
+  body: "You have not completed your delivery visits for {opp}. To maximise your payout complete all the required service delivery."
+  data: {action: "ccc_delivery_progress"}
+  lands_on: dashboard
+N9:
+  title: "New Work Areas Assigned"
+  body: "You have been assigned new work areas. Click here to begin."
+  data:
+    action: "ccc_generic_opportunity"
+    opportunity_status: "delivery"
+    key: "work_area_assignment"
+    session_endpoint_id: "cc_app_home"
+  lands_on: deliver_app
+N10:
+  title: "Inaccessibility Request Denied"
+  body: "Your request to mark a work area inaccessible has been declined."
+  data: {}
+  lands_on: none
+N13a:
+  title: "Your Payment Phone Number is approved"
+  body: "Your payment phone number is approved and future payments will be made to this number."
+  data: {action: "ccc_payment_info_confirmation", confirmation_status: "approved"}
+  lands_on: jobs_list
+N13b:
+  title: "Your Payment Phone Number did not work"
+  body: "Your payment number did not work. Please try to change to a different payment phone number"
+  data: {action: "ccc_payment_info_confirmation", confirmation_status: "approved"}
+  lands_on: jobs_list
+N13c:
+  title: "Your Payment Phone Number is pending review"
+  body: "Your payment phone number is pending review. Please wait for further updates."
+  data: {action: "ccc_payment_info_confirmation", confirmation_status: "pending"}
+  lands_on: jobs_list
+N14:
+  title: "New credential"
+  body: "You have been given credential 'QA Automation Credential'. Tap to accept it."
+  data:
+    action: "ccc_credential_awarded"
+    credential_title: "QA Automation Credential"
+  lands_on: jobs_list
+N15:
+  title: "CommCare project invite"
+  body: "You are invited to join the CommCare project connectqa-automation. Tap to join."
+  data:
+    action: "ccc_hq_invite"
+    hq_domain: "connectqa-automation"
+  lands_on: jobs_list
