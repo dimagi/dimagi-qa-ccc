@@ -83,3 +83,18 @@ def test_is_automation_copy_rejects_when_project_unknown():
 )
 def test_app_options_state(options, expected):
     assert app_options_state(options) == expected
+
+
+def test_copy_app_name_plain_and_protected():
+    from datetime import datetime
+
+    from utils.hq_app_copies import copy_app_name
+
+    when = datetime(2026, 12, 4, 9, 5)
+    plain = copy_app_name("Learn App", when)
+    protected = copy_app_name("Learn App", when, protect=True)
+    assert plain == "Learn App [04/12/2026 : 09:05]"
+    assert protected == "[DO NOT DELETE] Learn App [04/12/2026 : 09:05]"
+    # The throwaway-copy delete takes the plain name and refuses the protected one.
+    assert is_automation_copy(HqAppCopy("connectqa-automation", "id", plain), "connectqa-automation")
+    assert not is_automation_copy(HqAppCopy("connectqa-automation", "id", protected), "connectqa-automation")

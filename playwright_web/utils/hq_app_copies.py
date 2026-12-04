@@ -27,6 +27,22 @@ class HqAppCopy:
     name: str
 
 
+# Marker the weekly cleanup (tests/web_tests/test_cleanup.py) never deletes.
+PROTECTED_MARKER = "[DO NOT DELETE]"
+
+
+def copy_app_name(prefix, when, protect=False):
+    """Name for a new copy: "<prefix> [dd/mm/yyyy : hh:mm]".
+
+    protect (PROTECT_APP_COPIES=1) prefixes PROTECTED_MARKER, for copies behind a
+    long-lived fixture: the weekly cleanup skips them and is_automation_copy
+    refuses them. On 3 Dec 2026 the prod cleanup deleted the landing fixtures'
+    unmarked apps, so the deliver app's "View" could no longer install F1's learn app.
+    """
+    name = f"{prefix} {when.strftime('[%d/%m/%Y : %H:%M]')}"
+    return f"{PROTECTED_MARKER} {name}" if protect else name
+
+
 def hq_target(cchq_url):
     """(base_url, project) from the environment's cchq_url config value.
 
