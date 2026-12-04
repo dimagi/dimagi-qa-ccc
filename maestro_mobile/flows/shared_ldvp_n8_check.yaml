@@ -1,0 +1,43 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - never listed in TEST_FLOWS. N8: "Assessment for opportunity '<opp>'
+# scored, check your status" on the Notifications list (design:
+# docs/superpowers/specs/2026-12-03-relearn-tasks-and-notifications-design.md §7.2).
+#
+# Reads the caller's env N8_TEXT (a regex for the entry's body, set by the test from
+# flows.ldvp_values.n8_bell_env).
+#
+# Precondition: the learn app's home screen just after the assessment form was sent
+# ("Sync with Server", "View Job Status"). Postcondition: the opportunity list.
+# Used on prod only, where Connect scores the form at once: the entry reaches this
+# sign-in, and shared_bell_check polls the list until it shows.
+#
+# The entry is not tapped: its data says opportunity_status "learn", which opens the
+# learn view, not a screen shared_bell_check knows.
+- tapOn: "View Job Status"
+- extendedWaitUntil:
+    visible:
+      id: "learn_progress_sync_card|learn_complete_completed_on|rvJobList"
+    timeout: 60000
+# The bell is proven on the opportunity list only. Back until it shows; the
+# condition keeps the loop from leaving the list.
+- repeat:
+    while:
+      notVisible:
+        id: "rvJobList"
+    times: 3
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: "rvJobList"
+    timeout: 30000
+- evalScript: ${output.bellText = N8_TEXT}
+- evalScript: ${output.bellLandsOn = 'stay'}
+- runFlow: shared_bell_check.yaml
+- extendedWaitUntil:
+    visible:
+      id: "rvJobList"
+    timeout: 30000

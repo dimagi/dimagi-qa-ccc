@@ -36,12 +36,36 @@ env:
   VISIT_ID_V3: "0000003"
   # "true" on the manual-review opportunity only - see the duplicate block.
   SUBMIT_DUPLICATE: "false"
+  # N8 (the "assessment scored" bell entry): the runner sets these from
+  # flows.ldvp_values.n8_bell_env; "false" skips the check on a hand run.
+  N8_TEXT: ".*scored, check your status.*"
+  N8_CHECK_PREVIOUS: "false"
 ---
 - setLocation:
     latitude: 28.6139
     longitude: 77.2090
 - runFlow: shared_ldvp_signin.yaml
 - runFlow: shared_ldvp_job_list.yaml
+# --- N8: the previous session's "Assessment ... scored" entry (staging) ---
+# Staging scored that form after its session ended, so this sign-in gets the entry.
+# Checked from the opportunity list, where the bell is proven; not tapped (it opens
+# the learn view).
+- runFlow:
+    when:
+      true: ${N8_CHECK_PREVIOUS == 'true'}
+    commands:
+      - evalScript: ${output.bellText = N8_TEXT}
+      - evalScript: ${output.bellLandsOn = 'stay'}
+      - runFlow: shared_bell_check.yaml
+      - extendedWaitUntil:
+          visible:
+            id: "rvJobList"
+          timeout: 30000
+      - scrollUntilVisible:
+          element:
+            text: "${OPPORTUNITY}"
+          direction: DOWN
+          timeout: 30000
 - tapOn:
     text: "${OPPORTUNITY}"
 # A passed but unclaimed job opens the learn-complete view; a job already
