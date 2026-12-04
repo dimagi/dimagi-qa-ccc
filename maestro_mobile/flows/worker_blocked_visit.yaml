@@ -90,7 +90,18 @@ env:
     enabled: false
 # The bell checks start from the opportunity list. This sign-in also takes every
 # leftover "New Task Assigned" row, so session 2 sees only this run's (design §7.1).
-- back
+# 2.65 opened the Dashboard from the app home screen, so one Back returns there, not
+# to the list (prod run 47304125518). Back until the list shows; the condition stops
+# the loop on it.
+- repeat:
+    while:
+      notVisible:
+        id: "rvJobList"
+    times: 3
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 5000
 - extendedWaitUntil:
     visible:
       id: "rvJobList"
