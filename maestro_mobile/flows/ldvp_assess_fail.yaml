@@ -30,6 +30,10 @@ env:
   # The runner injects the run's values; these only matter for a hand run.
   OPPORTUNITY: "Demo Opportunity"
   FAIL_SCORE: "10"
+  # N8 (the "assessment scored" bell entry): the runner sets these from
+  # flows.ldvp_values.n8_bell_env; "false" skips the check on a hand run.
+  N8_TEXT: ".*scored, check your status.*"
+  N8_CHECK_NOW: "false"
 ---
 - runFlow: shared_ldvp_open_learn.yaml
 
@@ -108,3 +112,11 @@ env:
 # sent, so it is not accepted here.
 - assertVisible:
     text: ".*form sent to server.*"
+
+# --- N8: this score's "Assessment ... scored" entry on the bell (prod) ---
+# Prod scores the form at once, so the entry reaches this sign-in. On staging the
+# next session's sign-in gets it instead (N8_CHECK_PREVIOUS there).
+- runFlow:
+    when:
+      true: ${N8_CHECK_NOW == 'true'}
+    file: shared_ldvp_n8_check.yaml

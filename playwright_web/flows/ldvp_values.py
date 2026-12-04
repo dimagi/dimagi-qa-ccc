@@ -52,3 +52,24 @@ def assert_percent(text, expected, column):
     except ValueError:
         value = None
     assert value == expected, f"{column} reads {text!r}, expected {expected}%"
+
+
+N8_BODY = "Assessment for opportunity '{opp}' scored, check your status"
+
+
+def n8_bell_env(app_env, opp_name, previous_ran):
+    """Device env for the "assessment scored" entry on the bell list (N8).
+
+    Each notification reaches one device sign-in only. Prod scores a submission
+    at once, so the scoring session itself sees the entry (N8_CHECK_NOW). Staging
+    scores it long after that session has ended, so the next sign-in gets it
+    (N8_CHECK_PREVIOUS) - only when the scoring session ran in this run."""
+    # Imported here: notification_injection pulls in the connect-id client.
+    from flows.notification_injection import maestro_regex
+
+    prod = app_env == "prod"
+    return {
+        "N8_TEXT": maestro_regex(N8_BODY.format(opp=opp_name)),
+        "N8_CHECK_NOW": "true" if prod else "false",
+        "N8_CHECK_PREVIOUS": "true" if (not prod and previous_ran) else "false",
+    }
