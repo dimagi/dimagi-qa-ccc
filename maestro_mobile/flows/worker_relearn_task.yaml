@@ -336,6 +336,34 @@ env:
 - tapOn:
     id: "nav_btn_finish"
     optional: true
-# Back on the app home screen (2.65) or the opportunity screen (2.66): the form
-# was sent, then sync so nothing stays queued.
+# The form closed. The app was opened from the Notifications list in this session,
+# so even 2.65 can return there instead of the app home screen (prod run
+# 47305526727). Same recovery as after the re-learn form: walk back into the
+# opportunity, then sync so nothing stays queued.
+- extendedWaitUntil:
+    visible:
+      id: "home_gridview_buttons|delivery_progress_card|rvNotifications|rvJobList"
+    timeout: 120000
+- runFlow:
+    when:
+      visible:
+        id: "rvNotifications"
+    commands:
+      - back
+      - extendedWaitUntil:
+          visible:
+            id: "rvJobList"
+          timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "rvJobList"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "${OPPORTUNITY}"
+          direction: DOWN
+          timeout: 30000
+      - tapOn:
+          text: "${OPPORTUNITY}"
 - runFlow: shared_app_sync.yaml
