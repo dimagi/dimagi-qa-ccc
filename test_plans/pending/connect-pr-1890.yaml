@@ -1,0 +1,66 @@
+connect_pr: 1890
+title: Stop sending the monthly delivery reminder email
+jira: []                   # no Jira key in the PR title, body or branch
+epic: null
+feature_plan: null
+classification: feature    # a product behaviour removal, not a bug fix
+qa_plan_from_pr: |
+  None needed beyond confirming after deploy that the send_monthly_delivery_reminder
+  periodic task is gone.
+
+# Scenario A: nothing to update. The PR only removes backend code (the
+# send_monthly_delivery_reminder_email Celery task and its helpers), its unit tests
+# and the two email templates. The Playwright web suite never exercised this email.
+# Every impact_check hit is a coincidental substring match of a locator anchor against
+# the removed Python/email text, not a real UI change:
+#   - "content" matched {% block content %} in the deleted monthly_delivery_reminder.html
+#   - "review_status" / "approve" / "text" / "absolute" matched the removed query and imports in tasks.py
+#   - "Review" matched the "Please Review Pending Deliveries" subject line
+#   - "Test" / "user=" matched the removed TestMonthlyDeliveryReminderEmail class and factory calls
+updated_scripts: []
+
+# Scenario B: the monthly reminder email is user-facing (org managers used to get it on
+# the 25th) and the "Delivery Reminder Mails" tab covers it, but email delivery is not
+# driven by the Playwright web platform, so these are manual.
+new_cases:
+  - id: TC-DRM-NEW-1
+    plan_tab: Delivery Reminder Mails
+    description: Monthly delivery reminder email is no longer sent to NM/PM orgs with pending deliveries
+    steps:
+      - On the deployed build, set up a non-test opportunity for an org whose members have emails
+      - Leave a completed work in pending status with a pending worker visit (NM case), and/or a
+        PM-managed opportunity with an approved visit whose review_status is pending (PM case)
+      - Run / wait for the monthly schedule that previously fired this reminder (was the 25th)
+    expected: >-
+      No "Reminder: Please Review Pending Deliveries" email is delivered to the org members;
+      the reminder flow no longer runs at all
+    automation: manual       # email delivery on a monthly schedule; not driven by the web suite
+    test: null
+    status: ""
+  - id: TC-DRM-NEW-2
+    plan_tab: Delivery Reminder Mails
+    description: The send_monthly_delivery_reminder periodic task is removed after deploy
+    steps:
+      - After the PR is deployed, open Django admin -> Periodic Tasks (django_celery_beat)
+      - Search for a task named "send_monthly_delivery_reminder"
+    expected: >-
+      No such periodic task exists; Celery beat no longer schedules
+      commcare_connect.program.tasks.send_monthly_delivery_reminder_email
+    automation: manual       # requires admin / celery-beat inspection, outside the web suite
+    test: null
+    status: ""
+  - id: TC-DRM-NEW-3
+    plan_tab: Delivery Reminder Mails
+    description: Other program emails still send after the reminder task is removed (regression)
+    steps:
+      - Trigger the opportunity-created, opportunity-expiry-reminder and PM invoice-review-reminder flows
+    expected: >-
+      Each of these program emails is still sent as before; removing the monthly reminder
+      did not affect them (they share only unmodified helpers in program/tasks.py)
+    automation: manual       # email delivery; verified outside the Playwright web suite
+    test: null
+    status: ""
+
+skipped:
+  - program/migrations/0020_delete_monthly_delivery_reminder_periodic_task.py — the PR's own migration
+  - program/tests/test_tasks.py, program/tests/test_email_notifications.py — removal of the reminder's own unit tests
