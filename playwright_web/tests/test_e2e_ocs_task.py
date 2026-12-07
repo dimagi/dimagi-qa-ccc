@@ -76,7 +76,12 @@ def test_e2e_ocs_task(page, test_data, config, settings):
         print(f"STEP [OCS] '{task_type}' assigned to {worker_name}; OCS session started")
 
         # --- 3. DEVICE: open the conversation and finish the task in the chat ---
-        env = {"DONE_TEXT": hybrid["ocs_done_text"]}
+        env = {
+            # Same worker and opportunity values the re-learn test passes.
+            **worker,
+            "OPPORTUNITY": hybrid.get("opportunity_name") or "",
+            "DONE_TEXT": hybrid["ocs_done_text"],
+        }
         summary = run_flows(flows=[hybrid["flow_ocs"]], env=env, reports=False, app_env=config.env)
         print(f"STEP [OCS] {hybrid['flow_ocs']} -> {summary['status']} ({summary['build_url']})")
         assert summary["status"] == "SUCCESS", (
