@@ -59,6 +59,18 @@ TEST_FLOWS = [
     "signup_email_add.yaml",
     "signup_email_verify.yaml",
 ]
+# The quick PersonalID check run after each PersonalID deploy (--suite core), about
+# 10 minutes. Agreed with Shubham on CI-1069 (3 Dec 2026): deploys may become
+# continuous, so the full suite runs once a day and each deploy gets only this set.
+# Connect deploys need no mobile set here - their core check is the opportunity
+# workflow (relearn + delivery), which the web suite's post-deploy run already
+# covers with test_e2e_relearn_lifecycle.
+CORE_FLOWS = [
+    "login_signup_success.yaml",
+    "profile_view.yaml",
+    "recovery_email_prompt.yaml",
+]
+SUITES = {"full": TEST_FLOWS, "core": CORE_FLOWS}
 POLL_INTERVAL_SECONDS = 15
 # How long the build-status endpoint may keep failing (5xx, or no answer) before the
 # run gives up: 40 polls x 15s = 10 minutes. Long enough for a BrowserStack blip,
@@ -646,6 +658,13 @@ def main():
         default=DEFAULT_APP_ENV,
         help=f"environment whose APK to run (default: {DEFAULT_APP_ENV})",
     )
+    parser.add_argument(
+        "--suite",
+        choices=sorted(SUITES),
+        default="full",
+        help="flow set to run when --flows is not given: full (every flow) or core "
+             "(the quick PersonalID check run after each PersonalID deploy)",
+    )
     args = parser.parse_args()
 
     env = {}
@@ -655,7 +674,9 @@ def main():
         key, value = item.split("=", 1)
         env[key] = value
 
-    summary = run_flows(flows=args.flows, env=env, app_env=args.app_env)
+    flows = args.flows or SUITES[args.suite]
+    print(f"Suite: {'custom --flows' if args.flows else args.suite} ({len(flows)} flows)")
+    summary = run_flows(flows=flows, env=env, app_env=args.app_env)
     print(json.dumps(summary["sessions"], indent=2, default=str)[:2000])
     sys.exit(0 if summary["status"] == "SUCCESS" else 1)
 
