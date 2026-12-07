@@ -20,6 +20,10 @@
 # The offline half uses setAirplaneMode. If a BrowserStack device refuses it,
 # that half needs another way to cut the network there.
 appId: org.commcare.dalvik
+# The tags the Maestro doc agreed on: new-feature flow, and the screen it covers.
+tags:
+  - feature
+  - screen:opportunity_home
 env:
   COUNTRY_CODE: "+7426"
   USERNAME: "Case_list"
