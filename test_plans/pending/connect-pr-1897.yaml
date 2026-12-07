@@ -1,0 +1,117 @@
+connect_pr: 1897
+title: send messages to workers through the API (CI-1085)
+jira: [CI-1085]
+epic: null                 # CI-1085 (Bug) has no parent epic in the fetched ticket
+feature_plan: null
+classification: feature    # new API endpoint to send push notifications to workers
+qa_plan_from_pr: |
+  Formal QA not planned as I've tested this locally.
+
+# Scenario A: nothing to update.
+# The impact check flags connect_workers_page.worker_name_link_by_worker (anchor "user=").
+# That is a false positive: the locator reads the Delivery-tab worker drill-down link
+# (//a[contains(@href,'user=')]) to pull a worker's user_id, and this PR does not touch
+# that link. The PR only changes the Send Message page template - the checkbox value goes
+# from user.id to user.username and the json_script id goes from "user_ids" to "usernames"
+# (used by the "Select all" script). No web test asserts on those values: the one existing
+# script for this page, test_opd_budget.py::test_opd_08_send_message_page, only opens the
+# page and checks the Confirm control renders, which is unchanged. The default
+# title ("Notification from Connect") moves from the form to the service but still applies
+# when the title is blank, so the page's behaviour is unchanged. Nothing breaks.
+updated_scripts: []
+
+# Scenario B: a new org-admin-facing API surface that no script covers. Like connect-pr-1887,
+# the Playwright web/mobile suites have no API-request harness, and verifying the push
+# notification actually lands needs a device, so these are manual for now. The core intent of
+# CI-1085 is that an org admin can trigger a Connect push notification over the API (Labs uses
+# it to tell workers their registrations were blocked/unblocked), mirroring the Send Message page.
+new_cases:
+  - id: TC-MSG-NEW-1
+    plan_tab: Connect Messaging
+    description: API send message - happy path, to workers who accepted the opportunity
+    steps:
+      - "With an API token that has the write scope for an org that admins the opportunity,
+        POST /api/opportunities/<opportunity_id>/workers/message/ with
+        {\"usernames\": [<1..100 usernames of workers who accepted>], \"title\": \"Hi\", \"body\": \"Hello\"}."
+      - Repeat with the title omitted (or sent as "") and a non-empty body.
+      - Include a worker who accepted but is suspended among the usernames.
+    expected: >-
+      202 with the list of usernames that were sent to. Each named worker receives a push
+      notification with the given title and body; a suspended-but-accepted worker is still a valid
+      recipient. When title is omitted or blank the notification title is "Notification from
+      Connect". The send happens in the background (after the request's transaction commits).
+    automation: manual        # no API harness in the suite; push receipt needs a device
+    test: null
+    status: ""
+  - id: TC-MSG-NEW-2
+    plan_tab: Connect Messaging
+    description: API send message - any username that is not an accepted worker rejects the whole request
+    steps:
+      - "POST the message endpoint (as an authorised admin) with a usernames list that mixes a valid
+        accepted worker with: a worker on this opportunity who has NOT accepted, a username that does
+        not exist, and a worker who accepted a DIFFERENT opportunity."
+    expected: >-
+      400 with {"usernames": [...], "error": "No worker with these usernames has accepted this
+      opportunity."}, where usernames lists exactly the failing ones (not-accepted, nonexistent,
+      other-opportunity) in the order they were sent. No push notification is sent to anyone,
+      including the valid worker.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-MSG-NEW-3
+    plan_tab: Connect Messaging
+    description: API send message - payload validation (username count and required body)
+    steps:
+      - POST with an empty usernames list.
+      - POST with 101 usernames.
+      - POST with no body field.
+      - POST with body set to "".
+      - POST with exactly 100 valid accepted-worker usernames and a non-empty body.
+    expected: >-
+      The first four return 400 and send nothing (usernames must be 1..100; body is required and
+      non-blank). 100 usernames is accepted and returns 202. Duplicate usernames are de-duplicated.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-MSG-NEW-4
+    plan_tab: Connect Messaging
+    description: API send message - access control (who can call) and OAuth write scope
+    steps:
+      - "Call the endpoint as: an admin of an org with admin access to the opportunity, a program
+        manager org admin, and an ALL_ORG_ACCESS user."
+      - "Call it as: an org member (non-admin), a program-manager org member, and an admin of an
+        unrelated org."
+      - With an OAuth token that has only the read/export scope (no write), then with a token that
+        has the write scope, POST a valid payload.
+    expected: >-
+      The three admin-type callers get 202 and the message is sent. The three non-admin callers get
+      404 and nothing is sent (the caller never learns the opportunity exists). The read/export-only
+      token gets 403; the write-scoped token gets 202.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-MSG-NEW-5
+    plan_tab: Connect Messaging
+    description: Send Message web page regression - still sends after the id -> username change
+    steps:
+      - Open an opportunity's Send Message page (hamburger menu > Send Message).
+      - Use "Select all", then deselect to pick a subset of workers; enter a body and leave the title blank, submit.
+      - Repeat with a title filled in.
+      - Confirm on a worker's device that the push notification arrives.
+    expected: >-
+      The page lists the workers who accepted the opportunity. Selecting workers (including "Select
+      all") and submitting redirects back to the opportunity detail and sends the notification to the
+      selected workers only. A blank title sends "Notification from Connect"; a filled title is used.
+      Behaviour is unchanged from before the checkbox value switched from user id to username.
+    automation: candidate     # needs a send-message page object + a device/Maestro flow to confirm receipt
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/opportunity/tests/test_services.py, test_worker_message_api.py and the
+    test_views.py addition - the PR's own backend unit tests (recipients, default title, bad
+    usernames, after-commit dispatch, permissions, write scope, payload limits, the page view),
+    run by the Connect repo's CI, not the Playwright suite.
+  - "refactor: commit - shares the username lookup, the 400 response, the OpenAPI schema and the
+    test fixtures with #1894's suspend endpoints (OpportunityAdminAPIView, _usernames_not_found,
+    _missing_usernames_response, _worker_usernames_schema, conftest fixtures). No behaviour change."
