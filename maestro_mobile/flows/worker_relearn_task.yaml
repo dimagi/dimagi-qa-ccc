@@ -81,9 +81,8 @@ env:
       id: "connect_delivery_home_tabs"
     timeout: 90000
 # 2.65 opened the Dashboard from the app home screen, so one Back returns there, not
-# to the list, and the stack can hold the Dashboard twice (prod runs 47304125518,
-# 47308632920). Back until the list shows; the condition stops
-# the loop on it.
+# to the list, and the stack can hold the Dashboard twice. Back until the list
+# shows; the condition stops the loop on it.
 - repeat:
     while:
       notVisible:
@@ -219,13 +218,13 @@ env:
 # The submission travels device -> CommCare HQ -> Connect's form receiver, which is
 # far from instant on staging, and Connect stores this notice only once it has marked
 # the task complete - so its arrival is the signal that the sync below will fetch the
-# completed state. Since connect-id#373 (26 Nov) it is stored without a push, so the
+# completed state. Since connect-id#373 it is stored without a push, so the
 # bell, not the shade, is where it shows. The bell check polls with the list's cloud
 # sync for up to ~5 minutes, the time the old shade wait allowed.
 #
 # Checked from the opportunity's Dashboard rather than the opportunity list: after a
 # form, 2.66's opportunity screen is the bottom of CommCare's back stack and Back
-# closes the app (1 Dec 2.66 run). "stay" returns here.
+# closes the app on 2.66. "stay" returns here.
 - extendedWaitUntil:
     visible:
       id: "connect_delivery_home_tabs"
@@ -344,8 +343,7 @@ env:
     id: "nav_btn_finish"
     optional: true
 # The form closed. The app was opened from the Notifications list in this session,
-# so even 2.65 can return there instead of the app home screen (prod run
-# 47305526727). Same recovery as after the re-learn form: walk back into the
+# so even 2.65 can return there instead of the app home screen. Same recovery as after the re-learn form: walk back into the
 # opportunity, then sync so nothing stays queued.
 - extendedWaitUntil:
     visible:

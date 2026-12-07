@@ -6,14 +6,18 @@ no tap action - and pushes it.
 """
 
 from pages.base_page import BasePage
+from utils.helpers import LocatorLoader
+
+locators = LocatorLoader()
 
 
 class ConnectSendMessagePage(BasePage):
-    ROW_BY_NAME = "//table//tr[td[normalize-space()='{name}']]"
-    TITLE_INPUT = "#id_title"
-    BODY_INPUT = "#id_body"
-    CONFIRM_BTN = "//button[normalize-space()='Confirm']"
-    INVALID = ".is-invalid"
+    ROW_BY_NAME = locators.get("connect_send_message_page", "row_by_name")
+    ROW_CHECKBOX = locators.get("connect_send_message_page", "row_checkbox")
+    TITLE_INPUT = locators.get("connect_send_message_page", "title_input")
+    BODY_INPUT = locators.get("connect_send_message_page", "body_input")
+    CONFIRM_BTN = locators.get("connect_send_message_page", "confirm_btn")
+    INVALID = locators.get("connect_send_message_page", "invalid")
 
     def goto(self, base_url, org_slug, opp_id):
         self.page.goto(f"{base_url}/a/{org_slug}/opportunity/{opp_id}/send_message")
@@ -26,7 +30,7 @@ class ConnectSendMessagePage(BasePage):
         row = self.page.locator(self.ROW_BY_NAME.format(name=worker_name.strip())).first
         row.wait_for(state="visible", timeout=15000)
         username = row.locator("td").nth(2).inner_text().strip()
-        row.locator("input[name='selected_users']").check()
+        row.locator(self.ROW_CHECKBOX).check()
         self.page.locator(self.TITLE_INPUT).fill(title)
         self.page.locator(self.BODY_INPUT).fill(body)
         self.click(self.CONFIRM_BTN)

@@ -3,7 +3,7 @@
 # 2026-12-03-relearn-tasks-and-notifications-design.md, §4 and §6).
 #
 # Only the notifications no existing device session can trigger for real live here.
-# Titles, bodies and data are copied verbatim from the servers (2026-12-03):
+# Titles, bodies and data are copied verbatim from the servers:
 #   N1-N3   commcare-connect opportunity/tasks.py _get_learn_message / _get_deliver_message
 #   N9      commcare-connect microplanning/tasks.py send_work_area_assignment_notification
 #   N10     commcare-connect microplanning/views.py act_on_inaccessibility_request (no data)

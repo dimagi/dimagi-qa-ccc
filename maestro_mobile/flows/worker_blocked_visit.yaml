@@ -91,9 +91,8 @@ env:
 # The bell checks start from the opportunity list. This sign-in also takes every
 # leftover "New Task Assigned" row, so session 2 sees only this run's (design §7.1).
 # 2.65 opened the Dashboard from the app home screen, so one Back returns there, not
-# to the list, and the stack can hold the Dashboard twice (prod runs 47304125518,
-# 47308632920). Back until the list shows; the condition stops
-# the loop on it.
+# to the list, and the stack can hold the Dashboard twice. Back until the list
+# shows; the condition stops the loop on it.
 - repeat:
     while:
       notVisible:

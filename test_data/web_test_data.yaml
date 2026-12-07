@@ -444,7 +444,7 @@ TASKING_HYBRID:
   completion_timeout_seconds: 900
   # --- OCS (Open Chat Studio) task: test_e2e_ocs_task.py ---
   # PM_Automation_01's PM user has its OCS account (dimagiqa1, OCS team chatbots)
-  # linked on both environments - linked by hand once, 7 Dec 2026; Connect keeps and
+  # linked on both environments - linked by hand once; Connect keeps and
   # refreshes the token. Chatbots chosen by Nitin: prod "Connect Prod Test Bot",
   # staging "Nitin's first bot". Both finish the task when the worker sends
   # ocs_done_text: the bot calls Connect's task-completion API.

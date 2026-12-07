@@ -365,6 +365,14 @@ connect_assigned_tasks_page:
   filter_task_type_select: "id_task_type"
   filter_apply_btn: "//button[@form='assignedTaskFilterForm'][@type='submit']"
 
+connect_send_message_page:
+  row_by_name: "//table//tr[td[normalize-space()='{name}']]"
+  row_checkbox: ".//input[@name='selected_users']"
+  title_input: "id_title"
+  body_input: "id_body"
+  confirm_btn: "//button[normalize-space()='Confirm']"
+  invalid: "//*[contains(concat(' ', normalize-space(@class), ' '), ' is-invalid ')]"
+
 connect_workers_page:
   tasks_tab: "tasks-tab"
   tab_content: "table"

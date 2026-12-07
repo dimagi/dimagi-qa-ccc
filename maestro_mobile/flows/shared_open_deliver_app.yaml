@@ -121,7 +121,7 @@ appId: org.commcare.dalvik
 # opens the app's menu, where ${VISIT_MODULE} is listed; Back from there returns
 # to the opportunity screen.
 # The 2.65 home screen scrolls: a "maximum number of visits for today" banner under
-# the job card pushes the Sync tile below the fold (prod, 7 Dec 2026), so "View Job
+# the job card pushes the Sync tile below the fold, so "View Job
 # Status" - the top row of tiles - is what marks it.
 - extendedWaitUntil:
     visible:
