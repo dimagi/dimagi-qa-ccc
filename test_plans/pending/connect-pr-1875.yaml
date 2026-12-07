@@ -1,0 +1,168 @@
+connect_pr: 1875
+title: Add bulk shortlist, unshortlist and reject for applications
+jira: [CCCT-2628]
+epic: CCCT-2731            # Review solicitation applications
+feature_plan: null         # no test_plans/features/CCCT-2731.yaml exists
+classification: feature
+qa_plan_from_pr: |
+  will be done in final QA ticket - CCCT-3126
+
+# Scenario A: no existing script is affected.
+# The impact check flagged three locators, all false positives:
+#   - cchq_mobile_workers_page.personalid_status_labels (anchor "label"): the deleted
+#     solicitation partial table_filter.html held <label> tags; this locator is the
+#     mobile Personal ID status table on a different feature.
+#   - connect_opportunity_list_page.filter_modal (anchor "Filters"): matched the word
+#     "Filters" in a removed docstring in solicitation/filters.py; this locator is the
+#     Opportunity List deliver-tab filter modal, which this PR does not touch. The PR
+#     actually ADDS the shared components/filter_modal.html to the Applications page.
+#   - connect_solicitations_page.review_text (anchor "container"): used only by the
+#     solicitation Review & publish step, unrelated to the Applications filter.
+# No Playwright test or page object covers the received-applications ("Applications")
+# page, so nothing is copied or edited.
+updated_scripts: []
+
+# Scenario B: new behaviour, none of it covered by an existing script.
+# The whole feature is inert until CCCT-2625 lands: nothing moves an application to
+# `under_review`, and only `under_review` applications can be selected or acted on.
+# There is also no page object for the Applications page yet. So every case needs new
+# setup (a page object, plus seeded under_review applications) and is left `candidate`
+# or `manual`; the PR defers execution to the end-to-end ticket CCCT-3126. Each case
+# notes the CCCT-3126 checklist item it covers.
+# plan_tab Solicitations: added to CCC_Web_Platform_MTP.xlsx in this PR (header only;
+# finalize mode appends these cases), since no existing tab covers solicitations.
+new_cases:
+  - id: TC-SOLICITATIONS-NEW-1
+    plan_tab: Solicitations
+    description: Bulk shortlist flags the selected under-review applications and emails each applicant once
+    steps:
+      - Open the Applications page for a PM org with applications in `under_review`
+      - Tick one or more under-review applications and click Shortlist
+    expected: >-
+      Each selected application gets `shortlisted` = true and stays `under_review`; a success
+      message "Shortlisted N application(s)." is shown; each affected applicant is emailed once
+      with subject "Your application to <title> has been shortlisted". An already-shortlisted
+      application in the selection is left unchanged and is not re-emailed.
+    automation: candidate    # needs CCCT-2625 (under_review data) and a new Applications page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-2
+    plan_tab: Solicitations
+    description: Bulk unshortlist clears the flag and emails each applicant once
+    steps:
+      - On the Applications page, tick one or more shortlisted under-review applications
+      - Click Unshortlist
+    expected: >-
+      Each selected application gets `shortlisted` = false and stays `under_review`; a success
+      message "Removed N application(s) from the shortlist." is shown; each affected applicant is
+      emailed once with subject "Update on your application to <title>". An application that was
+      already off the shortlist is left unchanged and not re-emailed.
+    automation: candidate    # needs CCCT-2625 (under_review data) and a new Applications page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-3
+    plan_tab: Solicitations
+    description: Bulk reject asks for confirmation, moves applications to Rejected and emails each applicant
+    steps:
+      - On the Applications page, tick one or more under-review applications and click Reject
+      - Read the confirmation modal, then confirm
+    expected: >-
+      The confirm modal reads "Reject N application(s)? Each applicant is emailed, and their reviews
+      close." with a red Reject button. On confirm, each selected application moves to `rejected`
+      (its reviews close because status is no longer `under_review`), a "Rejected N application(s)."
+      message is shown, and each applicant is emailed once ("Update on your application to <title>").
+      Cancelling the modal changes nothing and sends no email.
+    automation: candidate    # needs CCCT-2625 (under_review data) and a new Applications page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-4
+    plan_tab: Solicitations
+    description: Only under-review applications can be selected; bulk buttons are disabled with nothing ticked
+    steps:
+      - Open the Applications page with applications in a mix of statuses (submitted, under_review, awarded, rejected)
+      - Inspect the row checkboxes and the Shortlist / Unshortlist / Reject buttons
+    expected: >-
+      The select checkbox is enabled only on `under_review` rows and disabled on every other status.
+      With no row ticked, all three bulk buttons (Shortlist, Unshortlist, Reject) are disabled; they
+      enable once at least one row is selected.
+    automation: candidate    # buttons/checkboxes are testable without seeded data but need a new page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-5
+    plan_tab: Solicitations
+    description: A bulk action is refused all-or-nothing when a target is not under review or is another org's
+    steps:
+      - As a PM, POST a shortlist/unshortlist/reject with a mix of one under-review application and
+        one that is not under_review (and separately one belonging to another organization)
+    expected: >-
+      The request is rejected with 400 Bad Request; no application in the batch changes and no email
+      is sent (the valid under-review application is left untouched too).
+    automation: candidate    # raw request like the solicitation gap tests, but needs an under_review application id
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-6
+    plan_tab: Solicitations
+    description: The bulk action endpoints are PM-only and POST-only
+    steps:
+      - As a non-PM org admin/member, request the shortlist/unshortlist/reject endpoints for an application
+      - As a PM, GET (not POST) one of the endpoints
+    expected: >-
+      For a non-PM user every endpoint is 404 and no application changes. A GET on a PM endpoint is
+      405 (the views accept POST only).
+    automation: candidate    # automatable now via raw request/status helpers; needs a new page object for the endpoints
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-7
+    plan_tab: Solicitations
+    description: After a bulk action the PM returns to the Applications list exactly as they left it
+    steps:
+      - Apply a status filter and move to page 2 of the Applications list
+      - Select an under-review application and run a bulk action
+    expected: >-
+      The page redirects back to the same list URL, keeping the active filter and page (and the base
+      list URL when no filter/page was set).
+    automation: candidate    # needs CCCT-2625 (under_review data) and a new Applications page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-8
+    plan_tab: Solicitations
+    description: Applications page filters now open in the shared filter modal, with a Clear filters link only when filters apply
+    steps:
+      - Open the Applications page and open the Filters modal
+      - Apply Solicitation, Status and/or "Shortlisted only" filters, then look for Clear filters
+    expected: >-
+      The filters open in the standard Connect filter modal (components/filter_modal.html) rather than
+      the old inline row. The Status filter offers only response statuses (Submitted, Under review,
+      Awarded, Rejected). A "Clear filters" link appears only when at least one filter is applied and
+      returns to the unfiltered list.
+    automation: candidate    # automatable without seeded data but needs a new Applications page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-9
+    plan_tab: Solicitations
+    description: Applicant emails carry the right wording, org name, title and recipient for each action
+    steps:
+      - With mailbox access, trigger shortlist, unshortlist and reject on an under-review application
+      - Check the email each applicant receives
+    expected: >-
+      Each email goes to the application's submitter_email, greets the submitter by name, names the
+      posting organization and solicitation title, and carries the action-specific wording (shortlisted
+      "still under review", unshortlisted "taken off its shortlist, still under review", rejected
+      "decided not to take your application forward"), plus the solicitation contact email.
+    automation: manual       # needs applicant mailbox access; covered in CCCT-3126
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-10
+    plan_tab: Solicitations
+    description: Two PMs acting on the same applications at once neither double-change nor double-email them
+    steps:
+      - Have two PMs of the same org submit the same bulk action on the same under-review applications at once
+    expected: >-
+      Each affected application changes once and its applicant is emailed once; the second action finds
+      nothing left to change and emails no one.
+    automation: manual       # concurrency is hard to stage reliably from the UI
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/solicitation/tests/test_applications.py, the PR's own Django unit tests
