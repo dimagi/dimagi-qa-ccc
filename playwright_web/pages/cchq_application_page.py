@@ -1,9 +1,10 @@
+import os
 import re
 from datetime import datetime
 
 from pages.base_page import BasePage
 from utils.helpers import LocatorLoader
-from utils.hq_app_copies import HqAppCopy, app_ref_from_url, hq_target, is_automation_copy
+from utils.hq_app_copies import HqAppCopy, app_ref_from_url, copy_app_name, hq_target, is_automation_copy
 
 locators = LocatorLoader()
 
@@ -38,8 +39,7 @@ class CCHQApplicationPage(BasePage):
         self.select_by_visible_text(self.COPY_APP_TO_PROJECT_DROPDOWN, value)
 
     def _enter_app_name(self, prefix):
-        timestamp = datetime.now().strftime("[%d/%m/%Y : %H:%M]")
-        full_name = f"{prefix} {timestamp}"
+        full_name = copy_app_name(prefix, datetime.now(), protect=os.environ.get("PROTECT_APP_COPIES") == "1")
         self.page.locator(self.NAME_INPUT).first.fill(full_name)
         self.page.locator(self.NAME_INPUT).first.press("Tab")
         self.page.wait_for_timeout(5000)
