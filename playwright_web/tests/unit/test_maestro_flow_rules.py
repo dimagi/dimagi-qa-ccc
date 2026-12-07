@@ -17,24 +17,40 @@ FLOWS_DIR = Path(__file__).resolve().parents[3] / "maestro_mobile" / "flows"
 SUBFLOW_PREFIXES = ("shared_", "seed_")
 MAX_LABEL_LENGTH = 60
 
-LABEL = re.compile(r"^\s*-?\s*label:\s*(.*)$")
+# A label anywhere on the line, in block style (`label: "..."` on its own line) or
+# flow style (`- tapOn: {text: "Save", label: "..."}`).
+LABEL = re.compile(r"""(?<![\w-])label:\s*("[^"]*"|'[^']*'|[^,}\n]*)""")
 # A full number with its country code, or any run of 10+ digits. Country codes
 # alone ("+7426") and dates ("20260901") stay allowed.
 PHONE_NUMBER = re.compile(r"\+\d{7,}|(?<!\d)\d{10,}(?!\d)")
 
 
+def strip_comment(line):
+    """The line without its YAML comment. A '#' starts a comment only outside quotes
+    and at the start of the line or after whitespace, so "Open item #5" survives."""
+    quote = None
+    for i, char in enumerate(line):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "\"'":
+            quote = char
+        elif char == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[:i]
+    return line
+
+
 def code_lines(path):
     """(line number, text) for each line, with YAML comments dropped."""
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        text = line.split("#", 1)[0] if not line.lstrip().startswith("#") else ""
+        text = strip_comment(line)
         if text.strip():
             yield number, text
 
 
 def labels(path):
     for number, text in code_lines(path):
-        match = LABEL.match(text)
-        if match:
+        for match in LABEL.finditer(text):
             yield number, match.group(1).strip().strip("\"'")
 
 
@@ -75,7 +91,9 @@ def test_no_phone_numbers_in_flows(flow):
     assert not found, (
         f"{flow.name} has what looks like a phone number ({', '.join(found)}). "
         "Put it in test_data/mobile_workers.yaml; run_on_browserstack.py writes it "
-        "into the flow's env: block at upload time."
+        "into the flow's env: block at upload time. If it is not a phone number "
+        "(a long id or timestamp), move it to test_data too, or ask QA to adjust "
+        "PHONE_NUMBER in this file."
     )
 
 
@@ -96,3 +114,16 @@ def test_label_and_comment_parsing(tmp_path):
         encoding="utf-8",
     )
     assert list(labels(flow)) == [(4, "Save the email")]
+
+
+def test_flow_style_labels_and_hash_in_strings(tmp_path):
+    flow = tmp_path / "shared_y.yaml"
+    flow.write_text(
+        '- tapOn: {text: "Save", label: "Save the email"}\n'
+        "- tapOn: {label: 'Open item #5', text: \"Item #5\"}  # a comment\n"
+        '- assertVisible: "Open item #5"\n',
+        encoding="utf-8",
+    )
+    assert list(labels(flow)) == [(1, "Save the email"), (2, "Open item #5")]
+    assert strip_comment('- assertVisible: "Open item #5"') == '- assertVisible: "Open item #5"'
+    assert strip_comment('- launchApp  # a comment') == "- launchApp  "
