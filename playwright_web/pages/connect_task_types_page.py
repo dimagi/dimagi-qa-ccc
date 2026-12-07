@@ -1,6 +1,8 @@
 import re
 from datetime import date
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
 from utils.helpers import LocatorLoader, parse_org_and_opp
 
 from pages.base_page import BasePage
@@ -27,6 +29,9 @@ class ConnectTaskTypesPage(BasePage):
     CASE_PROPERTY_INPUT = locators.get("connect_task_types_page", "case_property_input")
     CREATE_SAVE_BTN = locators.get("connect_task_types_page", "create_save_btn")
     CREATE_CANCEL_BTN = locators.get("connect_task_types_page", "create_cancel_btn")
+    CREATE_MODE_SELECT = locators.get("connect_task_types_page", "create_mode_select")
+    OCS_CHATBOT_SELECT = locators.get("connect_task_types_page", "ocs_chatbot_select")
+    OCS_SECTION = locators.get("connect_task_types_page", "ocs_section")
     ROW_BY_NAME = locators.get("connect_task_types_page", "row_by_name")
     ROW_EDIT_BTN_BY_NAME = locators.get("connect_task_types_page", "row_edit_btn_by_name")
     EMPTY_TABLE_TEXT = locators.get("connect_task_types_page", "empty_table_text")
@@ -153,6 +158,34 @@ class ConnectTaskTypesPage(BasePage):
         self.click(self.CREATE_SAVE_BTN)
         self.page.wait_for_load_state("load")
         return name_value
+
+    def add_ocs_task_type(self, chatbot_id, name, description):
+        """Create an Open Chat Studio task type for the chatbot with this id.
+
+        The chatbot list comes from OCS through the logged-in PM's linked OCS
+        account; without a link the section offers "Connect OCS account" and the
+        select never appears, so this fails with that reason. Connect allows one
+        task type per chatbot per app (the chatbot id is the slug).
+        """
+        self.open_add_modal()
+        self._step("Select task mode 'Open Chat Studio'")
+        self.page.locator(self.CREATE_MODE_SELECT).first.select_option("ocs")
+        chatbot = self.page.locator(self.OCS_CHATBOT_SELECT).first
+        try:
+            chatbot.wait_for(state="visible", timeout=60000)
+        except PlaywrightTimeoutError:
+            section = self.page.locator(self.OCS_SECTION).first.inner_text().strip()
+            raise AssertionError(
+                f"No chatbot list in the OCS section - is the PM's OCS account linked? Section reads: {section!r}"
+            ) from None
+        values = [o.get_attribute("value") for o in chatbot.locator("option").all()]
+        assert chatbot_id in values, f"Chatbot {chatbot_id!r} is not offered; options: {values}"
+        chatbot.select_option(value=chatbot_id)
+        self._step(f"Chatbot selected: {chatbot.locator('option:checked').inner_text().strip()!r}")
+        self.page.locator(self.CREATE_NAME_INPUT).first.fill(name)
+        self.page.locator(self.CREATE_DESCRIPTION_INPUT).first.fill(description)
+        self._step(f"Save new OCS task type '{name}'")
+        self.click_and_await_redirect(self.CREATE_SAVE_BTN)
 
     def add_task_type_by_unit_value(self, unit_slug, case_property):
         """Create a task type from the task unit whose option VALUE is unit_slug.

@@ -303,7 +303,7 @@ jobs:
             "Programs")               AREA="tests/test_plp_*.py" ;;
             "Opportunity dashboard")  AREA="tests/test_opd_*.py" ;;
             "Workers")                AREA="tests/test_worker_*.py" ;;
-            "Tasks")                  AREA="tests/test_task_*.py tests/test_e2e_relearn_lifecycle.py" ;;
+            "Tasks")                  AREA="tests/test_task_*.py tests/test_e2e_relearn_lifecycle.py tests/test_e2e_ocs_task.py" ;;
             "Messaging")              AREA="tests/test_messaging_*.py" ;;
             "Microplanning")          AREA="tests/test_map_*.py tests/test_microplanning*.py" ;;
             "Invoices")               AREA="tests/test_invoice_*.py" ;;
