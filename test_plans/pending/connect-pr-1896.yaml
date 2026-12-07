@@ -1,0 +1,45 @@
+connect_pr: 1896
+title: "fix(opportunity): require a reason when rejecting visits (CI-1070)"
+jira: [CI-1070]
+epic: null                 # CI-1070 (Bug) has no parent epic in the fetched ticket
+feature_plan: null
+classification: bug_fix     # enforce a mandatory reason on the single-visit Reject modal
+qa_plan_from_pr: |
+  Formal QA will not be performed for this change as it's a simple change and was
+  tested locally.
+
+# Scenario A: this PR fixes the exact behaviour our suite already tracked as a gap.
+# test_gap_w_42_reject_requires_reason asserts the single-visit Reject is blocked
+# without a reason, but was marked xfail (strict=False) because the product accepted
+# an empty reason (CI-1070). PR #1896 adds `required` to the reject textarea and a
+# server-side 400 (HX-Trigger: form_error) when the reason is missing/whitespace, so
+# the reject is now blocked. The copy drops the xfail and expects the block; it runs
+# only where PR #1896 is deployed. The page object (nm_reject_blocked_without_reason)
+# already detects both the client-side block (modal stays open) and the server-side
+# block (visit not rejected), so no new locators are needed.
+updated_scripts:
+  - original: playwright_web/tests/test_worker_visit_verification.py::test_gap_w_42_reject_requires_reason
+    copy: playwright_web/tests/test_worker_visit_verification.py::test_gap_w_42_reject_requires_reason_pr1896
+    reason: >-
+      PR #1896 (CI-1070) makes the single-visit Reject modal require a reason - empty or
+      whitespace-only submits are now blocked client-side (`required` on the textarea) and
+      server-side (400 with HX-Trigger: form_error). The original test was xfail because the
+      reject accepted an empty reason; the copy removes the xfail and expects the reject to
+      be blocked. Original marked replaced_by_pr(1896).
+    locators_added: []
+    master_plan_row: null   # GAP-SRC-W-42 is a tracked gap, not a numbered MTP row; the
+                            # test steps are unchanged - only the product now matches the
+                            # already-documented "reason is mandatory" expectation.
+
+# Scenario B: no behaviour this PR adds is left uncovered. The reject-requires-reason
+# rule is now covered by the copy above; the dev's parametrized unit test
+# (test_reject_visit_requires_reason) covers the server 400 for the missing/empty/
+# whitespace cases, including a request that bypasses the browser `required`.
+new_cases: []
+
+skipped:
+  - commcare_connect/opportunity/tests/test_views.py - the PR's own backend unit test
+    (test_reject_visit_requires_reason), parametrized over missing / empty / whitespace
+    reasons; no UI surface to automate in the Playwright suite.
+  - Reject via the visit import file (visit_import.py) still accepts an empty reason by
+    design - the PR explicitly leaves that flow out of CI-1070, so no test change there.
