@@ -120,14 +120,17 @@ appId: org.commcare.dalvik
 # 2.65 opens the app's home screen. 2.66 (commcare-android #4034) skips it and
 # opens the app's menu, where ${VISIT_MODULE} is listed; Back from there returns
 # to the opportunity screen.
+# The 2.65 home screen scrolls: a "maximum number of visits for today" banner under
+# the job card pushes the Sync tile below the fold (prod, 7 Dec 2026), so "View Job
+# Status" - the top row of tiles - is what marks it.
 - extendedWaitUntil:
     visible:
-      text: "Sync with Server|${VISIT_MODULE}"
+      text: "Sync with Server|View Job Status|${VISIT_MODULE}"
     timeout: 600000
 - runFlow:
     when:
       notVisible:
-        text: "Sync with Server"
+        text: "Sync with Server|View Job Status"
     commands:
       - back
       # The top card: the sync card is below the fold, and "visible" means on screen.
@@ -143,11 +146,12 @@ appId: org.commcare.dalvik
 # tile showed no warning, last synced seconds earlier). So sync again until it shows,
 # a bounded number of times, then assert it.
 #
-# 2.65: cv_relearn_tasks_pending on the app home screen's job tile.
+# 2.65: cv_relearn_tasks_pending on the app home screen's job tile, at the top; the
+# Sync tile may be below the fold, so scroll down to tap it and back up to look.
 - runFlow:
     when:
       visible:
-        text: "Sync with Server"
+        text: "View Job Status"
     commands:
       - repeat:
           while:
@@ -155,21 +159,44 @@ appId: org.commcare.dalvik
               text: ".*${PENDING_WARNING}.*"
           times: 6
           commands:
+            - scrollUntilVisible:
+                element:
+                  text: "Sync with Server"
+                direction: DOWN
+                timeout: 10000
             - tapOn: "Sync with Server"
             - extendedWaitUntil:
                 visible:
                   text: ".*Sync Successful.*"
                 timeout: 180000
+            - scrollUntilVisible:
+                element:
+                  text: ".*${PENDING_WARNING}.*"
+                direction: UP
+                timeout: 10000
+                optional: true
       - extendedWaitUntil:
           visible:
             text: ".*${PENDING_WARNING}.*"
           timeout: 30000
       # Sync so the case property set at assignment arrives and unhides the form.
+      - scrollUntilVisible:
+          element:
+            text: "Sync with Server"
+          direction: DOWN
+          timeout: 10000
       - tapOn: "Sync with Server"
       - extendedWaitUntil:
           visible:
             text: ".*Sync Successful.*"
           timeout: 180000
+      # Leave the screen as callers expect it: the job card (and its buttons) on top.
+      - scrollUntilVisible:
+          element:
+            text: ".*${PENDING_WARNING}.*"
+          direction: UP
+          timeout: 10000
+          optional: true
 
 # 2.66: no app home screen, so the warning is the opportunity screen's "Pending
 # Task" card (delivery_task_card, "Complete to continue delivery."). Its sync card
