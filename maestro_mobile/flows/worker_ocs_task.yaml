@@ -20,6 +20,9 @@ env:
   BACKUP_CODE: "123456"
   OPPORTUNITY: "Demo Opportunity"
   DONE_TEXT: "I'm Done"
+  # shared_open_deliver_app.yaml waits for this on the app home tile while a task is
+  # pending - an OCS task shows it too (prod run 47817866288).
+  PENDING_WARNING: "Complete assigned tasks to continue delivering services"
 ---
 - runFlow: shared_open_deliver_app.yaml
 
@@ -42,7 +45,8 @@ env:
           optional: true
 - assertVisible:
     id: "acb_open_conversation"
-    text: "Open Conversation"
+    # textAllCaps: the screen shows "OPEN CONVERSATION".
+    text: "O(pen|PEN) C(onversation|ONVERSATION)"
 - tapOn:
     id: "acb_open_conversation"
 
