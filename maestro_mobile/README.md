@@ -75,3 +75,43 @@ falls back to an older master build and says so in the job summary.
   exists, and the committed file until then. The token (requested in the A1 interrupt
   ticket) must be able to read commcare-android's Actions artifacts and run its workflows.
 - **Locally:** `COMMCARE_ANDROID_TOKEN=$(gh auth token) python maestro_mobile/scripts/dev_build.py --artifact ccc-staging-qaAutomation-release-apk --out app/app-cccStaging-release.apk`
+
+## Developer-written flows (demo videos)
+
+Mobile developers can write the Maestro flow for their own change: the same flow is
+QA's automated test for the feature and the script their `record-mobile-demo` skill
+(dev-utils plugin) records as a captioned demo video for the commcare-android PR. The
+process was agreed in the "Maestro for QA Automation and Demo Videos" doc.
+
+**Where it goes.** Connect and PersonalID flows go here, in `maestro_mobile/flows/`. A
+feature that touches both Connect and CommCare screens in the shared APK also goes here;
+mention it in the PR so the CommCare mobile QA side knows.
+
+**Writing the flow**
+- Start from an existing flow of the same area, for example `profile_view.yaml`. Reuse the
+  `shared_*.yaml` subflows for setup and sign-in instead of repeating their steps.
+- Account details (phone number, backup code, names) go in `test_data/mobile_workers.yaml`;
+  `run_on_browserstack.py` writes them into the flow's `env:` block at upload time. A flow
+  file never contains a phone number.
+- Give each meaningful step a `label:`, a short imperative caption such as
+  `"Open Manage Profile"`. Labels don't change the test; they become the video captions.
+  A label never replaces an assertion.
+- `shared_*.yaml` and `seed_*.yaml` subflows carry no labels: the video starts at the first
+  labelled step, so labels there would put setup into every demo.
+- Reference the Jira ticket in the flow's header comment.
+- A flow that creates or changes shared data restores it.
+
+`playwright_web/tests/unit/test_maestro_flow_rules.py` checks the label and phone-number
+rules on every flow, and runs with the unit tests on each PR.
+
+**Getting it merged**
+1. Open the flow as a **draft** PR here, on a branch named for the ticket, using the
+   `maestro_flow` PR template (add `?template=maestro_flow.md` to the compare URL). Link the
+   commcare-android PR, and say which build the video came from.
+2. QA runs it on BrowserStack (`maestro_mobile.yaml`, dispatched on the PR branch) and fixes
+   device-specific problems or hands them back with details.
+3. Once the feature is in a release, re-run the flow on the qaAutomation build of the
+   release tag and update it if needed. QA then reviews it against the checklist and merges.
+
+The developer owns the flow until it merges. After that, a PR that changes the same screen
+updates the flow in the same change; QA maintains it otherwise and triages flakiness.
