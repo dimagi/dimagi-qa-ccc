@@ -920,8 +920,8 @@ LANDING:
   learning_opportunity_name: "Demo Opportunity_05-Nov-2026 : 13:44"
   #
   # Rebuild every fixture with PROTECT_APP_COPIES=1 so its HQ app copies are named
-  # "[DO NOT DELETE] ..." and the weekly cleanup leaves them alone; it deleted the
-  # unmarked ones on 3 Dec 2026, and F1's "View" (More tab) needs its learn app.
+  # "[DO NOT DELETE] ..." and the weekly cleanup leaves them alone; F1's "View"
+  # (More tab) needs its learn app.
   #
   # F1 Delivering: a full LDVP run with LDVP_DAYS=300 - Worker A passed,
   # approved visits, payment confirmed. The suite reads expected values from

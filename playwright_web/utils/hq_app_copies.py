@@ -36,8 +36,8 @@ def copy_app_name(prefix, when, protect=False):
 
     protect (PROTECT_APP_COPIES=1) prefixes PROTECTED_MARKER, for copies behind a
     long-lived fixture: the weekly cleanup skips them and is_automation_copy
-    refuses them. On 3 Dec 2026 the prod cleanup deleted the landing fixtures'
-    unmarked apps, so the deliver app's "View" could no longer install F1's learn app.
+    refuses them. Without it the cleanup deletes a fixture's apps, and the deliver
+    app's "View" can no longer install F1's learn app.
     """
     name = f"{prefix} {when.strftime('[%d/%m/%Y : %H:%M]')}"
     return f"{PROTECTED_MARKER} {name}" if protect else name

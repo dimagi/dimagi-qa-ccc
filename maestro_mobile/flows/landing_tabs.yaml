@@ -315,8 +315,8 @@ onFlowComplete:
 - tapOn:
     id: "revisit_learning_view_button"
 # When the learn app is gone from HQ, View only toasts "A part of your application
-# is invalid" and stays on More (prod, 3 Dec 2026: the weekly cleanup deleted the
-# fixture's unmarked app copies). Name that cause instead of timing out below.
+# is invalid" and stays on More (the weekly cleanup deletes a fixture's unmarked
+# app copies). Name that cause instead of timing out below.
 - waitForAnimationToEnd:
     timeout: 5000
 - assertNotVisible:
