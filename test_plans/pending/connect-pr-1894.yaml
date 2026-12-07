@@ -1,0 +1,156 @@
+connect_pr: 1894
+title: Bulk suspend and unsuspend workers through the API (CI-1086)
+jira: [CI-1086]
+epic: null                 # CI-1086 (Bug) has no parent epic in the fetched ticket
+feature_plan: null
+classification: feature    # new bulk suspend/unsuspend API endpoints + a minor web-view behaviour change
+qa_plan_from_pr: |
+  Call both endpoints as a program manager admin, and as an admin of the opportunity's own
+  organization (expect 404). Check that the worker page shows the change.
+
+# Scenario A: nothing to update.
+# - The impact check's one hit (connect_llo_directory_page.filter_reset, anchor "Clear") is a
+#   FALSE POSITIVE: "Clear" disappears only from the removed code comment
+#   "# Clear the cached opportunity access for the suspended user" in opportunity/views/__init__.py,
+#   not from any UI. filter_reset is the Reset/Clear filter button on the LLO directory page and is
+#   untouched by this PR.
+# - The web-view change (suspend_user / revoke_user_suspension now call the shared
+#   opportunity/services.py helpers and take a select_for_update row lock; an already-suspended
+#   worker's reason and date are no longer overwritten) is behaviour-neutral for the UI: the
+#   Suspend button only shows for active workers, and the redirects/responses are unchanged. The
+#   existing test_worker_visit_verification.test_vv_04_suspend_and_revoke covers the web
+#   suspend+revoke flow and still holds, so no script is copied.
+# - The refactor commit (user_is_opportunity_pm / user_is_opportunity_admin moved from
+#   data_export/views.py to program/utils.py) changes no behaviour.
+updated_scripts: []
+
+# Scenario B: two new user-facing API endpoints that no script covers:
+#   POST /api/opportunities/<uuid>/workers/suspend/   {"usernames": [...], "reason": "..."}  (reason optional)
+#   POST /api/opportunities/<uuid>/workers/unsuspend/ {"usernames": [...]}
+# Each takes 1-100 usernames and returns the usernames it changed; a 400 (changing nothing) lists any
+# username that is not a worker on the opportunity. Only program-manager admins and ALL_ORG_ACCESS
+# users may call them (others get 404); OAuth tokens need the `write` scope, session users pass.
+# The suite can drive these as the PM session via connect_page.request.post with the page CSRF token
+# (as test_gap_w_45 already does), then verify the status on the Connect workers page - hence
+# `candidate`: feasible but needs a dedicated worker to suspend/unsuspend and restore. The OAuth
+# write-scope case needs a configured token, so it stays manual.
+new_cases:
+  - id: TC-WORKER-NEW-1
+    plan_tab: Connect workers page
+    description: Bulk-suspend workers through the API as a program-manager admin
+    steps:
+      - As a program-manager admin of the opportunity, POST to
+        /api/opportunities/<opportunity_uuid>/workers/suspend/ with
+        {"usernames": [worker_a, worker_b], "reason": "fraud"} (1-100 usernames).
+      - Open the opportunity's Connect workers page and look up each worker's status.
+    expected: >-
+      200 whose body is the list of usernames suspended ([worker_a, worker_b]). Both workers show
+      "User suspended" on the Connect workers page with reason "fraud", and their cached opportunity
+      access is cleared so they lose access on mobile.
+    automation: candidate     # session API POST is feasible, but needs a dedicated worker to suspend then restore
+    test: null
+    status: ""
+  - id: TC-WORKER-NEW-2
+    plan_tab: Connect workers page
+    description: Bulk-unsuspend workers through the API as a program-manager admin
+    steps:
+      - For two currently-suspended workers, POST to
+        /api/opportunities/<opportunity_uuid>/workers/unsuspend/ with {"usernames": [worker_a, worker_b]}.
+      - Open the Connect workers page and look up each worker's status.
+    expected: >-
+      200 whose body lists the usernames unsuspended. Both workers are no longer suspended (suspendable
+      again) on the Connect workers page; their original suspension reason and date remain on the record
+      but no longer apply.
+    automation: candidate
+    test: null
+    status: ""
+  - id: TC-WORKER-NEW-3
+    plan_tab: Connect workers page
+    description: reason is optional on suspend
+    steps:
+      - POST to the suspend endpoint with {"usernames": [worker_a]} and no reason field.
+    expected: 200 returning [worker_a]; the worker is suspended with an empty reason.
+    automation: candidate
+    test: null
+    status: ""
+  - id: TC-WORKER-NEW-4
+    plan_tab: Connect workers page
+    description: An unknown or foreign username fails the whole batch (all-or-nothing)
+    steps:
+      - POST to the suspend endpoint with {"usernames": [worker_a, "nobody", worker_on_another_opp]},
+        where worker_a is a worker on this opportunity.
+      - Re-check worker_a's status on the Connect workers page.
+    expected: >-
+      400 whose body lists the usernames that are not workers on this opportunity
+      (["nobody", worker_on_another_opp]) with an explanatory error; nothing changes - worker_a is
+      still active.
+    automation: candidate
+    test: null
+    status: ""
+  - id: TC-WORKER-NEW-5
+    plan_tab: Connect workers page
+    description: Suspending an already-suspended worker keeps the original reason and date
+    steps:
+      - For a worker already suspended with reason "old", POST to the suspend endpoint with
+        {"usernames": [worker_a], "reason": "new"}.
+      - Inspect the worker's suspension reason and date.
+    expected: >-
+      200 returning [worker_a], but the worker's suspension reason stays "old" and the suspension date
+      is unchanged (not overwritten with "new").
+    automation: candidate
+    test: null
+    status: ""
+  - id: TC-WORKER-NEW-6
+    plan_tab: Connect workers page
+    description: Non-PM callers get a 404 (admin of the opportunity's own org, unrelated-org admin, PM-org member)
+    steps:
+      - As an admin of the opportunity's own organization (not a program-manager admin), POST to the
+        suspend and unsuspend endpoints.
+      - Repeat as an admin of an unrelated organization, and as a non-admin member of the managing PM org.
+    expected: 404 in every case, and no worker's suspended state changes.
+    automation: candidate
+    test: null
+    status: ""
+  - id: TC-WORKER-NEW-7
+    plan_tab: Connect workers page
+    description: OAuth token must carry the write scope
+    steps:
+      - Call the suspend endpoint with an OAuth token for a program-manager admin that lacks the
+        `write` scope.
+      - Call it again with a token that has the `write` scope.
+    expected: >-
+      403 (nothing changes) for the token without `write`; 200 and the worker is suspended for the
+      token with `write`.
+    automation: manual        # needs OAuth tokens configured with and without the write scope
+    test: null
+    status: ""
+  - id: TC-WORKER-NEW-8
+    plan_tab: Connect workers page
+    description: Payload limits are enforced (empty list, over 100 usernames, reason over 300 chars)
+    steps:
+      - POST to the suspend endpoint with {"usernames": []}.
+      - POST with 101 usernames.
+      - POST with a valid username and a reason longer than 300 characters.
+    expected: 400 for each; no worker is suspended.
+    automation: candidate
+    test: null
+    status: ""
+  - id: TC-WORKER-NEW-9
+    plan_tab: Connect workers page
+    description: Duplicate usernames are de-duplicated
+    steps:
+      - POST to the suspend endpoint with {"usernames": [worker_a, worker_a]}.
+    expected: 200 returning a single [worker_a]; the worker is suspended once.
+    automation: candidate
+    test: null
+    status: ""
+
+skipped:
+  - opportunity/views/__init__.py web-view change (suspend_user / revoke_user_suspension now call the
+    shared services and take a row lock; already-suspended workers keep their reason/date) - behaviour
+    is unchanged in the UI (Suspend shows only for active workers), and
+    test_worker_visit_verification.test_vv_04_suspend_and_revoke already covers the web flow.
+  - refactor moving user_is_opportunity_pm / user_is_opportunity_admin from data_export/views.py to
+    program/utils.py - no behaviour change.
+  - commcare_connect/opportunity/tests/test_services.py and the TestWorkerSuspension class in
+    test_automation_api.py - the PR's own backend unit/integration tests, not QA scripts.
