@@ -936,6 +936,11 @@ connect_solicitations_page:
   invitation_row_checkbox: "./td[1]//input[@type='checkbox']"
   invitations_empty: "(//table)[1]//tbody//td[contains(normalize-space(),'No organizations invited yet.')]"
   invitations_hint: "//p[contains(@class,'hint')]"
+  # --- My reviews page (Connect PR #1869: /a/<org>/solicitations/reviews/) ---
+  reviews_empty_text: "(//table)[1]//tbody//td[contains(normalize-space(),'You are not on the review team')]"
+  # The sidebar item points at this org's reviews URL; the public Marketplace/My solicitations
+  # links are /solicitations/ but never /solicitations/reviews/, so this matches only My reviews.
+  my_reviews_sidebar_item: "//a[contains(@href,'/solicitations/reviews/')]"
 
 # --- LLO Directory (LLODir_01-28) ---
 # Source: commcare_connect/organization (views/forms/filters/tables) + templates/organization/directory/*.

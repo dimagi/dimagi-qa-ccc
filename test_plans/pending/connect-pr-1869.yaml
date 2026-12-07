@@ -1,0 +1,93 @@
+connect_pr: 1869
+title: Add My reviews page for solicitation reviewers
+jira: [CCCT-2624]
+epic: CCCT-2731            # Review solicitation applications
+feature_plan: null        # no features/CCCT-2731.yaml kickoff plan exists yet
+classification: feature
+qa_plan_from_pr: |
+  Tested manually on local. QA will be done once the whole feature is complete.
+
+# Scenario A: nothing existing breaks. The impact check found no locator anchors
+# disappearing, and the diff is additive: a new /a/<org>/solicitations/reviews/ route
+# in its own `solicitation_reviews` namespace, a "My reviews" sidebar item shown only
+# when the user has assignments, and a "See your reviews" link added to the reviewer
+# assignment email. The existing Solicitations suite logs in as the PM-org admin and
+# asserts nothing those additions change (test_solicitations_01 only checks the
+# "My solicitations"/"Programs" labels and their order, which an extra item can't break).
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# NOTE: CCC_Web_Platform_MTP.xlsx has no "Solicitations" tab yet (the Solicitations_01-16
+# suite is not finalized either), so finalize mode must create a "Solicitations" tab for
+# these rows rather than appending to an existing one.
+new_cases:
+  - id: TC-SOLICITATIONS-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: My reviews page is reachable and empty for an org member with no assignments
+    steps:
+      - Log in as an org member of a Program-Manager org who is on no solicitation's review team
+      - Open /a/<org_slug>/solicitations/reviews/
+    expected: >-
+      The page loads (the gate allows any org member), shows "You are not on the review team of
+      any of this organization's solicitations." and the "My reviews" sidebar item is not shown.
+    automation: automated
+    test: playwright_web/tests/test_solicitations.py::test_solicitations_17_my_reviews_page_pr1869
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: My reviews lists this org's assignments with role, status and deadline; Cancelled excluded
+    steps:
+      - Assign the logged-in user as Reviewer on one solicitation and Observer on another in the org
+      - Cancel a third solicitation the user is assigned to
+      - Open My reviews
+    expected: >-
+      Both the reviewed and observed solicitations are listed with columns Title, Type, Your role,
+      Status, Deadline; "Your role" reads Reviewer and Observer respectively; the cancelled one is
+      absent; rows are ordered by deadline; the "My reviews" sidebar item is shown.
+    automation: candidate    # test_17 checks columns/role/no-Cancelled opportunistically, but a
+                             # deterministic Reviewer+Observer+Cancelled mix needs seeded assignments
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: My reviews is scoped to the current org; switching org changes the list
+    steps:
+      - Assign the user as a reviewer on a solicitation in org A and another in org B
+      - Open My reviews under org A, then under org B
+    expected: Each org's My reviews shows only that org's assignment, not the other's.
+    automation: candidate    # needs the user assigned in two orgs
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-4
+    plan_tab: Solicitations
+    feature_case: null
+    description: Access control - logged-out redirect and non-member 404
+    steps:
+      - Open /a/<org_slug>/solicitations/reviews/ while logged out
+      - Open it logged in as a user who is not a member of that org
+    expected: Logged out redirects to the login page; a non-member of the org gets a 404.
+    automation: candidate    # logged-out needs a fresh browser context; non-member needs a
+                             # second login that is not configured (also covered by Connect unit tests)
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-5
+    plan_tab: Solicitations
+    feature_case: null
+    description: Reviewer assignment email links to My reviews
+    steps:
+      - Assign a user as a reviewer on a solicitation so the assignment email is sent
+      - Open the email (HTML and text versions)
+    expected: >-
+      The email carries a "See your reviews" link to /a/<org_slug>/solicitations/reviews/ in both
+      the HTML and the plain-text body.
+    automation: manual       # needs inbox access; the suite does not check solicitation emails
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/solicitation/tests/* and templatetags/__init__.py, the PR's own Django unit tests
+  - "Scoring/observer read-only screen is not in this PR (a later task in CCCT-2731); the \"My reviews\"
+    list only links out to it"
