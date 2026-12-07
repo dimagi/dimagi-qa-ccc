@@ -29,6 +29,8 @@ updated_scripts: []
 # setup (a page object, plus seeded under_review applications) and is left `candidate`
 # or `manual`; the PR defers execution to the end-to-end ticket CCCT-3126. Each case
 # notes the CCCT-3126 checklist item it covers.
+# plan_tab Solicitations: added to CCC_Web_Platform_MTP.xlsx in this PR (header only;
+# finalize mode appends these cases), since no existing tab covers solicitations.
 new_cases:
   - id: TC-SOLICITATIONS-NEW-1
     plan_tab: Solicitations
