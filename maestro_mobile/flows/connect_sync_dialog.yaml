@@ -1,0 +1,140 @@
+# CCCT-2548: syncing a deliver app from Opportunity Home shows the redesign's sync
+# dialog (commcare-android #4058, first in 2.66; 2.65 has none of these screens).
+#
+# A sync with nothing to send ends on the "Everything up to date." banner above
+# the CTA bar. A sync while offline ends on the "Sync Failed!" dialog, whose
+# Details button shows the real error. Ids and strings are read from
+# commcare-android master (452eceeedd):
+#   dialog_connect_sync_progress.xml - dialog_title_text ("Waiting…" /
+#     "Sync in Progress"), progress_dialog_message, sync_progress_cancel
+#   dialog_connect_sync_result.xml - sync_result_title, sync_result_message,
+#     sync_result_details (hidden until Details), sync_result_details_button,
+#     sync_result_dismiss
+#   connect_sync_up_to_date        "Everything up to date."
+#   connect_sync_dialog_failed_title "Sync Failed!"
+#
+# Uses the Case_list worker and its long-lived "Case List Opportunity"
+# (MAESTRO_MAP_CASE_LIST). Nothing is sent or changed on the server, so there is
+# nothing to restore.
+#
+# The offline half uses setAirplaneMode. If a BrowserStack device refuses it,
+# that half needs another way to cut the network there.
+appId: org.commcare.dalvik
+env:
+  COUNTRY_CODE: "+7426"
+  USERNAME: "Case_list"
+  BACKUP_CODE: "123456"
+  OPPORTUNITY: "Case List Opportunity"
+  MODULE: "Case List"
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- setAirplaneMode: disabled
+- tapOn:
+    text: "Turn on"
+    optional: true
+- runFlow: shared_login_signup.yaml
+- runFlow: shared_backup_code.yaml
+- runFlow:
+    when:
+      visible:
+        id: "nav_drawer_recycler"
+    commands:
+      - tapOn:
+          point: "92%,50%"
+      - extendedWaitUntil:
+          notVisible:
+            id: "nav_drawer_recycler"
+          timeout: 15000
+
+# Open the opportunity, and install its deliver app on a fresh install: the sync
+# card syncs the app too. Start opens the app's menu; Back returns to the
+# opportunity's Delivery dashboard.
+- extendedWaitUntil:
+    visible:
+      id: "connect_login_button"
+    timeout: 30000
+- tapOn:
+    id: "connect_login_button"
+- runFlow: shared_connect_list_ready.yaml
+- scrollUntilVisible:
+    element:
+      text: "${OPPORTUNITY}"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    text: "${OPPORTUNITY}"
+- extendedWaitUntil:
+    visible:
+      text: "Download App|Start"
+    timeout: 60000
+- tapOn:
+    text: "Download App|Start"
+- repeat:
+    times: 2
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: ".*Couldn.t open the app.*|${MODULE}"
+          timeout: 600000
+      - runFlow:
+          when:
+            visible:
+              text: ".*Couldn.t open the app.*"
+          commands:
+            - tapOn: "RETRY"
+- back
+- extendedWaitUntil:
+    visible:
+      id: "delivery_progress_card"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "delivery_sync_card"
+    direction: DOWN
+    timeout: 20000
+
+# --- Nothing to send: the up-to-date banner ---
+- tapOn:
+    id: "delivery_sync_card"
+    label: "Sync with nothing to send"
+- extendedWaitUntil:
+    visible:
+      text: "Everything up to date."
+    timeout: 180000
+    label: "Everything is up to date"
+- assertNotVisible:
+    id: "sync_result_title"
+
+# --- Offline: the failed dialog and its details ---
+- setAirplaneMode:
+    value: enabled
+    label: "Go offline"
+- tapOn:
+    id: "delivery_sync_card"
+    label: "Sync while offline"
+- extendedWaitUntil:
+    visible:
+      id: "sync_result_title"
+    timeout: 60000
+- assertVisible:
+    id: "sync_result_title"
+    text: "Sync Failed!"
+    label: "The sync fails with a clear message"
+- assertNotVisible:
+    id: "sync_result_details"
+- tapOn:
+    id: "sync_result_details_button"
+    label: "Show the details"
+- assertVisible:
+    id: "sync_result_details"
+- tapOn:
+    id: "sync_result_dismiss"
+    label: "Dismiss"
+- assertNotVisible:
+    id: "sync_result_title"
+- setAirplaneMode: disabled
+- assertVisible:
+    id: "delivery_sync_card"

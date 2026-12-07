@@ -116,6 +116,9 @@ WORKER_BY_FLOW = {
     # flow and inherited by the shared_map_open subflow via runFlow.
     "map_10_toggle_panel_visible.yaml": "MAESTRO_MAP_CASE_LIST",
     "map_11_toggle_switches.yaml": "MAESTRO_MAP_CASE_LIST",
+    # CCCT-2548 (developer-written, draft). Not in TEST_FLOWS until the sync dialog
+    # ships in a release (2.66); run it with --flows on a dev build until then.
+    "connect_sync_dialog.yaml": "MAESTRO_MAP_CASE_LIST",
     # CCCT-2784. One worker per flow rather than one shared entry: each registers
     # its own account, and distinct names and codes keep a failed run's account
     # identifiable. The sub-flows they call (shared_registration.yaml,
