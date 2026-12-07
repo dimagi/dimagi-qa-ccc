@@ -48,10 +48,24 @@ def code_lines(path):
             yield number, text
 
 
-def labels(path):
+COMMAND = re.compile(r"^\s*-\s*([A-Za-z]+)")
+
+
+def labelled_steps(path):
+    """(line number, label, command) for each label; command is the Maestro step it
+    belongs to (the nearest `- command` on or above the label's line)."""
+    command = None
     for number, text in code_lines(path):
+        step = COMMAND.match(text)
+        if step:
+            command = step.group(1)
         for match in LABEL.finditer(text):
-            yield number, match.group(1).strip().strip("\"'")
+            yield number, match.group(1).strip().strip("\"'"), command
+
+
+def labels(path):
+    for number, text, _ in labelled_steps(path):
+        yield number, text
 
 
 FLOWS = sorted(FLOWS_DIR.glob("*.yaml"))
@@ -74,10 +88,13 @@ def test_subflows_have_no_labels(flow):
 
 @pytest.mark.parametrize("flow", FLOWS, ids=lambda f: f.name)
 def test_labels_are_short_captions(flow):
+    # A label on an assertion is the failure hint Maestro reports when the check
+    # fails (e.g. landing_tabs.yaml names the missing fixture), so it may be longer.
     bad = [
         f"line {n}: {text!r}"
-        for n, text in labels(flow)
-        if not text or len(text) > MAX_LABEL_LENGTH or text.endswith(".")
+        for n, text, command in labelled_steps(flow)
+        if not (command or "").startswith("assert")
+        and (not text or len(text) > MAX_LABEL_LENGTH or text.endswith("."))
     ]
     assert not bad, (
         f"{flow.name}: labels are video captions - short imperative phrases such as "
@@ -125,5 +142,18 @@ def test_flow_style_labels_and_hash_in_strings(tmp_path):
         encoding="utf-8",
     )
     assert list(labels(flow)) == [(1, "Save the email"), (2, "Open item #5")]
+
+
+def test_label_knows_its_step(tmp_path):
+    flow = tmp_path / "x.yaml"
+    flow.write_text(
+        '- tapOn:\n    text: "Save"\n    label: "Save the email"\n'
+        '- assertNotVisible:\n    text: "Error"\n    label: "A long failure hint naming the fixture to rebuild if this fails"\n',
+        encoding="utf-8",
+    )
+    assert [(c, t) for _, t, c in labelled_steps(flow)] == [
+        ("tapOn", "Save the email"),
+        ("assertNotVisible", "A long failure hint naming the fixture to rebuild if this fails"),
+    ]
     assert strip_comment('- assertVisible: "Open item #5"') == '- assertVisible: "Open item #5"'
     assert strip_comment('- launchApp  # a comment') == "- launchApp  "
