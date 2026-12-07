@@ -434,6 +434,9 @@ jobs:
     name: Commit and open or update the QA PR
     needs: [agent, verify]
     runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.pr.outputs.url }}
+      created: ${{ steps.pr.outputs.created }}
     permissions:
       contents: write
       pull-requests: write
@@ -450,6 +453,7 @@ jobs:
           path: ${{ runner.temp }}/out
       # git and gh only from here: no repository code runs with the write token.
       - name: Commit, push and open or update the QA PR
+        id: pr
         env:
           HEAD_SHA: ${{ needs.agent.outputs.head }}
           TITLE: ${{ needs.agent.outputs.title }}
@@ -475,4 +479,50 @@ jobs:
           else
             gh pr create --base main --head "$BRANCH" \
               --title "QA agent: Connect PR #$PR - $TITLE" --body-file "$RUNNER_TEMP/body.md"
+            echo "created=true" >> "$GITHUB_OUTPUT"
           fi
+          echo "url=$(gh pr view "$BRANCH" --json url -q .url)" >> "$GITHUB_OUTPUT"
+
+  # Tells QA about the QA PR: an email to qa@dimagi.com when it is new (nothing else
+  # alerts anyone to its manual cases), and its cases upserted into the "QA Agent
+  # Generated Testcases" tab of the web or mobile master test plan sheet. Runs only
+  # main's reviewed code; the agent's pending file is read from the pushed branch as
+  # data. Each part skips with a notice until its secret or variables are set.
+  notify:
+    name: Email QA and add the cases to the master sheets
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read the pending file from the QA PR branch
+        run: |
+          git fetch --no-tags origin "$BRANCH"
+          git show "origin/$BRANCH:test_plans/pending/connect-pr-$PR.yaml" > "$RUNNER_TEMP/pending.yaml" \
+            || echo "The QA PR has no pending file for Connect PR #$PR."
+      - name: Email QA and update the sheets
+        working-directory: playwright_web
+        env:
+          QA_PR_URL: ${{ needs.publish.outputs.url }}
+          CREATED: ${{ needs.publish.outputs.created }}
+          EMAIL_TO: qa@dimagi.com
+          SMTP_USERNAME: ${{ secrets.FROM_EMAIL_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.FROM_EMAIL_PASSWORD }}
+          # A Google service account key with edit access to both sheets.
+          GOOGLE_SHEETS_SA_JSON: ${{ secrets.GOOGLE_SHEETS_SA_JSON }}
+          WEB_SHEET_ID: ${{ vars.QA_WEB_MTP_SHEET_ID }}
+          MOBILE_SHEET_ID: ${{ vars.QA_MOBILE_MTP_SHEET_ID }}
+        run: |
+          if [ ! -s "$RUNNER_TEMP/pending.yaml" ]; then
+            echo "Nothing to send."
+            exit 0
+          fi
+          pip install --quiet PyYAML==6.0.3 openpyxl==3.1.5 requests==2.32.5 google-auth==2.38.0
+          python -m utils.qa_agent_notify --pending "$RUNNER_TEMP/pending.yaml" \
+            --connect-pr "$PR" --qa-pr-url "$QA_PR_URL" ${CREATED:+--created} --email --sheets
