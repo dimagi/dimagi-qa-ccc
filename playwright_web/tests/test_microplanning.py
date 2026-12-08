@@ -274,7 +274,7 @@ def test_microplanning_17_modify_work_area_form_fields(review_session):
     assert text.strip(), "Modify Work Area modal opened empty"
 
 
-# -- Connect #1406: Clear Data menu (new case, test_plans/pending/connect-pr-1406.yaml)
+# -- Connect #1406: Clear Data menu (Microplanning_41 in CCC_Web_Platform_MTP.xlsx)
 
 
 def test_microplanning_clear_data_menu(session, test_data):
