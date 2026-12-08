@@ -9,17 +9,15 @@ qa_plan_from_pr: |
   organization (expect 404). Check that the worker page shows the change.
 
 # Scenario A: nothing to update.
-# - The impact check's one hit (connect_llo_directory_page.filter_reset, anchor "Clear") is a
-#   FALSE POSITIVE: "Clear" disappears only from the removed code comment
-#   "# Clear the cached opportunity access for the suspended user" in opportunity/views/__init__.py,
-#   not from any UI. filter_reset is the Reset/Clear filter button on the LLO directory page and is
-#   untouched by this PR.
+# - The impact check reports no locator anchors disappearing in this diff; no UI anchor text, id or
+#   class our locators key on is removed.
 # - The web-view change (suspend_user / revoke_user_suspension now call the shared
-#   opportunity/services.py helpers and take a select_for_update row lock; an already-suspended
-#   worker's reason and date are no longer overwritten) is behaviour-neutral for the UI: the
-#   Suspend button only shows for active workers, and the redirects/responses are unchanged. The
-#   existing test_worker_visit_verification.test_vv_04_suspend_and_revoke covers the web
-#   suspend+revoke flow and still holds, so no script is copied.
+#   opportunity/services.py helpers; each is a single conditional UPDATE filtered on the current
+#   suspension state - no row lock - and an already-suspended worker's reason and date are no longer
+#   overwritten) is behaviour-neutral for the UI: the Suspend button only shows for active workers,
+#   and the redirects/responses are unchanged. The existing
+#   test_worker_visit_verification.test_vv_04_suspend_and_revoke covers the web suspend+revoke flow
+#   and still holds, so no script is copied.
 # - The refactor commit (user_is_opportunity_pm / user_is_opportunity_admin moved from
 #   data_export/views.py to program/utils.py) changes no behaviour.
 updated_scripts: []
@@ -147,8 +145,8 @@ new_cases:
 
 skipped:
   - opportunity/views/__init__.py web-view change (suspend_user / revoke_user_suspension now call the
-    shared services and take a row lock; already-suspended workers keep their reason/date) - behaviour
-    is unchanged in the UI (Suspend shows only for active workers), and
+    shared services via a single conditional UPDATE; already-suspended workers keep their reason/date) -
+    behaviour is unchanged in the UI (Suspend shows only for active workers), and
     test_worker_visit_verification.test_vv_04_suspend_and_revoke already covers the web flow.
   - refactor moving user_is_opportunity_pm / user_is_opportunity_admin from data_export/views.py to
     program/utils.py - no behaviour change.
