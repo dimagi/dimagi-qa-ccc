@@ -1,0 +1,59 @@
+# OD_8 device half (CCCT-2797): a message sent from the Opportunity Dashboard's
+# Send Message page reaches the worker and is listed in the app's notification
+# history. Run only by playwright_web/tests/test_opd_mobile_hybrid.py, which sends
+# the message on web first and bakes its unique body in as MESSAGE_BODY.
+#
+# Why history and not the notification shade: web sends before this session
+# starts (a Maestro build cannot pause for it), so the push goes out before this
+# fresh install has signed in and never reaches its shade. connect-id persists
+# every sent message as a Notification row (utils/notification.py,
+# send_bulk_notifications), and the bell screen lists those rows from
+# /messaging/retrieve_notifications/ - so the body showing there is proof the
+# message reached the worker's account. Same reasoning as ldvp_payment.yaml's
+# TC-PAY-001 check.
+#
+# Ids from commcare-android at tag commcare_2.65.0: action_bell (menu_connect.xml),
+# rvNotifications / tvNoNotifications (activity_push_notification.xml), and the
+# row text tvNotification, which PushNotificationAdapter fills with the body for
+# every action - a plain Send Message carries no action and is not filtered out.
+appId: org.commcare.dalvik
+env:
+  COUNTRY_CODE: "+7426"
+  PHONE_NUMBER: "7426091"
+  USERNAME: "QA LDVP Worker"
+  BACKUP_CODE: "609100"
+  OPPORTUNITY: "LDVP Manual Review"
+  # Unique per run ("OD8 automation <stamp>"), so a previous run's row can never
+  # satisfy the check. Letters, digits and spaces only: it is matched as a regex.
+  MESSAGE_BODY: "OD8 automation 000000"
+---
+- runFlow: shared_ldvp_signin.yaml
+- runFlow: shared_ldvp_job_list.yaml
+
+- tapOn:
+    id: "action_bell"
+- extendedWaitUntil:
+    visible:
+      text: "Notifications"
+    timeout: 30000
+# connect-id's retrieve_notifications returns only notifications no device has
+# fetched yet (received is null), so another session signed in as this worker in
+# between would have taken the row - which is why this flow does not share the
+# tasking worker. Scroll rather than assume the row is on screen; the retrieve
+# call can take a while on staging, hence the long first wait.
+- extendedWaitUntil:
+    visible:
+      id: "rvNotifications"
+    timeout: 120000
+- scrollUntilVisible:
+    element:
+      text: "(?s).*${MESSAGE_BODY}.*"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    text: "(?s).*${MESSAGE_BODY}.*"
+- back
+- extendedWaitUntil:
+    visible:
+      id: "rvJobList"
+    timeout: 30000

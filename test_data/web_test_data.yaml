@@ -628,6 +628,32 @@ OPD:
   manual_verify_opp_id_staging: "a1db58e2-3fc5-4ab1-bb14-a4cb1b26b11e"
   manual_verify_org_slug_staging: "pm_automation_02"
 
+# Opportunity Dashboard OD_8 / OD_15 device halves (CCCT-2797), run by
+# playwright_web/tests/test_opd_mobile_hybrid.py. Web sends a message / raises the
+# worker's visits from the dashboard, then one BrowserStack session signs in as the
+# worker and checks the notification history (od_message_history.yaml) and the
+# Visit Progress denominator (od_visit_count.yaml); the visits are reverted after.
+#
+# The opportunity is LDVP.manual_opportunity_*_staging (F2): the LDVP worker
+# (mobile_workers.yaml MAESTRO_LDVP_WORKER, mapped in
+# run_on_browserstack.WORKER_BY_FLOW) has accepted, claimed and delivers there,
+# and nothing else asserts its visit limit, so the brief +1 cannot break another
+# suite. Not the tasking worker/opportunity: notification history lists only
+# notifications no device has fetched yet, and the tasking worker is signed in on
+# every PR run, which consumed OD_8's message (staging, 8 Dec 2026). To move to a
+# dedicated worker, change the WORKER_BY_FLOW mappings and these ids together.
+# Staging only: prod is assert-and-skip (it sends a real push and changes a real
+# claim limit).
+OPD_HYBRID:
+  org: "pm_automation_01"
+  opp_id_staging: "69eec75f-36d2-4d12-91f0-961326b98163"
+  opportunity_name_staging: "LDVP Manual Review_03-Nov-2026 : 18:47"
+  flow_message: "od_message_history.yaml"
+  flow_visits: "od_visit_count.yaml"
+  # Visits added for OD_15, then taken away again.
+  budget_increase: 1
+  message_title: "OD8 automation"
+
 # Microplanning_09/10/11: review/approve/deny an inaccessible-work-area request.
 # Separate, disposable microplanning opp Anshu seeded 2026-09-23 (staging only) -
 # deliberately NOT the shared OPD.microplanning_opp_id_staging ("OLP Test opp"),

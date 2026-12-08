@@ -1,0 +1,51 @@
+# OD_15 device half (CCCT-2797): a budget change made on the Opportunity
+# Dashboard's Add Budget page is reflected in the worker's visit count on the
+# app. Run only by playwright_web/tests/test_opd_mobile_hybrid.py, which raises
+# the worker's visits on web first, reads the new "Max Visits" from the Add
+# Budget table and bakes it in as MAX_VISITS, then reverts after this session.
+#
+# What makes the two numbers comparable: the Add Budget table's "Max Visits" is
+# the worker's claim limits summed (total_max_visits, views.add_budget_existing_users),
+# and the mobile API sends the same sum as the claim's max_payments
+# (OpportunityClaimSerializer.get_max_payments). The app shows it as the
+# denominator of the Dashboard tab's Visit Progress, "N of <max>"
+# (semi_circle_value_text) - so the new value appearing there is the change
+# reaching the device. The old value cannot match: it is lower by the increase.
+#
+# A fresh install fetches the opportunity list at sign-in, so no extra sync is
+# needed for the new limit to arrive.
+#
+# Ids from commcare-android at tag commcare_2.65.0 (fragment_connect_delivery_home.xml
+# and the progress card): connect_delivery_home_tabs, progress_card_title,
+# semi_circle_value_text. Same ids landing_tabs.yaml asserts for TC-DSH-002.
+appId: org.commcare.dalvik
+env:
+  COUNTRY_CODE: "+7426"
+  PHONE_NUMBER: "7426091"
+  USERNAME: "QA LDVP Worker"
+  BACKUP_CODE: "609100"
+  OPPORTUNITY: "LDVP Manual Review"
+  MAX_VISITS: "0"
+---
+- runFlow: shared_ldvp_signin.yaml
+- runFlow: shared_ldvp_job_list.yaml
+- tapOn:
+    text: "${OPPORTUNITY}"
+- extendedWaitUntil:
+    visible:
+      id: "connect_delivery_home_tabs"
+    timeout: 30000
+# Dashboard is the tab the delivery home opens on; tap it anyway so a build that
+# remembers the last tab still lands here.
+- tapOn:
+    text: "Dashboard"
+    childOf:
+      id: "connect_delivery_home_tabs"
+- extendedWaitUntil:
+    visible:
+      id: "progress_card_title"
+      text: "Visit Progress"
+    timeout: 30000
+- assertVisible:
+    id: "semi_circle_value_text"
+    text: "\\d+ of ${MAX_VISITS}"

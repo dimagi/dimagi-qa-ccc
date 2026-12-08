@@ -156,6 +156,17 @@ WORKER_BY_FLOW = {
     "ldvp_decline_confirm.yaml": "MAESTRO_LDVP_WORKER",
     "ldvp_rollback.yaml": "MAESTRO_LDVP_WORKER",
     "ldvp_manual_review.yaml": "MAESTRO_LDVP_WORKER",
+    # CCCT-2797 Opportunity Dashboard OD_8 / OD_15 device halves. Run only by
+    # playwright_web/tests/test_opd_mobile_hybrid.py, never from TEST_FLOWS: each
+    # needs the message or budget change that test makes on web first. Signs in as
+    # the LDVP worker, claimed on the LDVP manual-review opportunity (see OPD_HYBRID
+    # in web_test_data.yaml) - NOT the tasking worker: the notification history
+    # lists only notifications no device has fetched yet, and the tasking worker
+    # is signed in by test_e2e_relearn_lifecycle on every PR, which fetched OD_8's
+    # message first (staging, 8 Dec 2026). The LDVP suites run only on manual
+    # dispatch, so a clash is unlikely - but don't run them at the same time.
+    "od_message_history.yaml": "MAESTRO_LDVP_WORKER",
+    "od_visit_count.yaml": "MAESTRO_LDVP_WORKER",
     # Connect landing page / 2.65 delivery tabs: test_connect_landing.py.
     "landing_list.yaml": "MAESTRO_LDVP_WORKER",
     "landing_tabs.yaml": "MAESTRO_LDVP_WORKER",

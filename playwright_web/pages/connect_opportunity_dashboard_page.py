@@ -428,10 +428,14 @@ class OpportunityDashboardPage(BasePage):
             return False
         return self.page.locator(self.ADD_BUDGET_WORKER_CHECKBOXES).count() > 0
 
-    def open_budget_confirm_modal(self, visits, adjustment="increase_visits"):
-        """OD_16 - select one worker, enter visits + adjustment, open the confirm
-        modal (does not submit). Returns the modal's text."""
-        self.page.locator(self.ADD_BUDGET_WORKER_CHECKBOXES).first.check()
+    def open_budget_confirm_modal(self, visits, adjustment="increase_visits", worker_name=None):
+        """OD_16 - select one worker (the first, or `worker_name`'s row), enter
+        visits + adjustment, open the confirm modal (does not submit). Returns the
+        modal's text."""
+        if worker_name:
+            self.page.locator(self.WORKER_CHECKBOX_BY_NAME.format(name=worker_name)).first.check()
+        else:
+            self.page.locator(self.ADD_BUDGET_WORKER_CHECKBOXES).first.check()
         self.page.locator(self.ADD_BUDGET_VISITS_INPUT).first.fill(str(visits))
         self.click(self.ADD_BUDGET_ADJUSTMENT_BY_VALUE.format(value=adjustment))
         self.click(self.ADD_BUDGET_SAVE_BTN)
@@ -475,12 +479,13 @@ class OpportunityDashboardPage(BasePage):
         self._step(f"Add-budget row {row_index} Max Visits = {value}")
         return value
 
-    def apply_budget_change(self, visits, adjustment):
-        """Select the first worker, set visits + adjustment, open the confirm modal
-        and submit it. The view answers with a 302 back to the add-budget page, so
-        wait for the reload. Returns True on a success flash, False otherwise."""
+    def apply_budget_change(self, visits, adjustment, worker_name=None):
+        """Select the first worker (or `worker_name`'s row), set visits + adjustment,
+        open the confirm modal and submit it. The view answers with a 302 back to the
+        add-budget page, so wait for the reload. Returns True on a success flash,
+        False otherwise."""
         self.goto_add_budget()  # ensure we are on the form (a revert may run from another tab)
-        self.open_budget_confirm_modal(visits, adjustment)  # selects worker, Save -> modal
+        self.open_budget_confirm_modal(visits, adjustment, worker_name)  # selects worker, Save -> modal
         self._step(f"Submit budget change: {adjustment} by {visits}")
         with self.page.expect_navigation(wait_until="load"):
             self.click(self.ADD_BUDGET_CONFIRM_SUBMIT)
@@ -490,6 +495,48 @@ class OpportunityDashboardPage(BasePage):
 
     def budget_decrease_error_present(self):
         return self.is_displayed(self.ADD_BUDGET_DECREASE_ERROR, timeout=8000)
+
+    # -- Mobile hybrid (CCCT-2797): act on one named worker ---------------------
+
+    WORKER_CHECKBOX_BY_NAME = locators.get("opportunity_dashboard_page", "worker_checkbox_by_name")
+    WORKER_ROW_BY_NAME = locators.get("opportunity_dashboard_page", "worker_row_by_name")
+    SEND_MESSAGE_TITLE_INPUT = locators.get("opportunity_dashboard_page", "send_message_title_input")
+    SEND_MESSAGE_BODY_INPUT = locators.get("opportunity_dashboard_page", "send_message_body_input")
+
+    def add_budget_has_worker(self, worker_name):
+        """Whether `worker_name` has a row (a claim) on the Add Budget page."""
+        return self.page.locator(self.WORKER_ROW_BY_NAME.format(name=worker_name)).count() > 0
+
+    def add_budget_max_visits_for(self, worker_name):
+        """`worker_name`'s summed 'Max Visits' from the Add Budget table - the same
+        sum the mobile API sends the app as the claim's max_payments."""
+        headers = [h.strip() for h in self.page.locator(self.ADD_BUDGET_TABLE_HEADERS).all_inner_texts()]
+        assert "Max Visits" in headers, f"'Max Visits' column not found in {headers}"
+        row = self.page.locator(self.WORKER_ROW_BY_NAME.format(name=worker_name)).first
+        cell = row.locator(locators.get("opportunity_dashboard_page", "row_cells")).nth(headers.index("Max Visits"))
+        text = cell.inner_text().strip()
+        value = int("".join(ch for ch in text if ch.isdigit()) or "0")
+        self._step(f"Add-budget Max Visits for {worker_name!r} = {value}")
+        return value
+
+    def send_message_worker_present(self, worker_name):
+        """Whether `worker_name` is offered on the Send Message page. Only workers who
+        accepted the invite are listed (send_message_mobile_users)."""
+        return self.page.locator(self.WORKER_CHECKBOX_BY_NAME.format(name=worker_name)).count() > 0
+
+    def send_message(self, worker_name, title, body):
+        """OD_8 - from the Send Message page, send `title`/`body` to one worker.
+        A valid submit queues the push and redirects to the opportunity, so the
+        navigation away from send_message is the success signal."""
+        self.page.locator(self.WORKER_CHECKBOX_BY_NAME.format(name=worker_name)).first.check()
+        self.page.locator(self.SEND_MESSAGE_TITLE_INPUT).fill(title)
+        self.page.locator(self.SEND_MESSAGE_BODY_INPUT).fill(body)
+        self._step(f"Send message to {worker_name!r}: {title!r} / {body!r}")
+        with self.page.expect_navigation(wait_until="load"):
+            self.click(self.SEND_MESSAGE_CONFIRM_BTN)
+        sent = "send_message" not in self.page.url
+        self._step(f"Message submitted (left the Send Message page): {sent} -> {self.page.url}")
+        return sent
 
     # -- Export / import flows (OD_44/46) --------------------------------------
 
