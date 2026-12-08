@@ -114,6 +114,17 @@ class InvoiceFormPage(BasePage):
     def is_field_editable(self, field_selector):
         return not self._locked(self.page.locator(field_selector).first)
 
+    def is_disabled(self):
+        """PR #1895: the review page renders its locked fields Django-`disabled`
+        (greyed out) rather than `readonly`, so a locked field no longer looks
+        editable. Post-PR counterpart of is_read_only() - the amount field stands
+        in for "every locked field", which is the carve-out-free check both
+        is_read_only() callers used."""
+        return self.page.locator(self.AMOUNT).first.get_attribute("disabled") is not None
+
+    def is_field_disabled(self, field_selector):
+        return self.page.locator(field_selector).first.get_attribute("disabled") is not None
+
     def read_only_badge_present(self):
         return self.page.locator(self.READ_ONLY_BADGE).count() > 0
 
