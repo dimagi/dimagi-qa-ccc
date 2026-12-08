@@ -225,6 +225,7 @@ def test_solicitations_03_other_org_solicitation_not_found(ctx, sp):
 
 
 # Pending: applicant orgs cannot apply yet (no apply flow in commcare-connect), so no application can be seeded.
+# Ticket: none raised yet - add the CCCT id here once the apply flow is ticketed.
 # Remove the marker below once it ships; the body stays valid.
 @pytest.mark.feature_pending
 def test_solicitations_04_responses_and_invited_counts(ctx, sp, data, config):
