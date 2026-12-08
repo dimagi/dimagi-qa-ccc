@@ -18,6 +18,10 @@ class ConnectHomePage(BasePage):
     ORGANIZATION_CONTAINER = locators.get("connect_home_page", "organization_container")
     ORGANIZATION_DROPDOWN = locators.get("connect_home_page", "organization_dropdown")
     ORGANIZATION_NAME = locators.get("connect_home_page", "organization_name")
+    # PR 1899: the post-login organization picker shown to members of several organizations.
+    POST_LOGIN_ORG_SELECT = locators.get("connect_home_page", "post_login_org_select_pr1899")
+    POST_LOGIN_ORG_CONTINUE = locators.get("connect_home_page", "post_login_org_continue_pr1899")
+    POST_LOGIN_ORG_OPTIONS = locators.get("connect_home_page", "post_login_org_options_pr1899")
 
     def click_organizations_in_sidebar(self):
         self.click(self.OPPORTUNITIES_NAVBAR_LINK)
@@ -29,11 +33,17 @@ class ConnectHomePage(BasePage):
 
     SIGNIN_ATTEMPTS = 3
 
-    def signin_to_connect_page_using_cchq(self):
+    def signin_to_connect_page_using_cchq(self, pick_organization=True):
         """Log in to Connect through CommCare HQ. Connect staging sometimes ends the OAuth round
         trip on 'Third-Party Login Failure' (seen as 30s timeouts waiting for the Opportunities link
         in several tests of one run); the account is fine, so start the login again from Connect's
-        root instead of failing the test."""
+        root instead of failing the test.
+
+        PR 1899 added a post-login picker: a member of several organizations with no remembered one
+        (every fresh browser context) lands on it instead of an opportunity page. By default this
+        picks an organization so the caller reaches the app exactly as before; callers then switch
+        to the one they need with select_organization_from_list. Pass pick_organization=False to
+        stop on the picker so a test can assert it. A no-op on builds without the picker."""
         for attempt in range(1, self.SIGNIN_ATTEMPTS + 1):
             try:
                 self.click(self.LOGIN_WITH_CC_HQ)
@@ -50,19 +60,55 @@ class ConnectHomePage(BasePage):
             parts = urlsplit(self.page.url)
             self.page.wait_for_timeout(5000 * attempt)
             self.page.goto(f"{parts.scheme}://{parts.netloc}/", wait_until="domcontentloaded", timeout=90000)
+        if not pick_organization:
+            return
+        self._select_organization_if_prompted()
         self.click_organizations_in_sidebar()
 
     LOGIN_OUTCOME_TIMEOUT_MS = 30_000
 
     def _third_party_login_failed(self):
-        """Wait for whichever login outcome shows first - the Opportunities link (success) or the
-        failure page - so a good login adds no wait and a slow failure page is still caught."""
-        outcome = self.page.locator(self.OPPORTUNITIES_NAVBAR_LINK).or_(self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE)).first
+        """Wait for whichever login outcome shows first - the Opportunities link (success), the
+        post-login organization picker (PR 1899), or the failure page - so a good login adds no
+        wait and a slow failure page is still caught."""
+        outcome = (
+            self.page.locator(self.OPPORTUNITIES_NAVBAR_LINK)
+            .or_(self.page.locator(self.POST_LOGIN_ORG_SELECT))
+            .or_(self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE))
+            .first
+        )
         try:
             outcome.wait_for(state="visible", timeout=self.LOGIN_OUTCOME_TIMEOUT_MS)
         except PlaywrightTimeoutError:
-            return False  # neither appeared: let click_organizations_in_sidebar report the timeout
+            return False  # none appeared: let the caller's next step report the timeout
         return self.page.locator(self.THIRD_PARTY_LOGIN_FAILURE).first.is_visible()
+
+    def _select_organization_if_prompted(self):
+        """PR 1899: a member of several organizations lands on a post-login picker instead of an
+        opportunity page. Pick the first offered organization to get into the app; callers switch
+        to the one they need with select_organization_from_list. A no-op without the picker."""
+        # The login-outcome wait already settled the page, so a short check adds no real delay
+        # on builds without the picker (the Opportunities link is up and the select is absent).
+        if not self.is_post_login_org_picker_shown(timeout=2000):
+            return
+        self._step("Post-login organization picker shown - selecting an organization to continue")
+        self._locator(self.POST_LOGIN_ORG_SELECT).select_option(index=1)  # index 0 is the empty prompt
+        self.click(self.POST_LOGIN_ORG_CONTINUE)
+        self.page.wait_for_url("**/opportunity/**")
+
+    def is_post_login_org_picker_shown(self, timeout=5000):
+        """True when the PR 1899 post-login organization picker is on screen."""
+        return self.is_displayed(self.POST_LOGIN_ORG_SELECT, timeout=timeout)
+
+    def post_login_picker_organizations(self):
+        """The organization names the post-login picker offers, in listed order (minus the prompt)."""
+        return [text.strip() for text in self.page.locator(self.POST_LOGIN_ORG_OPTIONS).all_inner_texts()]
+
+    def choose_post_login_organization(self, organization_name):
+        """Pick a named organization in the post-login picker and open it."""
+        self.select_by_visible_text(self.POST_LOGIN_ORG_SELECT, organization_name)
+        self.click(self.POST_LOGIN_ORG_CONTINUE)
+        self.page.wait_for_url("**/opportunity/**")
 
     def _authorize_if_prompted(self):
         """Clear CommCare HQ's OAuth consent screen if it appears.
