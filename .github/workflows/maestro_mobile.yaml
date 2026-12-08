@@ -68,6 +68,13 @@ on:
         options:
           - full
           - core
+      # Run chosen flows only, e.g. to review a developer-written flow on its PR
+      # branch without the whole suite. Overrides suite.
+      flows:
+        description: "Run only these flows instead (file names in maestro_mobile/flows, space or comma separated, e.g. profile_view.yaml). Overrides suite."
+        required: false
+        default: ""
+        type: string
 
   # Daily full runs (agreed with Shubham on CI-1069, 3 Dec 2026), in place of a full
   # run after every deploy. They share BrowserStack slots, so they are spaced out:
@@ -163,6 +170,7 @@ jobs:
       APP_ENV: ${{ matrix.environment }}
       # Scheduled and PR runs have no inputs, so they run the full suite.
       SUITE: ${{ inputs.suite || 'full' }}
+      FLOWS: ${{ inputs.flows || '' }}
       BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
       BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
       # Secrets can't be tested in a step's if:, so expose whether the token exists.
@@ -201,7 +209,9 @@ jobs:
               raise SystemExit(0)
 
           env_name = os.environ.get("APP_ENV", "stage").upper()
-          if os.environ.get("SUITE") == "core":
+          if os.environ.get("FLOWS"):
+              env_name += " · CHOSEN FLOWS"
+          elif os.environ.get("SUITE") == "core":
               env_name += " · CORE"
           run_number = os.environ.get("GITHUB_RUN_NUMBER", "")
           repo = os.environ.get("GITHUB_REPOSITORY", "")
@@ -294,7 +304,21 @@ jobs:
         # forward_signals.sh so a cancelled job stops its BrowserStack build
         # instead of leaving it running on the shared accounts.
         run: |
-          exec .github/scripts/forward_signals.sh 'python maestro_mobile/scripts/run_on_browserstack.py --app-env "$APP_ENV" --suite "$SUITE" | tee -i bs_output.log'
+          # Chosen flows: each must be a flow file that exists (no paths), so the
+          # input can only ever name flows.
+          FLOW_ARGS=""
+          if [ -n "$FLOWS" ]; then
+            for flow in $(echo "$FLOWS" | tr ',' ' '); do
+              if ! echo "$flow" | grep -qE '^[A-Za-z0-9_-]+\.yaml$' || [ ! -f "maestro_mobile/flows/$flow" ]; then
+                echo "::error::flows: '$flow' is not a flow file in maestro_mobile/flows"
+                exit 1
+              fi
+              FLOW_ARGS="$FLOW_ARGS $flow"
+            done
+            FLOW_ARGS="--flows$FLOW_ARGS"
+          fi
+          export FLOW_ARGS
+          exec .github/scripts/forward_signals.sh 'python maestro_mobile/scripts/run_on_browserstack.py --app-env "$APP_ENV" --suite "$SUITE" $FLOW_ARGS | tee -i bs_output.log'
 
       - name: Parse Results
         id: aggregate
@@ -425,7 +449,9 @@ jobs:
               raise SystemExit(0)
 
           env_name = os.environ.get("APP_ENV", "stage").upper()
-          if os.environ.get("SUITE") == "core":
+          if os.environ.get("FLOWS"):
+              env_name += " · CHOSEN FLOWS"
+          elif os.environ.get("SUITE") == "core":
               env_name += " · CORE"
           status = os.environ.get("STATUS") or "FAILURE"
           cancelled = status == "CANCELLED"
