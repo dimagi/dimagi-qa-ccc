@@ -40,6 +40,41 @@ AGENT_COLUMNS = HEADER.index("Updated (UTC)") + 1
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MOBILE_PLAN = REPO_ROOT / "test_plans" / "CCC_Mobile_App_Regression_MTP.xlsx"
 SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
+# Fixed id for the tab, so the header write can target it in the same batchUpdate.
+TAB_SHEET_ID = 947310
+EMAIL_ATTEMPTS = 3
+EMAIL_RETRY_SECONDS = 30
+
+
+def add_tab_requests(sheet_tab_id):
+    """One batchUpdate that creates the tab and writes its header together, so a run
+    racing another on a fresh sheet can never append rows above a missing header."""
+    return [
+        {"addSheet": {"properties": {"title": TAB, "sheetId": sheet_tab_id}}},
+        {"updateCells": {
+            "start": {"sheetId": sheet_tab_id, "rowIndex": 0, "columnIndex": 0},
+            "rows": [{"values": [{"userEnteredValue": {"stringValue": h}} for h in HEADER]}],
+            "fields": "userEnteredValue",
+        }},
+    ]
+
+
+def with_retries(action, attempts=EMAIL_ATTEMPTS, wait=EMAIL_RETRY_SECONDS, sleep=None):
+    """Run action(), retrying on any exception; re-raise the last one.
+
+    The email goes out only on the run that creates the QA PR, so a send that fails
+    once is never tried again by a later run: retrying here is the only chance.
+    """
+    import time
+    sleep = sleep or time.sleep
+    for attempt in range(1, attempts + 1):
+        try:
+            return action()
+        except Exception as exc:
+            if attempt == attempts:
+                raise
+            print(f"::warning::attempt {attempt} of {attempts} failed ({exc}); retrying in {wait * attempt}s")
+            sleep(wait * attempt)
 
 
 def load_pending(path):
@@ -112,9 +147,14 @@ class Sheets:
         meta = self.call("GET", f"{SHEETS_API}/{sheet_id}?fields=sheets.properties.title")
         titles = {s["properties"]["title"] for s in meta.get("sheets", [])}
         if TAB not in titles:
-            self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate",
-                      json={"requests": [{"addSheet": {"properties": {"title": TAB}}}]})
-            self.write(sheet_id, "A1", [HEADER])
+            try:
+                self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate",
+                          json={"requests": add_tab_requests(TAB_SHEET_ID)})
+            except RuntimeError as exc:
+                # Another run created it between our check and here; it wrote the
+                # header in the same request, so there is nothing left to do.
+                if "already exists" not in str(exc):
+                    raise
 
     def values(self, sheet_id):
         rng = f"'{TAB}'!A:B"
@@ -226,9 +266,10 @@ def main(argv=None):
         else:
             subject = f"QA agent: new QA PR for Connect PR #{args.connect_pr} - {text(pending.get('title'))}"[:200]
             try:
-                send_email(subject, email_body(pending, args.connect_pr, args.qa_pr_url, sheet_links),
-                           os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"],
-                           os.environ.get("EMAIL_TO", "qa@dimagi.com"))
+                body = email_body(pending, args.connect_pr, args.qa_pr_url, sheet_links)
+                with_retries(lambda: send_email(subject, body, os.environ["SMTP_USERNAME"],
+                                                os.environ["SMTP_PASSWORD"],
+                                                os.environ.get("EMAIL_TO", "qa@dimagi.com")))
                 print(f"Email sent to {os.environ.get('EMAIL_TO', 'qa@dimagi.com')}.")
             except Exception as exc:
                 problems.append(f"email: {exc}")
