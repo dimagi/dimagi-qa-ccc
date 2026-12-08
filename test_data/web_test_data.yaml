@@ -988,3 +988,11 @@ LANDING:
   ended_opportunity_id_staging: "ff7340dd-5cbe-4496-96e1-723bba389f0c"
   ended_opportunity_name_staging: "Demo Opportunity_05-Nov-2026 : 23:07"
   ended_opportunity_end_date_staging: "2026-11-07"
+
+# CCCT-2620 / PR 1899: the post-login organization picker. The QA account belongs to several
+# organizations, so a fresh-context login (no remembered org) lands on the picker. Expected orgs
+# are a subset the account always has - the picker lists every organization it is a member of.
+ORG_PICKER_PR1899:
+  heading: "Choose the organization you want to work in"
+  expected_orgs: ["PM_Automation_01", "Network Manager"]
+  org_to_pick: "PM_Automation_01"
