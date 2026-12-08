@@ -236,9 +236,12 @@ def test_solicitations_02_pm_org_member_without_access(browser, config, settings
         page.locator("xpath=//button[@type='submit'][.//span[normalize-space()='Login']]").first.click()
         page.wait_for_load_state("load")
         member_sp = SolicitationsPage(page)
-        assert "/accounts/login" not in page.url, (
-            f"Member login did not complete (still on {page.url}) - check the invite was accepted and the secrets"
-        )
+        if "/accounts/login" in page.url:
+            # Say what the login page itself complained about (wrong credentials, locked, unverified ...).
+            shown = [t.strip() for t in page.locator("[role=alert], .alert, .errorlist, .invalid-feedback, .text-red-600").all_inner_texts() if t.strip()]
+            raise AssertionError(
+                f"Member login did not complete (still on {page.url}); page said: {shown or 'no visible error'}"
+            )
         page.goto(pm_base + "/opportunity/")
         page.wait_for_load_state("load")
         assert "/accounts/login" not in page.url, f"Member session was not kept: landed on {page.url}"
