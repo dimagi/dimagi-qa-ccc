@@ -7,17 +7,23 @@ classification: feature    # new API endpoint to send push notifications to work
 qa_plan_from_pr: |
   Formal QA not planned as I've tested this locally.
 
-# Scenario A: nothing to update.
-# The impact check flags connect_workers_page.worker_name_link_by_worker (anchor "user=").
-# That is a false positive: the locator reads the Delivery-tab worker drill-down link
-# (//a[contains(@href,'user=')]) to pull a worker's user_id, and this PR does not touch
-# that link. The PR only changes the Send Message page template - the checkbox value goes
-# from user.id to user.username and the json_script id goes from "user_ids" to "usernames"
-# (used by the "Select all" script). No web test asserts on those values: the one existing
-# script for this page, test_opd_budget.py::test_opd_08_send_message_page, only opens the
-# page and checks the Confirm control renders, which is unchanged. The default
-# title ("Notification from Connect") moves from the form to the service but still applies
-# when the title is blank, so the page's behaviour is unchanged. Nothing breaks.
+# Scenario A: nothing to update. Every impact-check hit is a false positive, confirmed against the diff.
+# 1. ~20 locators with anchor "submit" (verification_flags_save_btn, add_budget_confirm_submit,
+#    program_submit_btn, create_task_save_btn, approve/reject/suspend popup buttons, etc.) are flagged
+#    only because the diff removed a crispy Submit(name="submit", value="Submit") from one form,
+#    SendMessageMobileUsersForm, in forms/__init__.py. That crispy button is never rendered - the
+#    send_message.html template draws its own Confirm button (unchanged, outside the diff). All those
+#    other "submit" locators belong to unrelated forms this PR never touches, so none of them break.
+# 2. connect_workers_page.worker_name_link_by_worker (anchor "user=") reads the Delivery-tab worker
+#    drill-down link (//a[contains(@href,'user=')]) to pull a worker's user_id; this PR does not touch
+#    that link.
+# What the PR actually changes on the web: the Send Message page checkbox value goes from user.id to
+# user.username and the json_script id goes from "user_ids" to "usernames" (used by the "Select all"
+# script). No web test asserts on those values: the one existing script for this page,
+# test_opd_budget.py::test_opd_08_send_message_page, only opens the page and checks the Confirm control
+# renders (//button[normalize-space()='Confirm']), which is unchanged. The default title
+# ("Notification from Connect") moves from the form to the new message_workers service but still
+# applies when the title is blank, so the page's behaviour is unchanged. Nothing breaks.
 updated_scripts: []
 
 # Scenario B: a new org-admin-facing API surface that no script covers. Like connect-pr-1887,
@@ -113,5 +119,10 @@ skipped:
     usernames, after-commit dispatch, permissions, write scope, payload limits, the page view),
     run by the Connect repo's CI, not the Playwright suite.
   - "refactor: commit - shares the username lookup, the 400 response, the OpenAPI schema and the
-    test fixtures with #1894's suspend endpoints (OpportunityAdminAPIView, _usernames_not_found,
-    _missing_usernames_response, _worker_usernames_schema, conftest fixtures). No behaviour change."
+    test fixtures with #1894's suspend endpoints: shared WorkerUsernamesSerializer, the
+    RestrictedOpportunityAPIView base (with OpportunityAdminAPIView / OpportunityPMAPIView subclasses),
+    the WorkersNotFound exception turned into a 400 by handle_exception, the WORKER_USERNAMES_ERROR
+    schema and _worker_usernames_schema helper, _validate_usernames_exist / _workers_access_qs in
+    services.py, and the unrelated_org_admin / all_org_access_user conftest fixtures. No behaviour change.
+    send_push_notification_task now takes usernames instead of user_ids (callers in microplanning/views.py
+    and payment_delete updated to pass usernames) - an internal signature change with no user-facing effect."
