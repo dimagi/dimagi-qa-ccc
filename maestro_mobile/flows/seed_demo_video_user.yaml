@@ -1,0 +1,7 @@
+appId: org.commcare.dalvik
+---
+# One-off: registers the demo-only account developers record demo videos with
+# (MAESTRO_DEMO_VIDEO_USER in test_data/mobile_workers.yaml). On a 2.65+ qaAutomation
+# build for the environment it is invited on - see shared_seed_registration.yaml.
+# NOT in TEST_FLOWS: seeding is not a test and must not run every build.
+- runFlow: shared_seed_registration.yaml

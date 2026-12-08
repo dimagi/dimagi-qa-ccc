@@ -459,3 +459,14 @@ MAESTRO_LDVP_UNINVITED:
   backup_code: "609400"
   phone_number_staging: "7426092"
   backup_code_staging: "609200"
+
+MAESTRO_DEMO_VIDEO_USER:
+  # Demo-only account for developer demo videos ("Maestro for QA Automation and
+  # Demo Videos" doc). The PersonalID number works on both environments; which one
+  # it is used on depends on where it is invited (staging for now). Neutral name and
+  # the qaAutomation placeholder photo; never reuse it as a test fixture.
+  # Seeded once by seed_demo_video_user.yaml.
+  country_code: "+7426"
+  phone_number: "7426247"
+  username: "Demo Video User"
+  backup_code: "776622"
