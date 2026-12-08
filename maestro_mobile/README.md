@@ -104,14 +104,16 @@ mention it in the PR so the CommCare mobile QA side knows.
   runs only the flows listed there, so an unlisted flow is uploaded but never run.
 
 `playwright_web/tests/unit/test_maestro_flow_rules.py` checks the label and phone-number
-rules on every flow, and runs with the unit tests on each PR.
+rules on every flow, and that every flow is run by something (`TEST_FLOWS`, a web test or
+`test_data`), and runs with the unit tests on each PR.
 
 **Getting it merged**
 1. Open the flow as a **draft** PR here, on a branch named for the ticket, using the
    `maestro_flow` PR template (add `?template=maestro_flow.md` to the compare URL). Link the
    commcare-android PR, and say which build the video came from.
-2. QA runs it on BrowserStack (`maestro_mobile.yaml`, dispatched on the PR branch) and fixes
-   device-specific problems or hands them back with details.
+2. QA runs it on BrowserStack: dispatch `maestro_mobile.yaml` on the PR branch with
+   `flows` set to just this flow (and `stage_apk: latest dev build` for an unreleased
+   feature). QA fixes device-specific problems or hands them back with details.
 3. Once the feature is in a release, re-run the flow on the qaAutomation build of the
    release tag and update it if needed. QA then reviews it against the checklist and merges.
 

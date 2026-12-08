@@ -157,3 +157,55 @@ def test_label_knows_its_step(tmp_path):
     ]
     assert strip_comment('- assertVisible: "Open item #5"') == '- assertVisible: "Open item #5"'
     assert strip_comment('- launchApp  # a comment') == "- launchApp  "
+
+
+# --- every flow is run by something ------------------------------------------
+
+REPO_ROOT = FLOWS_DIR.parents[1]
+# Flows that run from somewhere other than TEST_FLOWS name themselves in that place:
+# the hybrid web tests (by file name in their code or in test_data/*.yaml) or the
+# local data-driven runner.
+RUNNER_SOURCES = ["playwright_web/**/*.py", "test_data/*.yaml", "maestro_mobile/scripts/run_tests.py"]
+# Known exceptions, each with the reason. Keep this short: a flow nothing runs
+# rots unnoticed.
+NOT_RUN = {
+    # Answered its experiment (see its header) and is "kept as a regression test",
+    # but no suite runs it. Owner to decide: add it to TEST_FLOWS or delete it.
+    "messaging_consent_history.yaml",
+}
+
+
+def runner_text():
+    text = []
+    for pattern in RUNNER_SOURCES:
+        for path in REPO_ROOT.glob(pattern):
+            if "unit" not in path.parts:
+                text.append(path.read_text(encoding="utf-8", errors="ignore"))
+    return "\n".join(text)
+
+
+def test_every_flow_is_run_by_something():
+    import sys
+    scripts = str(REPO_ROOT / "maestro_mobile" / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from run_on_browserstack import TEST_FLOWS
+
+    used = runner_text()
+    unrun = [
+        f.name for f in FLOWS
+        if not f.name.startswith(SUBFLOW_PREFIXES + ("probe_",))
+        and f.name not in TEST_FLOWS
+        and f.name not in NOT_RUN
+        and f.name not in used
+    ]
+    assert not unrun, (
+        f"{unrun} would be uploaded to BrowserStack but never run. Add each to TEST_FLOWS "
+        "in maestro_mobile/scripts/run_on_browserstack.py (or, for a hybrid flow, name it "
+        "in the web test or test_data that runs it)."
+    )
+
+
+def test_not_run_exceptions_still_exist():
+    names = {f.name for f in FLOWS}
+    assert NOT_RUN <= names, f"remove deleted flows from NOT_RUN: {sorted(NOT_RUN - names)}"
