@@ -1,0 +1,113 @@
+connect_pr: 1877
+title: create learn-less opportunities through the automation API
+jira: [CCCT-3098]
+epic: CCCT-2988            # Make Learn Apps Optional on Web (parent of CCCT-3098)
+feature_plan: null         # no test_plans/features/CCCT-2988.yaml exists
+classification: feature    # user-facing (API/data-engineer-facing) behaviour, gated by the learn_less_opportunities flag
+qa_plan_from_pr: |
+  With the flag on for the test program manager's organization, call the automation API
+  without `learn_app` and check that the opportunity is created and that its data export
+  shows `learn_app: null`. With the flag off, check that the same request is refused.
+
+# Scenario A: no existing script is affected.
+# The change is entirely to two REST serializers - the program automation API
+# (ProgramOpportunityCreateSerializer, POST /api/programs/<program_id>/opportunities/)
+# and the data export (OpportunitySerializer). The Playwright web suite is browser-only
+# and has no API-request harness, and the web opportunity-creation form
+# (connect_opportunities_page.py / commcare_connect.opportunity.forms) is a separate code
+# path that this PR does not touch and that still requires a Learn app. The impact check
+# finds no locator anchors removed, and the diff changes no URL, UI field, message or
+# default that a web test asserts on. So nothing is copied or edited.
+updated_scripts: []
+
+# Scenario B: new, API-caller-facing behaviour that no script covers. The whole feature
+# is gated behind the learn_less_opportunities flag (from #1872, stacked base) being on
+# for the program's organization. Automation needs an authenticated API client, HQ API
+# keys and the flag set on the PM org - none of which the UI suite has - so each case is
+# manual for now; the PR's own Django tests already cover the same paths (see skipped).
+# plan_tab Opportunity creation: the automation API is a way to create opportunities; the
+# data-export cases ride along there too, as there is no data-export tab in the web MTP.
+new_cases:
+  - id: TC-OPP-NEW-1
+    plan_tab: Opportunity creation
+    description: Flag off - automation API refuses a request with no Learn app, exactly as before
+    steps:
+      - Ensure the learn_less_opportunities flag is OFF for the program manager's organization.
+      - "As a PM org admin, POST a valid opportunity payload to
+        /api/programs/<program_id>/opportunities/ with the learn_app key omitted."
+      - Repeat with learn_app explicitly set to null.
+    expected: >-
+      Both requests are refused with 400 and body {"learn_app": ["This field is required."]}
+      for the omitted key and {"learn_app": ["This field may not be null."]} for the null value -
+      the same errors callers saw before learn_app became optional. No opportunity is created.
+    automation: manual       # API surface; no API-request harness in the suite, and needs the flag toggled off
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-2
+    plan_tab: Opportunity creation
+    description: Flag on - automation API creates a learn-less opportunity keeping the Deliver app's key and server
+    steps:
+      - Turn the learn_less_opportunities flag ON for the program manager's organization.
+      - "POST a valid opportunity payload (Deliver app on its own HQ server and API key) to
+        /api/programs/<program_id>/opportunities/ with learn_app omitted; repeat with learn_app null."
+      - Inspect the response and the created opportunity, then fetch its single-opportunity data export.
+    expected: >-
+      201 created. The response has learn_app = null and a populated deliver_app with its deliver_units
+      (only Deliver units are synced; no Learn modules are fetched). The created opportunity has no Learn
+      app, keeps the Deliver app's HQ API key and HQ server, and its data export shows learn_app: null.
+    automation: manual       # API surface; needs the flag on, an API client and HQ keys
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-3
+    plan_tab: Opportunity creation
+    description: Flag on - the Deliver app's API key is the one checked for creating mobile workers
+    steps:
+      - With the flag ON, use a Deliver app API key that is NOT allowed to create mobile workers in its domain.
+      - POST a learn-less opportunity request (no learn_app) to the automation API.
+    expected: >-
+      400 Bad Request reported under deliver_app, e.g.
+      {"deliver_app": {"api_key": ["<cannot create mobile workers> ..."]}} - the mobile-worker check
+      runs on the Deliver key (not a Learn key), because that is the key the learn-less opportunity keeps.
+      No opportunity is created.
+    automation: manual       # API surface; needs a deliver key without mobile-worker access
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-4
+    plan_tab: Opportunity creation
+    description: Regression - an automation API request that includes a Learn app behaves exactly as before
+    steps:
+      - "With the flag either on or off, POST a valid opportunity payload that includes learn_app
+        (distinct Learn and Deliver apps, each with its HQ server and key)."
+      - Also POST a payload where learn_app and deliver_app have the same cc_app_id.
+    expected: >-
+      The normal request creates the opportunity as before: Learn and Deliver apps are both created,
+      the opportunity keeps the Learn app's key and server, and the response returns the learn_app object.
+      The same-app request is still refused with "Learn app and deliver app must be different."
+    automation: manual       # API surface; regression on the existing automation-API create path
+    test: null
+    status: ""
+  - id: TC-OPP-NEW-5
+    plan_tab: Opportunity creation
+    description: Data export - learn-less opportunities appear in the program list and show no Learn app on the single endpoint
+    steps:
+      - For a learn-less opportunity (learn_app null), call the data export list endpoint (opp_org_program_list)
+        with export credentials.
+      - Call the single-opportunity data export for the same opportunity.
+    expected: >-
+      The learn-less opportunity's id is present in the list endpoint's opportunities. (Note the list
+      endpoint has no learn_app field by spec, so its rows do not reveal whether an opportunity has a Learn
+      app.) The single-opportunity endpoint returns learn_app: null with deliver_app still populated
+      (its cc_app_id matches the opportunity's Deliver app), proving the opportunity has no Learn app.
+    automation: manual       # data-export API surface; no API-request harness in the suite
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/program/tests/test_api.py (TestLearnLessOpportunityCreate) - the PR's own backend
+    unit tests for flag-off refusal, flag-on creation and the deliver-key mobile-worker check.
+  - commcare_connect/data_export/tests/test_views.py - the PR's own backend unit tests for the list and
+    single-opportunity export with a learn-less opportunity.
+  - commcare_connect/conftest.py and commcare_connect/opportunity/tests/conftest.py - moves the
+    clear_flag_cache fixture to the global conftest; test-infra only, no behaviour change.
+  - commcare_connect/program/api/serializers.py - the _get_or_create_app helper and _check_mobile_worker_access
+    signature are an internal refactor with no change to the Learn-app request path (covered by TC-OPP-NEW-4).
