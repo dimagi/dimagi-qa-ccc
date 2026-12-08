@@ -136,6 +136,8 @@ WORKER_BY_FLOW = {
     "seed_profile_rename_fixture.yaml": "MAESTRO_PROFILE_RENAME_FIXTURE",
     "seed_profile_email_fixture.yaml": "MAESTRO_PROFILE_EMAIL_FIXTURE",
     "seed_recovery_fixture.yaml": "MAESTRO_RECOVERY_FIXTURE",
+    # Seeding only - the demo-only staging account for developer demo videos.
+    "seed_demo_video_user.yaml": "MAESTRO_DEMO_VIDEO_USER",
     "signup_email_add.yaml": "MAESTRO_SIGNUP_EMAIL_ADD",
     "signup_email_verify.yaml": "MAESTRO_SIGNUP_EMAIL_VERIFY",
     "probe_fresh_registration.yaml": "MAESTRO_INTEGRITY_PROBE",

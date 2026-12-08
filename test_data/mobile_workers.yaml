@@ -459,3 +459,14 @@ MAESTRO_LDVP_UNINVITED:
   backup_code: "609400"
   phone_number_staging: "7426092"
   backup_code_staging: "609200"
+
+MAESTRO_DEMO_VIDEO_USER:
+  # Demo-only staging account for developer demo videos ("Maestro for QA Automation
+  # and Demo Videos" doc). Staging only, so there are no prod keys: a prod run fails
+  # on the missing phone number instead of using it. Neutral name and the
+  # qaAutomation placeholder photo; never reuse it as a test fixture.
+  # Seeded once by seed_demo_video_user.yaml.
+  country_code: "+7426"
+  phone_number_staging: "7426247"
+  username_staging: "Demo Video User"
+  backup_code_staging: "776622"
