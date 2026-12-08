@@ -24,10 +24,11 @@ appId: org.commcare.dalvik
 tags:
   - feature
   - screen:opportunity_home
+# The account (COUNTRY_CODE, PHONE_NUMBER, USERNAME, BACKUP_CODE) comes from
+# MAESTRO_MAP_CASE_LIST in test_data/mobile_workers.yaml: run_on_browserstack.py
+# bakes it in, and run_tests.py passes it with -e. OPPORTUNITY and MODULE are
+# app-structure labels, the same on every environment.
 env:
-  COUNTRY_CODE: "+7426"
-  USERNAME: "Case_list"
-  BACKUP_CODE: "123456"
   OPPORTUNITY: "Case List Opportunity"
   MODULE: "Case List"
 ---
