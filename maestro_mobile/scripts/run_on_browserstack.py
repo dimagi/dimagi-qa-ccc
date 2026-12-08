@@ -163,7 +163,7 @@ WORKER_BY_FLOW = {
     # in web_test_data.yaml) - NOT the tasking worker: the notification history
     # lists only notifications no device has fetched yet, and the tasking worker
     # is signed in by test_e2e_relearn_lifecycle on every PR, which fetched OD_8's
-    # message first (staging, 8 Dec 2026). The LDVP suites run only on manual
+    # message first. The LDVP suites run only on manual
     # dispatch, so a clash is unlikely - but don't run them at the same time.
     "od_message_history.yaml": "MAESTRO_LDVP_WORKER",
     "od_visit_count.yaml": "MAESTRO_LDVP_WORKER",

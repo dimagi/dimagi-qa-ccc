@@ -55,7 +55,7 @@ def test_opd_mobile_message_and_budget(page, test_data, config, settings, record
 
     hybrid = _hybrid_block(test_data, config)
     flow_message, flow_visits = hybrid["flow_message"], hybrid["flow_visits"]
-    increase = int(hybrid.get("budget_increase", 1))
+    increase = int(hybrid["budget_increase"])
 
     # The worker is resolved from mobile_workers.yaml, the source the device signs in
     # from, so the name web selects and the account the device uses are the same.
@@ -73,14 +73,15 @@ def test_opd_mobile_message_and_budget(page, test_data, config, settings, record
 
     # --- WEB, OD_8: send the message ---
     stamp = str(int(time.time()))[-6:]
-    message_body = f"{hybrid.get('message_title', 'OD8 automation')} {stamp}"
+    message_title = hybrid["message_title"]
+    message_body = f"{message_title} {stamp}"
     dashboard.open_send_message()
     if not dashboard.send_message_worker_present(worker_name):
         skip_needs_data(
             f"Worker {worker_name!r} is not offered on Send Message - only workers who accepted "
             "the invite on their device are listed."
         )
-    assert dashboard.send_message(worker_name, hybrid.get("message_title", "OD8 automation"), message_body), (
+    assert dashboard.send_message(worker_name, message_title, message_body), (
         "Send Message did not submit - the page was not left for the opportunity"
     )
     print(f"STEP [OD_8] Message sent to {worker_name!r}: {message_body!r}")
