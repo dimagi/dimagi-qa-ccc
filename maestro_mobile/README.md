@@ -100,6 +100,8 @@ mention it in the PR so the CommCare mobile QA side knows.
   labelled step, so labels there would put setup into every demo.
 - Reference the Jira ticket in the flow's header comment.
 - A flow that creates or changes shared data restores it.
+- Add the flow's file name to `TEST_FLOWS` in `scripts/run_on_browserstack.py`. The runner
+  runs only the flows listed there, so an unlisted flow is uploaded but never run.
 
 `playwright_web/tests/unit/test_maestro_flow_rules.py` checks the label and phone-number
 rules on every flow, and runs with the unit tests on each PR.
