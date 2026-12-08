@@ -708,11 +708,14 @@ MICROPLANNING_REVIEW:
 
 # Microplanning page text/URL expectations (Microplanning_01-40).
 # Opp with plenty of visit/coverage data (Anshu, 26 Nov 2026) - used by
-# Microplanning_40, whose date filter needs non-zero Core Metrics. Staging only
-# until a prod equivalent is given.
+# Microplanning_40, whose date filter needs non-zero Core Metrics. Prod: the opp Anshu
+# created in pm_automation_01 (microplanning flag turned on 4 Dec 2026; she seeded visits
+# dated 7 and 8 Dec 2026 and will add more on request).
 MICROPLANNING_COVERAGE:
   opportunity_id_staging: "98f3ab0b-14c4-48af-a7e6-2ae83c4fbdbc"
   org_slug_staging: "nitins-program"
+  opportunity_id: "bf722311-3510-4c52-9750-d5d5c5e0a9cf"
+  org_slug: "pm_automation_01"
 
 MICROPLANNING_UI:
   # WorkAreaStatus.choices (microplanning/models.py) - the MTP's wording is slightly
