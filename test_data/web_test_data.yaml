@@ -835,6 +835,11 @@ SOLICITATIONS:
   publish_blockers: ["Scope of work is required", "Contact email is required", "Country is required",
                      "application deadline must be in the future", "must total 100%"]
   publish_blocker_partial_total: "99.99%"
+  # My reviews page (Connect PR #1869: /solicitations/reviews/).
+  reviews:
+    columns: ["Title", "Type", "Your role", "Status", "Deadline"]
+    roles: ["Reviewer", "Observer"]
+    empty_text: "You are not on the review team of any of this organization's solicitations."
 
 # --- LLO Directory (LLODir_01-28) ---
 # Mutating tests (create/edit/archive/export) run on staging only; prod gets the read-only

@@ -37,7 +37,11 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from flows.olp_setup import PM_ORG
 from flows.tasking_static import env_value, login_to_connect
-from pages.connect_solicitations_page import SolicitationInvitationsPage, SolicitationsPage
+from pages.connect_solicitations_page import (
+    SolicitationInvitationsPage,
+    SolicitationReviewsPage,
+    SolicitationsPage,
+)
 from utils.skips import skip_blocked, skip_needs_data, skip_not_applicable
 
 STAMP = datetime.datetime.now(datetime.timezone.utc).strftime("%m%d-%H%M%S")
@@ -773,3 +777,37 @@ def test_solicitations_gap_invitations_sorted_by_org_name(ctx, inv, data):
     if len(names) < 2:
         skip_needs_data("Needs at least two invited orgs (run Solicitations_12/13 first)")
     assert names == sorted(names, key=str.lower), f"Invitations must be ordered by organization name: {names}"
+
+
+# -- My reviews (Connect PR #1869, CCCT-2624) -------------------------------------------------------
+
+
+@pytest.mark.pending_prod(pr=1869)
+def test_solicitations_17_my_reviews_page_pr1869(ctx, data):
+    """CCCT-2624 (Connect PR #1869): 'My reviews' lists the current org's solicitations the logged-in
+    user is on the review team of. The page is read-only, org-scoped and open to any org member (empty
+    when they have none); Cancelled solicitations are left out and the sidebar 'My reviews' item shows
+    only when there is at least one assignment.
+
+    This verifies whatever state the PM-org admin is in: with no assignments it proves the page is
+    reachable, shows the review-team message and hides the sidebar item; if assignments exist it checks
+    the columns, that each 'Your role' is Reviewer/Observer and that no Cancelled row is listed. A fully
+    seeded list, the Reviewer/Observer split and the org switch need seeded assignments (and a second
+    org) - see the pending file's candidate/manual cases."""
+    rp = SolicitationReviewsPage(ctx["page"])
+    rev = data["reviews"]
+    rp.open_reviews()
+    assert "/solicitations/reviews" in rp.page.url, f"Not on the My reviews page: {rp.page.url}"
+
+    if rp.is_reviews_empty():
+        assert rp.has_text(rev["empty_text"]), "Empty My reviews must show the review-team message"
+        assert not rp.my_reviews_sidebar_present(), "With no assignments the 'My reviews' sidebar item must be hidden"
+        return
+
+    headers = rp.list_headers()
+    missing = [c for c in rev["columns"] if c not in headers]
+    assert not missing, f"My reviews missing columns {missing}; present {headers}"
+    for row in rp.review_row_values():
+        assert row["Your role"] in rev["roles"], f"Unexpected 'Your role' value: {row}"
+        assert row["Status"] != "Cancelled", f"Cancelled solicitation must not be listed: {row}"
+    assert rp.my_reviews_sidebar_present(), "With assignments the 'My reviews' sidebar item must show"

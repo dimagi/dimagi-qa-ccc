@@ -538,3 +538,30 @@ class SolicitationInvitationsPage(SolicitationsPage):
 
     def invite_required_error_shown(self, text="This field is required."):
         return self.has_text(text)
+
+
+class SolicitationReviewsPage(SolicitationsPage):
+    """.../solicitations/reviews/ - the logged-in user's own review assignments in the current
+    org (Connect PR #1869). Read-only and org-scoped; reuses the base list/table locators."""
+
+    def reviews_url(self, page_size=None):
+        url = self.org_base() + "/solicitations/reviews/"
+        return with_page_size(url, page_size) if page_size else url
+
+    def open_reviews(self, page_size=100):
+        self.goto(self.reviews_url(page_size))
+        self.page.wait_for_load_state("load")
+
+    def is_reviews_empty(self):
+        return self.page.locator(_loc("reviews_empty_text")).count() > 0
+
+    def review_row_values(self):
+        headers = self.list_headers()
+        rows = []
+        for r in self.page.locator(_loc("table_rows")).all():
+            rows.append(dict(zip(headers, [c.strip() for c in r.locator("td").all_inner_texts()])))
+        return rows
+
+    def my_reviews_sidebar_present(self):
+        # Visible only: the sidebar also carries hidden copies of its links.
+        return self.page.locator(f"{_loc('my_reviews_sidebar_item')} >> visible=true").count() > 0

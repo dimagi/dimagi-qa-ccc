@@ -936,6 +936,12 @@ connect_solicitations_page:
   invitation_row_checkbox: "./td[1]//input[@type='checkbox']"
   invitations_empty: "(//table)[1]//tbody//td[contains(normalize-space(),'No organizations invited yet.')]"
   invitations_hint: "//p[contains(@class,'hint')]"
+  # --- My reviews page (Connect PR #1869: /a/<org>/solicitations/reviews/) ---
+  reviews_empty_text: "(//table)[1]//tbody//td[contains(normalize-space(),'You are not on the review team')]"
+  # The sidebar item (components/sidenav-items.html, icon "clipboard-check"). The icon keeps this to
+  # the sidebar: other links on the page (e.g. the organization switcher) can also point at a
+  # /solicitations/reviews/ URL, which made the bare href match even when the item is hidden.
+  my_reviews_sidebar_item: "//a[contains(@href,'/solicitations/reviews/')][.//i[contains(@class,'fa-clipboard-check')]]"
 
 # --- LLO Directory (LLODir_01-28) ---
 # Source: commcare_connect/organization (views/forms/filters/tables) + templates/organization/directory/*.
