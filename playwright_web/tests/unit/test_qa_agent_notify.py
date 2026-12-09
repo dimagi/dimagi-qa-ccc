@@ -163,7 +163,7 @@ CASES = [
 def test_header_and_columns_are_found_by_name():
     row, cols = header_columns(WEB_TAB)
     assert row == 0
-    assert cols == {"id": 0, "description": 1, "steps": 2, "outcome": 3, "comments": 6}
+    assert cols == {"id": 0, "description": 1, "steps": 2, "outcome": 3, "ticket": 5, "comments": 6}
 
 
 def test_mobile_layout_maps_expected_outcome():
@@ -235,3 +235,12 @@ def test_tab_names_match_ignoring_surrounding_spaces():
     case = dict(CASES[0], plan_tab="Case List map")
     by_tab, fallback = route_cases([case], {"Case List map ": 5})
     assert list(by_tab) == ["Case List map "] and fallback == []
+
+
+def test_a_blank_comments_header_uses_the_column_after_ticket():
+    tab = [["Test Case ID", "Description", "Steps", "Expected Outcome", "Status (Pass/Fail)", "Ticket/ Bug ID", "", ""],
+           ["Integration Tests_68", "Verify the visit list"]]
+    _, cols = header_columns(tab)
+    assert cols["comments"] == 6 and cols["outcome"] == 3
+    _, rows, _ = feature_writes(tab, "Integration Tests (Connect)", CASES[:1], 1889, "Learn-less")
+    assert rows[1][0] == "Integration Tests_69" and rows[1][6].startswith(MARKER)

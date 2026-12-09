@@ -59,6 +59,7 @@ COLUMN_NAMES = {
     "description": ("description",),
     "steps": ("steps",),
     "outcome": ("outcome", "expected outcome", "expected"),
+    "ticket": ("ticket",),
     "comments": ("comments",),
 }
 MARKER = "QA Agent draft"
@@ -179,6 +180,10 @@ def header_columns(values):
                 for col, cell in enumerate(cells):
                     if key not in columns and any(cell.startswith(name) for name in names):
                         columns[key] = col
+            # Some tabs (e.g. mobile "Integration Tests (Connect)") leave the Comments
+            # header blank: use the column after Ticket/ Bug, where Comments sits elsewhere.
+            if "comments" not in columns and "ticket" in columns:
+                columns["comments"] = columns["ticket"] + 1
             return row_index, columns
     return None, {}
 
