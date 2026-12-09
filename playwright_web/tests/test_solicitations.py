@@ -782,8 +782,7 @@ def test_solicitations_gap_invitations_sorted_by_org_name(ctx, inv, data):
 # -- My reviews (Connect PR #1869, CCCT-2624) -------------------------------------------------------
 
 
-@pytest.mark.pending_prod(pr=1869)
-def test_solicitations_17_my_reviews_page_pr1869(ctx, data):
+def test_solicitations_17_my_reviews_page(ctx, data):
     """CCCT-2624 (Connect PR #1869): 'My reviews' lists the current org's solicitations the logged-in
     user is on the review team of. The page is read-only, org-scoped and open to any org member (empty
     when they have none); Cancelled solicitations are left out and the sidebar 'My reviews' item shows
