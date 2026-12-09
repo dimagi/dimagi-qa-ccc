@@ -598,10 +598,6 @@ def test_gap_w_40_verification_tab_set_by_mode_and_role(connect, test_data, conf
 
 
 @pytest.mark.consumes_seed_data
-@pytest.mark.xfail(
-    reason="Single-visit Reject accepts an empty reason (Reject All doesn't). CI-1070: https://dimagi.atlassian.net/browse/CI-1070",
-    strict=False,
-)
 def test_gap_w_42_reject_requires_reason(connect, test_data, config, review_pool):
     """GAP-SRC-W-42 (partial): the in-UI Reject action requires a reason - submitting
     the Reject modal with an empty reason is blocked and the visit stays unreviewed.
