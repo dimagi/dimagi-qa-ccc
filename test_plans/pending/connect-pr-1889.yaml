@@ -58,7 +58,7 @@ new_cases:
     status: ""
   - id: TC-INT-NEW-3
     plan_tab: Integration Tests (Connect)
-    description: "Start learning" on a learn-less opportunity fails cleanly instead of crashing
+    description: '"Start learning" on a learn-less opportunity fails cleanly instead of crashing'
     steps:
       - For a learn-less opportunity the worker has been invited to, trigger a "Start learning"
         request (e.g. an older phone build or a retry).
