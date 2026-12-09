@@ -46,7 +46,8 @@ new_cases:
       notification with the given title and body; a suspended-but-accepted worker is still a valid
       recipient. When title is omitted or blank the notification title is "Notification from
       Connect". The send happens in the background (after the request's transaction commits).
-    automation: manual        # no API harness in the suite; push receipt needs a device
+    automation: blocked
+    automation_note: "Needs an OAuth API token with the write scope; the suite has no API harness"
     test: null
     status: ""
   - id: TC-MSG-NEW-2
@@ -61,7 +62,8 @@ new_cases:
       opportunity."}, where usernames lists exactly the failing ones (not-accepted, nonexistent,
       other-opportunity) in the order they were sent. No push notification is sent to anyone,
       including the valid worker.
-    automation: manual
+    automation: blocked
+    automation_note: "Needs an OAuth API token with the write scope; the suite has no API harness"
     test: null
     status: ""
   - id: TC-MSG-NEW-3
@@ -76,7 +78,8 @@ new_cases:
     expected: >-
       The first four return 400 and send nothing (usernames must be 1..100; body is required and
       non-blank). 100 usernames is accepted and returns 202. Duplicate usernames are de-duplicated.
-    automation: manual
+    automation: blocked
+    automation_note: "Needs an OAuth API token with the write scope; the suite has no API harness"
     test: null
     status: ""
   - id: TC-MSG-NEW-4
@@ -93,7 +96,8 @@ new_cases:
       The three admin-type callers get 202 and the message is sent. The three non-admin callers get
       404 and nothing is sent (the caller never learns the opportunity exists). The read/export-only
       token gets 403; the write-scoped token gets 202.
-    automation: manual
+    automation: blocked
+    automation_note: "Needs an OAuth API token with the write scope; the suite has no API harness"
     test: null
     status: ""
   - id: TC-MSG-NEW-5
@@ -109,7 +113,8 @@ new_cases:
       all") and submitting redirects back to the opportunity detail and sends the notification to the
       selected workers only. A blank title sends "Notification from Connect"; a filled title is used.
       Behaviour is unchanged from before the checkbox value switched from user id to username.
-    automation: candidate     # needs a send-message page object + a device/Maestro flow to confirm receipt
+    automation: automatable
+    automation_note: "Needs a Send Message page object; receipt on a device can be checked with a Maestro flow"
     test: null
     status: ""
 
