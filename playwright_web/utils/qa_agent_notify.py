@@ -352,11 +352,15 @@ class Sheets:
 
 
 def route_cases(cases, tab_titles):
-    """({feature tab: [case, ...]}, [fallback case, ...])."""
+    """({feature tab title: [case, ...]}, [fallback case, ...]).
+
+    Tab names are matched ignoring surrounding spaces (the mobile master has "Case List map ");
+    the keys are the sheet's own titles, which the API needs."""
+    titles = {title.strip(): title for title in tab_titles}
     by_tab, fallback = {}, []
     for case in cases:
-        tab = text(case.get("plan_tab"))
-        if is_regression(case) and tab in tab_titles and tab != TAB:
+        tab = titles.get(text(case.get("plan_tab")))
+        if is_regression(case) and tab and tab != TAB:
             by_tab.setdefault(tab, []).append(case)
         else:
             fallback.append(case)

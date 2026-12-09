@@ -229,3 +229,9 @@ def test_legacy_candidate_reads_as_automatable():
 
 def test_column_letters():
     assert [column_letter(i) for i in (0, 6, 25, 26)] == ["A", "G", "Z", "AA"]
+
+
+def test_tab_names_match_ignoring_surrounding_spaces():
+    case = dict(CASES[0], plan_tab="Case List map")
+    by_tab, fallback = route_cases([case], {"Case List map ": 5})
+    assert list(by_tab) == ["Case List map "] and fallback == []
