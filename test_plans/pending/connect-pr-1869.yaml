@@ -46,7 +46,7 @@ new_cases:
       Both the reviewed and observed solicitations are listed with columns Title, Type, Your role,
       Status, Deadline; "Your role" reads Reviewer and Observer respectively; the cancelled one is
       absent; rows are ordered by deadline; the "My reviews" sidebar item is shown.
-    automation: candidate    # test_17 checks columns/role/no-Cancelled opportunistically, but a
+    automation: automatable    # test_17 checks columns/role/no-Cancelled opportunistically, but a
                              # deterministic Reviewer+Observer+Cancelled mix needs seeded assignments
     test: null
     status: ""
@@ -58,7 +58,7 @@ new_cases:
       - Assign the user as a reviewer on a solicitation in org A and another in org B
       - Open My reviews under org A, then under org B
     expected: Each org's My reviews shows only that org's assignment, not the other's.
-    automation: candidate    # needs the user assigned in two orgs
+    automation: automatable    # needs the user assigned in two orgs
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-4
@@ -69,7 +69,7 @@ new_cases:
       - Open /a/<org_slug>/solicitations/reviews/ while logged out
       - Open it logged in as a user who is not a member of that org
     expected: Logged out redirects to the login page; a non-member of the org gets a 404.
-    automation: candidate    # logged-out needs a fresh browser context; non-member needs a
+    automation: automatable    # logged-out needs a fresh browser context; non-member needs a
                              # second login that is not configured (also covered by Connect unit tests)
     test: null
     status: ""

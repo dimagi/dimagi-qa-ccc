@@ -58,7 +58,7 @@ new_cases:
     expected: >-
       The app select shows "No apps found in this project space." instead of staying on
       the placeholder or failing with a 500.
-    automation: candidate    # the happy-path flow selects a domain; needs an empty project space
+    automation: automatable    # the happy-path flow selects a domain; needs an empty project space
     test: null
     status: ""
   - id: TC-OPP-NEW-4
@@ -70,7 +70,7 @@ new_cases:
       The apps list within 25s. If HQ does not answer in time the app select shows
       "Couldn't load apps from CommCare HQ. Try again." instead of hanging on the
       placeholder or showing a CloudFront 504.
-    automation: candidate    # needs the large project space; _wait_for_hq_app_options already reads this state
+    automation: automatable    # needs the large project space; _wait_for_hq_app_options already reads this state
     test: null
     status: ""
   - id: TC-OPP-NEW-5
@@ -116,7 +116,7 @@ new_cases:
     expected: >-
       The form is rejected with "The API key has a character that isn't in CommCare HQ
       API keys. Copy it from HQ again." and no key is saved.
-    automation: candidate    # no add-API-key page object exists yet in the suite
+    automation: automatable    # no add-API-key page object exists yet in the suite
     test: null
     status: ""
 

@@ -47,7 +47,7 @@ new_cases:
       200 whose body is the list of usernames suspended ([worker_a, worker_b]). Both workers show
       "User suspended" on the Connect workers page with reason "fraud", and their cached opportunity
       access is cleared so they lose access on mobile.
-    automation: candidate     # session API POST is feasible, but needs a dedicated worker to suspend then restore
+    automation: automatable     # session API POST is feasible, but needs a dedicated worker to suspend then restore
     test: null
     status: ""
   - id: TC-WORKER-NEW-2
@@ -63,7 +63,7 @@ new_cases:
       200 whose body lists the usernames unsuspended. Both workers are no longer suspended (suspendable
       again) on the Connect workers page; their original suspension reason and date remain on the record
       but no longer apply.
-    automation: candidate
+    automation: automatable
     test: null
     status: ""
   - id: TC-WORKER-NEW-3
@@ -73,7 +73,7 @@ new_cases:
       - >-
         POST to the suspend endpoint with {"usernames": [worker_a]} and no reason field.
     expected: 200 returning [worker_a]; the worker is suspended with an empty reason.
-    automation: candidate
+    automation: automatable
     test: null
     status: ""
   - id: TC-WORKER-NEW-4
@@ -89,7 +89,7 @@ new_cases:
       400 whose body lists the usernames that are not workers on this opportunity
       (["nobody", worker_on_another_opp]) with an explanatory error; nothing changes - worker_a is
       still active.
-    automation: candidate
+    automation: automatable
     test: null
     status: ""
   - id: TC-WORKER-NEW-5
@@ -104,7 +104,7 @@ new_cases:
     expected: >-
       200 returning [worker_a], but the worker's suspension reason stays "old" and the suspension date
       is unchanged (not overwritten with "new").
-    automation: candidate
+    automation: automatable
     test: null
     status: ""
   - id: TC-WORKER-NEW-6
@@ -117,7 +117,7 @@ new_cases:
       - >-
         Repeat as an admin of an unrelated organization, and as a non-admin member of the managing PM org.
     expected: 404 in every case, and no worker's suspended state changes.
-    automation: candidate
+    automation: automatable
     test: null
     status: ""
   - id: TC-WORKER-NEW-7
@@ -146,7 +146,7 @@ new_cases:
       - >-
         POST with a valid username and a reason longer than 300 characters.
     expected: 400 for each; no worker is suspended.
-    automation: candidate
+    automation: automatable
     test: null
     status: ""
   - id: TC-WORKER-NEW-9
@@ -156,7 +156,7 @@ new_cases:
       - >-
         POST to the suspend endpoint with {"usernames": [worker_a, worker_a]}.
     expected: 200 returning a single [worker_a]; the worker is suspended once.
-    automation: candidate
+    automation: automatable
     test: null
     status: ""
 

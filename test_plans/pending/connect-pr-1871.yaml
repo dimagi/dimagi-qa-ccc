@@ -52,7 +52,8 @@ new_cases:
     expected: >-
       None of the optional-unit visits are marked Over Limit for max_visits or max_daily, however many
       there are per day or in total. Every delivery is paid once its required visit is approved.
-    automation: manual        # requires mobile form submissions to create the visits
+    automation: blocked
+    automation_note: "Needs an opportunity whose payment unit has required and optional deliver units, and visits submitted from mobile (hybrid Maestro flow)"
     test: null
     status: ""
   - id: TC-ODU-NEW-2
@@ -65,7 +66,8 @@ new_cases:
     expected: >-
       Required-unit visits beyond max_daily are Over Limit with reason max_daily, and those beyond
       max_total are Over Limit with reason max_visits - unchanged from before this PR.
-    automation: manual
+    automation: blocked
+    automation_note: "Needs an opportunity whose payment unit has required and optional deliver units, and visits submitted from mobile (hybrid Maestro flow)"
     test: null
     status: ""
   - id: TC-ODU-NEW-3
@@ -78,7 +80,8 @@ new_cases:
     expected: >-
       The optional-unit visit is Over Limit with reason claim_ended (and/or claim_limit_ended). The end
       dates apply to every visit, optional ones included.
-    automation: manual
+    automation: blocked
+    automation_note: "Needs an opportunity whose payment unit has required and optional deliver units, and visits submitted from mobile (hybrid Maestro flow)"
     test: null
     status: ""
   - id: TC-ODU-NEW-4
@@ -91,7 +94,8 @@ new_cases:
     expected: >-
       The repeated optional visit shows as Duplicate, but it is not Over Limit and does not stop the
       delivery (its required visit) from being approved and paid.
-    automation: manual
+    automation: blocked
+    automation_note: "Needs an opportunity whose payment unit has required and optional deliver units, and visits submitted from mobile (hybrid Maestro flow)"
     test: null
     status: ""
   - id: TC-ODU-NEW-5
@@ -104,7 +108,8 @@ new_cases:
     expected: >-
       The figure reflects only the busiest required deliver unit's visits; optional-unit visits do not add
       to it, however many there are.
-    automation: candidate     # needs an opp with optional deliver units and same-day visit data
+    automation: blocked
+    automation_note: "Needs an opportunity with optional deliver units and same-day visit data"
     test: null
     status: ""
   - id: TC-ODU-NEW-6
@@ -118,7 +123,8 @@ new_cases:
       The lowest allowed count is the busiest required deliver unit's completed visits; optional-unit
       visits do not raise the floor. Decreasing to that count is accepted and one below it is rejected
       with the "cannot be reduced below the number of already completed visits" error.
-    automation: candidate     # needs optional deliver units plus approved visit data
+    automation: blocked
+    automation_note: "Needs an opportunity with optional deliver units and approved visits to both units"
     test: null
     status: ""
   - id: TC-ODU-NEW-7
@@ -129,7 +135,8 @@ new_cases:
       - Read the help text shown under the Max Total and Max Daily fields.
     expected: >-
       Both the Max Total and the Max Daily fields show the help text "Required deliver units only.".
-    automation: candidate     # fits the payment-unit page object but needs a set-up opportunity to reach the form
+    automation: automatable
+    automation_note: "Payment-unit form is reachable with the existing opportunity setup flow; add a help-text check"
     test: null
     status: ""
   - id: TC-ODU-NEW-8
@@ -142,7 +149,8 @@ new_cases:
     expected: >-
       Both the missing and the empty-list calls return 400 with an error on required_deliver_units and
       create no payment unit (previously 201). The valid call still returns 201.
-    automation: manual        # automation API needs an API key / program-builder auth the suite does not set up
+    automation: blocked
+    automation_note: "Needs an automation API key / program-builder auth the suite doesn't have"
     test: null
     status: ""
   - id: TC-ODU-NEW-9
@@ -155,7 +163,8 @@ new_cases:
     expected: >-
       The deliveries that previously went Over Limit (and were dropped from the invoice) are now included;
       the invoice count matches the approved payable visits (the CI-1041 discrepancy is gone).
-    automation: manual        # end-to-end across mobile delivery, approval and invoicing
+    automation: blocked
+    automation_note: "Needs approved, paid optional-unit deliveries and an auto-invoice run for the period"
     test: null
     status: ""
   - id: TC-ODU-NEW-10
@@ -167,7 +176,8 @@ new_cases:
     expected: >-
       The app lets the optional visits through (it does not enforce the limit locally for them), and they
       sync and are accepted by the server.
-    automation: manual        # mobile app behaviour
+    automation: blocked
+    automation_note: "Needs an opportunity with optional deliver units; a Maestro flow can then submit the visits"
     test: null
     status: ""
 

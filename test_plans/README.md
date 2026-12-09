@@ -41,7 +41,9 @@ new_cases:
       - Open an opportunity with work areas assigned
       - Re-run planning
     expected: Previous work areas are gone; new ones are listed
-    automation: automated    # automated | candidate | manual
+    automation: automated    # automated | automatable | blocked | manual (see below)
+    automation_note: ""      # automatable/blocked/manual: what it needs, or why a person must run it
+    regression: true         # false for one-off checks (deploy, migration, this release only)
     test: playwright_web/tests/test_map_03.py::test_replan_clears_work_areas
     status: ""               # QA fills in: Pass | Fail | Blocked | N/A
 
@@ -56,6 +58,23 @@ obsolete_rows:
     rows: [Review mail_01, Review mail_02]
     reason: Connect PR #1890 removed the monthly delivery reminder email
 ```
+
+### `automation`: how a case can be tested
+
+Read every step before choosing. "Hard to automate" is not "cannot be automated".
+
+| Value | Use when | `automation_note` |
+|---|---|---|
+| `automated` | A test in this PR covers it (`test` names it). | optional |
+| `automatable` | Every step can be driven by Playwright (web) or Maestro (mobile) with what the suites already have: existing logins, seeded data, page objects or flows. It just isn't scripted yet. | what script or data it needs |
+| `blocked` | Automatable in principle, but a step needs something the suites don't have: an API key or OAuth token, a feature flag or waffle switch only Django admin can set, a second organization or role login, seed data no fixture provides, inbox access for an email, a scheduled job that can't be triggered. | required: what unblocks it |
+| `manual` | A step genuinely needs a person or real hardware: NFC, camera or biometrics, real SMS/OTP or push delivery on a device, airplane mode on BrowserStack, a physical printer, or a visual or accessibility judgement. | why it can't be automated |
+
+`candidate` is the old name for `automatable`; older files still load.
+
+### `regression`: master plan or one-off
+
+Cases default to `regression: true`: lasting product behaviour that the master plan should keep re-testing. The notify job writes those into their `plan_tab` feature tab of the Google Sheet master. Set `regression: false` for checks tied to this release only, such as a data migration, "existing data after deploy", or a one-time smoke check. Those go to the sheet's "QA Agent Generated Testcases" tab instead.
 
 Every test the agent adds or copies carries `@pytest.mark.pending_prod(pr=<n>)`, and
 every original a copy replaces carries `@pytest.mark.replaced_by_pr(<n>)`; see

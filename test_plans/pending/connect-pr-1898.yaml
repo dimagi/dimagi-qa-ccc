@@ -41,7 +41,7 @@ new_cases:
       submitted date; within each group the most recently submitted is first (nulls last),
       with pk breaking ties so a row never moves between pages. (Replaces the previous
       plain newest-first order.)
-    automation: candidate    # needs seeded under_review data and a new Applications page object
+    automation: automatable    # needs seeded under_review data and a new Applications page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-2
@@ -56,7 +56,7 @@ new_cases:
       screen-reader-only text "Shortlisted"; a not-shortlisted row shows an outline grey star
       (fa-regular fa-star) with the screen-reader-only text "Not shortlisted". The star icon itself
       is aria-hidden. The column still sorts by shortlisted (then pk).
-    automation: candidate    # needs seeded applications and a new Applications page object
+    automation: automatable    # needs seeded applications and a new Applications page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-3
@@ -74,7 +74,7 @@ new_cases:
       applications" / "Reject N application(s)? ..." with a red "Reject" button. The count N matches the
       number of ticked rows. The action runs only after the modal is confirmed; cancelling changes nothing
       and sends no email.
-    automation: candidate    # needs seeded under_review data and a new Applications page object
+    automation: automatable    # needs seeded under_review data and a new Applications page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-4
@@ -91,7 +91,7 @@ new_cases:
       Organizations, Manage Review Team, Close, Cancel; closed: Manage Review Team; cancelled: none.
       Invite Organizations and Manage Review Team navigate to their own pages (they opt out of the
       menu's hx-boost); Close and Cancel load their form into the list page's modal.
-    automation: candidate    # needs a row-actions-menu page object and a scheduled solicitation to set up
+    automation: automatable    # needs a row-actions-menu page object and a scheduled solicitation to set up
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-5
@@ -105,7 +105,7 @@ new_cases:
       draft. You can do this until it goes live." (the old "Turn off Schedule to publish it now." wording
       is gone). The button that unschedules is labelled "Move back to draft" (renamed from "Move back to
       edit").
-    automation: candidate    # the suite builds draft/active solicitations only; needs scheduled-solicitation setup
+    automation: automatable    # the suite builds draft/active solicitations only; needs scheduled-solicitation setup
     test: null
     status: ""
 

@@ -1,0 +1,90 @@
+name: QA Agent - Sync cases to the master sheets
+
+# Writes the QA agent's drafted cases into the web and mobile master test plans
+# (Google Sheets) without re-running the agent: the same notify code as the agent
+# workflow, sheets only, no email. Each regression case goes into its feature tab;
+# one-off cases and unknown tabs go to the "QA Agent Generated Testcases" tab.
+#
+# Use it to backfill pending files written before the sheets feature, after a
+# sheet id or sharing fix, or to resync one Connect PR. Safe to run again: rows the
+# agent already wrote are found by their Comments marker and updated, not duplicated.
+#
+# Reads every test_plans/pending/connect-pr-<n>.yaml on main, and the pending file of
+# each open QA PR (newer than main's copy, if both exist). Only main's code runs; the
+# pending files are read as data.
+
+on:
+  workflow_dispatch:
+    inputs:
+      connect_prs:
+        description: "Only these Connect PR numbers (space or comma separated); empty = all"
+        required: false
+        default: ""
+
+concurrency:
+  group: qa-agent-sheet-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  sync:
+    name: Sync drafted cases to the master sheets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Collect the pending files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ONLY: ${{ inputs.connect_prs }}
+        run: |
+          dir="$RUNNER_TEMP/pending"; mkdir -p "$dir"
+          cp test_plans/pending/connect-pr-*.yaml "$dir"/ 2>/dev/null || true
+          for branch in $(gh pr list --state open --limit 100 --json headRefName \
+                            -q '.[].headRefName | select(startswith("qa-agent/connect-pr-"))'); do
+            n="${branch##*-}"
+            [[ "$n" =~ ^[0-9]+$ ]] || continue
+            git fetch --no-tags -q origin "$branch" \
+              && git show "origin/$branch:test_plans/pending/connect-pr-$n.yaml" > "$dir/connect-pr-$n.yaml" 2>/dev/null \
+              || rm -f "$dir/connect-pr-$n.yaml"
+          done
+          only=" ${ONLY//,/ } "
+          for f in "$dir"/connect-pr-*.yaml; do
+            [ -e "$f" ] || continue
+            n="$(basename "$f" .yaml)"; n="${n#connect-pr-}"
+            if [[ ! "$n" =~ ^[0-9]+$ ]] || { [ -n "${ONLY// /}" ] && [[ "$only" != *" $n "* ]]; }; then
+              rm -f "$f"
+            fi
+          done
+          ls "$dir"
+      - name: Write the cases to the sheets
+        working-directory: playwright_web
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # A Google service account key with edit access to both sheets.
+          GOOGLE_SHEETS_SA_JSON: ${{ secrets.GOOGLE_SHEETS_SA_JSON }}
+          WEB_SHEET_ID: ${{ vars.QA_WEB_MTP_SHEET_ID }}
+          MOBILE_SHEET_ID: ${{ vars.QA_MOBILE_MTP_SHEET_ID }}
+        run: |
+          pip install --quiet PyYAML==6.0.3 openpyxl==3.1.5 requests==2.32.5 google-auth==2.38.0
+          failed=""
+          for f in "$RUNNER_TEMP"/pending/connect-pr-*.yaml; do
+            [ -e "$f" ] || { echo "No pending files to sync."; exit 0; }
+            n="$(basename "$f" .yaml)"; n="${n#connect-pr-}"
+            url="$(gh pr list --state all --head "qa-agent/connect-pr-$n" --limit 1 --json url -q '.[0].url')"
+            echo "::group::Connect PR #$n"
+            python -m utils.qa_agent_notify --pending "$f" --connect-pr "$n" \
+              --qa-pr-url "${url:-https://github.com/${{ github.repository }}}" --sheets || failed="$failed #$n"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::Sync failed for Connect PR$failed"
+            exit 1
+          fi
