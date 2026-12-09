@@ -353,7 +353,7 @@ Design: the "QA Agent for Connect PRs" doc. When a commcare-connect PR changes b
 
 | Workflow | What it does | Started by |
 | --- | --- | --- |
-| [qa_agent_from_pr.yaml](https://github.com/dimagi/dimagi-qa-ccc/actions/workflows/qa_agent_from_pr.yaml) | Runs the `qa-ticket-prep` skill's PR mode for one Connect PR and opens or updates the QA PR on `qa-agent/connect-pr-<n>`. Skips drafts, Dependabot, `no-qa` and docs-only PRs, and PRs whose head it has already processed. Closes the QA PR if the Connect PR is closed unmerged. | commcare-connect on ready for review / approved / closed (job still to be added on their side), or by hand with a PR number |
+| [qa_agent_from_pr.yaml](https://github.com/dimagi/dimagi-qa-ccc/actions/workflows/qa_agent_from_pr.yaml) | Runs the `qa-ticket-prep` skill's PR mode for one Connect PR and opens or updates the QA PR on `qa-agent/connect-pr-<n>`. Skips drafts, Dependabot, `no-qa` and docs-only PRs, and PRs whose head it has already processed. Closes the QA PR if the Connect PR is closed unmerged. | commcare-connect when a PR is opened, reopened, marked ready for review, merged or closed (approvals don't trigger it), or by hand with a PR number |
 | [qa_pending_cleanup.yaml](https://github.com/dimagi/dimagi-qa-ccc/actions/workflows/qa_pending_cleanup.yaml) | For Connect PRs now in production, deletes the `replaced_by_pr` originals and removes the `pending_prod` markers, as one standing PR on `qa-cleanup/release-pending-tests`. | commcare-connect's prod deploy (to be added), and weekdays 03:30 UTC as a fallback |
 
 - **How it reaches Claude:** workload identity federation, with no stored API key. The agent job asks GitHub for an OIDC token and swaps it for a short-lived Claude token, refreshed every 5 minutes. It needs repository variables `ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID` (plus `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`, all set on 24 Nov from the rule Simon created), and a federation rule in the Claude Console for `repo:dimagi/dimagi-qa-ccc:ref:refs/heads/main`.
@@ -363,6 +363,28 @@ Design: the "QA Agent for Connect PRs" doc. When a commcare-connect PR changes b
 - **Locally:** `cd playwright_web && python -m utils.impact_check --pr <n>`, `python -m utils.jira_ticket CCCT-1234`, and `python -m utils.pending_cleanup --dry-run`.
 - PRs opened by these workflows use the workflow token, so the suites don't run on them automatically: after reviewing the code, dispatch `playwright_web.yaml` on the branch before merging.
 - Tested cases move from `test_plans/pending/` into the master plans with the skill's finalize mode (`test_plans/README.md`).
+
+#### When to merge an agent QA PR
+The agent never merges: a reviewer does, and nothing on the QA PR says when its Connect PR has merged. Check it yourself, in this order:
+
+1. **The Connect PR has merged.** Open the Connect PR linked in the QA PR's first line, or run `gh pr view <n> -R dimagi/commcare-connect --json state,mergedAt`.
+   - Still open: review and comment if you like, but don't merge. The plan can still change, and the agent re-runs when the Connect PR merges.
+   - Closed without merging: nothing to do. The workflow closes the QA PR with a comment.
+2. **The agent has caught up with the merge.** After the merge, the agent re-runs and pushes a commit titled `QA agent: Connect PR #<n> (pull_request.merged)`.
+   - If the merged code is a commit the agent has already seen, the run stops with "already reflects Connect commit … nothing to do" and pushes nothing. That's fine: the QA PR is already current.
+3. **No unresolved "changes requested" review.** Fix the plan on the QA branch first, or have the reviewer who asked re-review it.
+4. **Review the content.**
+   - The cases in `test_plans/pending/connect-pr-<n>.yaml`: steps, expected results and the automation level (`blocked` cases need an `automation_note`).
+   - Every changed `.py` file (see above).
+5. **Run the tests if the PR changes code.**
+   - Plan-only PRs (only `test_plans/` changed) start no suite runs, so skip to step 6.
+   - PRs that change `playwright_web/` or `test_data/` need a green targeted run first: rebase onto main, then dispatch `playwright_web.yaml` on the branch with feature "Connect PR" and `connect_pr=<n>`.
+   - Queue one run per environment at a time; a third run cancels the waiting one.
+6. **Merge.**
+   - Rebase onto main just before merging; don't merge main into the branch.
+   - One approval from QA is enough.
+   - Unit tests don't run on plan-only PRs, so run `cd playwright_web && python -m pytest tests/unit` locally first: a bad pending file can break main.
+7. **Later, once QA has tested the change:** move the cases into the master plans with the skill's finalize mode.
 
 ## ⚠️ Mobile Test Execution – Important Considerations
 
