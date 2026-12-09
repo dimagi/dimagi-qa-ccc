@@ -1,0 +1,176 @@
+connect_pr: 1872
+title: "feat(opportunity): create and edit opportunities without a Learn app"
+jira: [CCCT-3097]
+epic: CCCT-2988            # Make Learn Apps Optional on Web
+feature_plan: null         # no test_plans/features/CCCT-2988.yaml exists
+classification: feature
+qa_plan_from_pr: |
+  <!-- TODO: link QA ticket -->
+
+  Local data: `./manage.py run_scenario opp_setup --admin-email you@example.com` pilots the flag on its program manager organization. It builds a learn-less opportunity, and a second one with invited workers so its toggle is locked. It prints links to their edit pages and to the create page.
+
+  1. Flag off: creating and editing an opportunity is unchanged.
+  2. Flag on: create with the toggle off, edit, then switch to a Learn app.
+  3. Add a worker: the toggle locks, and the description and score stay editable.
+  4. Open the worker list, the Learn tab and the app picker for a learn-less opportunity.
+
+# Scenario A: no existing script is affected.
+# The whole feature is gated behind the `learn_less_opportunities` waffle flag, which is
+# off by default. With the flag off the create (OpportunityInitForm) and edit
+# (OpportunityInitUpdateForm) forms run the same code paths as before: the Learn app
+# column, its field ids (id_learn_app_domain, id_learn_app, id_learn_app_description,
+# id_learn_app_passing_score) and the Submit button are unchanged, so the existing
+# opportunity-creation flow (flows/olp_setup.py -> create_opportunity_in_connect_page,
+# which always picks a Learn and a Deliver app) still works end to end.
+# The impact check reports no locator anchors disappear in the diff, and reading the diff
+# confirms there is no URL/route change, no renamed form field, no changed default or
+# message that an existing test asserts on. The `_can_replace_api_key` change only drops
+# the `learn_app_id` requirement (a learn-less opportunity can still replace its key); it
+# relaxes a condition rather than breaking the learn-app path. So nothing is copied or edited.
+updated_scripts: []
+
+# Scenario B: new behaviour, none of it covered by an existing script.
+# No Playwright test exercises the Apps card's "This opportunity uses a Learn app" toggle,
+# and the toggle (Django id `id_uses_learn_app`), its locked state and hint, and the
+# learn-less variants of the worker/credentials/app-picker pages are all new.
+# Automation of every case needs two things the suite does not have yet, so they are left
+# `candidate` (or `manual` where noted):
+#   1. The `learn_less_opportunities` flag ON for the automation PM org (PM_Automation_01)
+#      and/or its program-manager user. Waffle flags are Django-admin-only configuration
+#      that a Playwright test cannot set, so this is an environment prerequisite.
+#   2. A new toggle locator (`id_uses_learn_app`) and a ConnectOpportunitiesPage method /
+#      olp_setup flow variant that creates an opportunity with the toggle off (skipping the
+#      four Learn-app fields). The existing create flow always fills the Learn app.
+# plan_tab "Opportunity creation" is an existing tab of CCC_Web_Platform_MTP.xlsx; finalize
+# mode assigns the real TC-[AREA]-NNN ids.
+new_cases:
+  - id: TC-OPPORTUNITY-NEW-1
+    plan_tab: Opportunity creation
+    description: Flag on, toggle off - create a learn-less opportunity and finish setup on the Deliver app alone
+    steps:
+      - As a PM whose org has the learn_less_opportunities flag on, open the Create Opportunity form
+      - Turn the "This opportunity uses a Learn app" toggle off; confirm the four Learn app fields (domain, app, description, passing score) are hidden
+      - Fill the Deliver app domain and app, the HQ server and API key, and the remaining required fields, then Submit
+      - Add a payment unit and set up the budget as usual
+    expected: >-
+      The opportunity is created with no Learn app (learn_app is null); setup completes using only the
+      Deliver app. No Learn app detail was asked for, and the opportunity gets no learning credential
+      (its CredentialConfiguration has learn_level unset / None, delivery_level still applies).
+    automation: candidate    # needs the flag enabled for PM_Automation_01 and a toggle-off create flow + id_uses_learn_app locator
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-2
+    plan_tab: Opportunity creation
+    description: Flag on, toggle on - the Learn app fields are required
+    steps:
+      - On the Create Opportunity form with the flag on, leave the "This opportunity uses a Learn app" toggle ON
+      - Leave the Learn app domain / app / description / passing score empty and submit
+    expected: >-
+      The form is rejected and the empty Learn app fields report "This field is required" (the fields are
+      not marked `required` in the HTML - the toggle controls them - but clean() requires them when the
+      toggle is on). With the toggle on the form behaves exactly as today.
+    automation: candidate    # needs the flag enabled and the id_uses_learn_app locator
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-3
+    plan_tab: Opportunity creation
+    description: Edit switches an opportunity both ways - add a Learn app to a learn-less one, and remove it
+    steps:
+      - With the flag on and no workers joined, open Edit for a learn-less opportunity, turn the toggle on, choose a Learn app and its details, and save
+      - Open Edit for a with-Learn-app opportunity, turn the toggle off (Learn fields hide) and save
+    expected: >-
+      Adding a Learn app sets learn_app and syncs its modules. Removing the Learn app sets learn_app to
+      null and clears the learning credential (CredentialConfiguration.learn_level becomes None); the
+      Deliver app, description and passing score behave correctly through both switches.
+    automation: candidate    # needs the flag enabled, an edit-page toggle method and the id_uses_learn_app locator
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-4
+    plan_tab: Opportunity creation
+    description: The toggle locks once a Connect Worker has joined, with a hint explaining why
+    steps:
+      - Open Edit for an opportunity that already has at least one joined worker (an OpportunityAccess exists)
+      - Inspect the "This opportunity uses a Learn app" toggle and the Apps card hint
+    expected: >-
+      The toggle is disabled (cannot be changed), along with the Learn/Deliver app and API key fields.
+      The hint reads "Learn and Deliver apps, whether the opportunity uses a Learn app, and the API key
+      cannot be changed after Connect Workers have joined." plus " You can still edit the learn app
+      description and passing score." when the opportunity uses a Learn app. The description and passing
+      score stay editable.
+    automation: candidate    # needs the flag enabled plus a seeded opportunity with a joined worker
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-5
+    plan_tab: Opportunity creation
+    description: A worker who joins while the Edit page is open still blocks adding or removing the Learn app
+    steps:
+      - Open the Edit page for an opportunity with no joined workers and change the Learn app toggle (add or remove the Learn app)
+      - Before submitting, have a worker join the opportunity (create an OpportunityAccess)
+      - Submit the edit form
+    expected: >-
+      The form re-checks for joined workers on validation and rejects the change with the error "This
+      field cannot be edited after Connect Workers have joined the opportunity." on the toggle; the Learn
+      app is neither added nor removed.
+    automation: manual       # racing a worker-join against an open edit page is hard to stage reliably from the UI
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-6
+    plan_tab: Opportunity creation
+    description: Flag off at every level leaves create and edit unchanged
+    steps:
+      - With the learn_less_opportunities flag off for the user, organization, opportunity and program, open the Create and Edit forms
+      - Create and edit an opportunity as today
+    expected: >-
+      No "This opportunity uses a Learn app" toggle appears; the Apps card shows the Learn app fields as
+      before and they behave as today. Creating and editing an opportunity is identical to pre-PR behaviour.
+    automation: candidate    # the current olp_setup create flow covers the flag-off create path; a focused check still needs the flag confirmed off
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-7
+    plan_tab: Opportunity creation
+    description: A learn-less opportunity keeps its toggle after the flag is turned off
+    steps:
+      - Create a learn-less opportunity while the flag is on
+      - Turn the learn_less_opportunities flag off
+      - Open the Edit page for that opportunity
+    expected: >-
+      The toggle still appears (off) so the opportunity stays editable and can be given a Learn app; it
+      does not become stuck or error because the flag is now off.
+    automation: candidate    # needs the flag toggled on then off (admin-only) around a seeded learn-less opportunity
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-8
+    plan_tab: Opportunity creation
+    description: Learn-less pages load without errors - worker list, Learn tab, app picker, credentials and API key replacement
+    steps:
+      - For a learn-less opportunity, open the Worker List and the Learn tab
+      - Open the HQ app picker on the create/edit form (application_options) for a learn-less opportunity
+      - Open the Edit page's credentials section and replace the HQ API key
+    expected: >-
+      Every page loads without a 500 or divide-by-zero. The worker Learn table's "modules completed %%"
+      shows 0 (not an error) because there are no learn modules. The app picker leaves out the apps the
+      learn-less opportunity already uses (its Deliver app) and offers the rest. The API key can be
+      replaced with only a Deliver app present, and the credentials section hides the Learn Level.
+    automation: candidate    # needs the flag and a seeded learn-less opportunity (ideally with a worker for the Learn tab)
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-9
+    plan_tab: Opportunity creation
+    description: Existing opportunities that have a Learn app are unaffected by the feature
+    steps:
+      - With the flag on, open an existing opportunity that has a Learn app on the Worker List, Learn tab, credentials and Edit page
+      - Confirm its Learn Level credential, module completion and app fields behave as before
+    expected: >-
+      A with-Learn-app opportunity shows the Learn Level credential, real module-completion percentages
+      and its Learn app fields unchanged; nothing about its behaviour changes because of the feature.
+    automation: candidate    # covered in spirit by the existing OLP end-to-end flow (regression); a flag-on variant still needs the flag enabled
+    test: null
+    status: ""
+
+skipped:
+  - AGENTS.md, opportunity/README.md, simulation/README.md - documentation only
+  - Django unit and form tests in the PR (test_forms.py, test_helpers.py, test_tasks.py, test_api_key_forms.py, commcarehq/tests/test_views.py), the PR's own coverage
+  - data_export/tests/test_views.py - test-only fix for an order-dependent test (explicit WorkArea slug); no user-facing change
+  - simulation/* (opp_setup scenario, sim.enable_flag step, conftest, test_scenarios) - local dev-data tooling, not a user-facing change
+  - flags/flag_names.py - registers the LEARN_LESS_OPPORTUNITIES flag name; no behaviour on its own
+  - "Out of scope per the PR: mobile and data-export APIs return learn_app: null and start_learn_app 500s for learn-less opportunities (future tickets); not tested here"
