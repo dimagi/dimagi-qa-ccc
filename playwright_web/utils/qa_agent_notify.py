@@ -180,6 +180,14 @@ class Sheets:
         return len(updates), len(appends)
 
 
+EMAIL_SUBJECT_PREFIX = "[QA Agent] New test cases for review"
+
+
+def email_subject(connect_pr):
+    """Fixed start so the emails are easy to filter; the PR title is in the body."""
+    return f"{EMAIL_SUBJECT_PREFIX} - Connect PR #{connect_pr}"
+
+
 def email_body(pending, connect_pr, qa_pr_url, sheet_links):
     e = html.escape
     cases = pending.get("new_cases") or []
@@ -264,7 +272,7 @@ def main(argv=None):
         elif not (os.environ.get("SMTP_USERNAME") and os.environ.get("SMTP_PASSWORD")):
             print("::notice::Email not configured (SMTP_USERNAME, SMTP_PASSWORD); skipping.")
         else:
-            subject = f"QA agent: new QA PR for Connect PR #{args.connect_pr} - {text(pending.get('title'))}"[:200]
+            subject = email_subject(args.connect_pr)
             try:
                 body = email_body(pending, args.connect_pr, args.qa_pr_url, sheet_links)
                 with_retries(lambda: send_email(subject, body, os.environ["SMTP_USERNAME"],

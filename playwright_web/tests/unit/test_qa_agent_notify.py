@@ -1,5 +1,6 @@
-from utils.qa_agent_notify import (AGENT_COLUMNS, HEADER, case_rows, email_body, load_pending,
-                                   mobile_tabs, plan_upsert, text)
+from utils.qa_agent_notify import (AGENT_COLUMNS, HEADER, TAB, Sheets, add_tab_requests, case_rows,
+                                   email_body, email_subject, load_pending, mobile_tabs, plan_upsert,
+                                   text, with_retries)
 
 PENDING = {
     "connect_pr": 1888,
@@ -67,8 +68,6 @@ def test_load_pending_rejects_non_mapping(tmp_path):
 
 # --- retries and tab creation ------------------------------------------------
 
-from utils.qa_agent_notify import TAB, Sheets, add_tab_requests, with_retries  # noqa: E402
-
 
 def test_retries_until_the_send_works():
     calls, waits = [], []
@@ -133,3 +132,7 @@ def test_other_tab_errors_still_fail():
     except RuntimeError:
         return
     raise AssertionError("expected a permission error to be raised")
+
+
+def test_subject_is_fixed_apart_from_the_pr_number():
+    assert email_subject(1871) == "[QA Agent] New test cases for review - Connect PR #1871"
