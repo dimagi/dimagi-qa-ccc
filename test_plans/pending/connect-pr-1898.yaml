@@ -1,0 +1,113 @@
+connect_pr: 1898
+title: Apply product feedback to solicitation applications and row menu
+jira: []                   # no Jira key in the PR title, body or branch
+epic: null
+feature_plan: null         # no test_plans/features/*.yaml exists for solicitations
+classification: feature
+qa_plan_from_pr: |
+  No QA ticket needed, tested manually on local.
+
+# Scenario A: no existing script is affected.
+# The impact check reports no locator anchors disappear in this diff. Reading the diff
+# confirms it: the changes are all on the received-applications ("Applications") review
+# page and the solicitation row-actions menu, neither of which any Playwright test or
+# page object covers. The two changed on-screen strings (the scheduled-publish banner and
+# the "Move back to edit" -> "Move back to draft" button) are not asserted anywhere in
+# the suite. test_solicitations_06's "newest first" check (test_solicitations.py:350) is
+# the *solicitation* list (SolicitationTable), which this PR does not reorder; only the
+# applications list changes from newest-first to under-review-first. So nothing is copied
+# or edited.
+updated_scripts: []
+
+# Scenario B: new behaviour, none of it covered by an existing script.
+# This PR is product-feedback follow-up to PR #1875 (bulk shortlist/unshortlist/reject);
+# its pending file test_plans/pending/connect-pr-1875.yaml is still open. These cases are
+# the deltas 1898 adds on top of it and are kept separate (each PR gets its own file).
+# Like 1875, the Applications cases need seeded under_review applications (nothing in the
+# suite moves an application to under_review) and a new Applications page object, so they
+# are left `candidate`. The row-menu and scheduled-publish cases need a row-actions-menu
+# page object and a scheduled solicitation (the suite only builds draft/active ones), so
+# they are `candidate` too. plan_tab Solicitations already exists in CCC_Web_Platform_MTP.xlsx.
+new_cases:
+  - id: TC-SOLICITATIONS-NEW-1
+    plan_tab: Solicitations
+    description: Applications list is ordered under-review-first, then most recently submitted
+    steps:
+      - Open the Applications page for a PM org with applications in a mix of statuses
+        (under_review, submitted, awarded, rejected) and varied submitted dates
+      - Read the row order top to bottom, and page through if there is more than one page
+    expected: >-
+      Every `under_review` application comes before every other status, regardless of its
+      submitted date; within each group the most recently submitted is first (nulls last),
+      with pk breaking ties so a row never moves between pages. (Replaces the previous
+      plain newest-first order.)
+    automation: candidate    # needs seeded under_review data and a new Applications page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-2
+    plan_tab: Solicitations
+    description: The Shortlisted column shows a star icon instead of Yes/No text, with an accessible label
+    steps:
+      - Open the Applications page with at least one shortlisted and one not-shortlisted application
+      - Inspect the Shortlisted column cell for each, including with a screen reader / the accessible name
+      - Sort the table by the Shortlisted column
+    expected: >-
+      A shortlisted row shows a filled purple star (fa-solid fa-star, brand deep purple) with the
+      screen-reader-only text "Shortlisted"; a not-shortlisted row shows an outline grey star
+      (fa-regular fa-star) with the screen-reader-only text "Not shortlisted". The star icon itself
+      is aria-hidden. The column still sorts by shortlisted (then pk).
+    automation: candidate    # needs seeded applications and a new Applications page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-3
+    plan_tab: Solicitations
+    description: Shortlist and Unshortlist bulk actions now ask for confirmation, like Reject
+    steps:
+      - On the Applications page tick one or more under-review applications and click Shortlist;
+        read the confirmation modal, then confirm
+      - Repeat with Unshortlist, and separately with Reject
+    expected: >-
+      Shortlist opens a confirm modal titled "Shortlist applications" reading "Shortlist N application(s)?
+      Each newly shortlisted applicant is emailed to say so." with a plain (non-red) "Shortlist" confirm
+      button. Unshortlist opens "Remove from shortlist" / "Take N application(s) off the shortlist? Each
+      applicant taken off is emailed to say so." with an "Unshortlist" button. Reject still opens "Reject
+      applications" / "Reject N application(s)? ..." with a red "Reject" button. The count N matches the
+      number of ticked rows. The action runs only after the modal is confirmed; cancelling changes nothing
+      and sends no email.
+    automation: candidate    # needs seeded under_review data and a new Applications page object
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-4
+    plan_tab: Solicitations
+    description: The solicitation row-actions menu offers "Invite Organizations" for scheduled and active solicitations only
+    steps:
+      - On the Solicitations list open the row-actions menu for a solicitation in each status
+        (draft, scheduled, active, closed, cancelled)
+      - Note the menu items and which ones navigate to their own page versus open in the list modal
+    expected: >-
+      "Invite Organizations" appears for scheduled and active solicitations only (draft, closed and
+      cancelled do not get it - same condition as the Invited column link). Full menus - draft:
+      Manage Review Team, Cancel; scheduled: Invite Organizations, Manage Review Team; active: Invite
+      Organizations, Manage Review Team, Close, Cancel; closed: Manage Review Team; cancelled: none.
+      Invite Organizations and Manage Review Team navigate to their own pages (they opt out of the
+      menu's hx-boost); Close and Cancel load their form into the list page's modal.
+    automation: candidate    # needs a row-actions-menu page object and a scheduled solicitation to set up
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-5
+    plan_tab: Solicitations
+    description: A scheduled solicitation's publish page shows the move-back-to-draft guidance and renamed button
+    steps:
+      - Create and schedule a solicitation (go-live date in the future) and open its Review & publish page
+      - Read the scheduled banner and the secondary button next to Publish
+    expected: >-
+      The banner reads "Scheduled to go live on <date>. To make changes, move this solicitation back to
+      draft. You can do this until it goes live." (the old "Turn off Schedule to publish it now." wording
+      is gone). The button that unschedules is labelled "Move back to draft" (renamed from "Move back to
+      edit").
+    automation: candidate    # the suite builds draft/active solicitations only; needs scheduled-solicitation setup
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/solicitation/tests/{test_applications.py,test_views.py}, the PR's own Django unit tests
