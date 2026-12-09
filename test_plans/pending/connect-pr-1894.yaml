@@ -37,9 +37,9 @@ new_cases:
     plan_tab: Connect workers page
     description: Bulk-suspend workers through the API as a program-manager admin
     steps:
-      - As a program-manager admin of the opportunity, POST to
+      - 'As a program-manager admin of the opportunity, POST to
         /api/opportunities/<opportunity_uuid>/workers/suspend/ with
-        {"usernames": [worker_a, worker_b], "reason": "fraud"} (1-100 usernames).
+        {"usernames": [worker_a, worker_b], "reason": "fraud"} (1-100 usernames).'
       - Open the opportunity's Connect workers page and look up each worker's status.
     expected: >-
       200 whose body is the list of usernames suspended ([worker_a, worker_b]). Both workers show
@@ -52,8 +52,8 @@ new_cases:
     plan_tab: Connect workers page
     description: Bulk-unsuspend workers through the API as a program-manager admin
     steps:
-      - For two currently-suspended workers, POST to
-        /api/opportunities/<opportunity_uuid>/workers/unsuspend/ with {"usernames": [worker_a, worker_b]}.
+      - 'For two currently-suspended workers, POST to
+        /api/opportunities/<opportunity_uuid>/workers/unsuspend/ with {"usernames": [worker_a, worker_b]}.'
       - Open the Connect workers page and look up each worker's status.
     expected: >-
       200 whose body lists the usernames unsuspended. Both workers are no longer suspended (suspendable
@@ -66,7 +66,7 @@ new_cases:
     plan_tab: Connect workers page
     description: reason is optional on suspend
     steps:
-      - POST to the suspend endpoint with {"usernames": [worker_a]} and no reason field.
+      - 'POST to the suspend endpoint with {"usernames": [worker_a]} and no reason field.'
     expected: 200 returning [worker_a]; the worker is suspended with an empty reason.
     automation: candidate
     test: null
@@ -75,8 +75,8 @@ new_cases:
     plan_tab: Connect workers page
     description: An unknown or foreign username fails the whole batch (all-or-nothing)
     steps:
-      - POST to the suspend endpoint with {"usernames": [worker_a, "nobody", worker_on_another_opp]},
-        where worker_a is a worker on this opportunity.
+      - 'POST to the suspend endpoint with {"usernames": [worker_a, "nobody", worker_on_another_opp]},
+        where worker_a is a worker on this opportunity.'
       - Re-check worker_a's status on the Connect workers page.
     expected: >-
       400 whose body lists the usernames that are not workers on this opportunity
@@ -89,8 +89,8 @@ new_cases:
     plan_tab: Connect workers page
     description: Suspending an already-suspended worker keeps the original reason and date
     steps:
-      - For a worker already suspended with reason "old", POST to the suspend endpoint with
-        {"usernames": [worker_a], "reason": "new"}.
+      - 'For a worker already suspended with reason "old", POST to the suspend endpoint with
+        {"usernames": [worker_a], "reason": "new"}.'
       - Inspect the worker's suspension reason and date.
     expected: >-
       200 returning [worker_a], but the worker's suspension reason stays "old" and the suspension date
@@ -126,7 +126,7 @@ new_cases:
     plan_tab: Connect workers page
     description: Payload limits are enforced (empty list, over 100 usernames, reason over 300 chars)
     steps:
-      - POST to the suspend endpoint with {"usernames": []}.
+      - 'POST to the suspend endpoint with {"usernames": []}.'
       - POST with 101 usernames.
       - POST with a valid username and a reason longer than 300 characters.
     expected: 400 for each; no worker is suspended.
@@ -137,7 +137,7 @@ new_cases:
     plan_tab: Connect workers page
     description: Duplicate usernames are de-duplicated
     steps:
-      - POST to the suspend endpoint with {"usernames": [worker_a, worker_a]}.
+      - 'POST to the suspend endpoint with {"usernames": [worker_a, worker_a]}.'
     expected: 200 returning a single [worker_a]; the worker is suspended once.
     automation: candidate
     test: null
