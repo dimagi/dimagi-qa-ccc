@@ -56,7 +56,8 @@ new_cases:
       The opportunity is created with no Learn app (learn_app is null); setup completes using only the
       Deliver app. No Learn app detail was asked for, and the opportunity gets no learning credential
       (its CredentialConfiguration has learn_level unset / None, delivery_level still applies).
-    automation: automatable    # needs the flag enabled for PM_Automation_01 and a toggle-off create flow + id_uses_learn_app locator
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag on for PM_Automation_01 (Django admin only)"
     test: null
     status: ""
   - id: TC-OPPORTUNITY-NEW-2
@@ -69,7 +70,8 @@ new_cases:
       The form is rejected and the empty Learn app fields report "This field is required" (the fields are
       not marked `required` in the HTML - the toggle controls them - but clean() requires them when the
       toggle is on). With the toggle on the form behaves exactly as today.
-    automation: automatable    # needs the flag enabled and the id_uses_learn_app locator
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag on for PM_Automation_01 (Django admin only)"
     test: null
     status: ""
   - id: TC-OPPORTUNITY-NEW-3
@@ -82,7 +84,8 @@ new_cases:
       Adding a Learn app sets learn_app and syncs its modules. Removing the Learn app sets learn_app to
       null and clears the learning credential (CredentialConfiguration.learn_level becomes None); the
       Deliver app, description and passing score behave correctly through both switches.
-    automation: automatable    # needs the flag enabled, an edit-page toggle method and the id_uses_learn_app locator
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag on for PM_Automation_01 (Django admin only)"
     test: null
     status: ""
   - id: TC-OPPORTUNITY-NEW-4
@@ -97,7 +100,8 @@ new_cases:
       cannot be changed after Connect Workers have joined." plus " You can still edit the learn app
       description and passing score." when the opportunity uses a Learn app. The description and passing
       score stay editable.
-    automation: automatable    # needs the flag enabled plus a seeded opportunity with a joined worker
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag on for PM_Automation_01 (Django admin only)"
     test: null
     status: ""
   - id: TC-OPPORTUNITY-NEW-5
@@ -111,7 +115,8 @@ new_cases:
       The form re-checks for joined workers on validation and rejects the change with the error "This
       field cannot be edited after Connect Workers have joined the opportunity." on the toggle; the Learn
       app is neither added nor removed.
-    automation: manual       # racing a worker-join against an open edit page is hard to stage reliably from the UI
+    automation: blocked
+    automation_note: "Needs a worker to join (OpportunityAccess) while the edit page is open, plus the flag on"
     test: null
     status: ""
   - id: TC-OPPORTUNITY-NEW-6
@@ -123,7 +128,8 @@ new_cases:
     expected: >-
       No "This opportunity uses a Learn app" toggle appears; the Apps card shows the Learn app fields as
       before and they behave as today. Creating and editing an opportunity is identical to pre-PR behaviour.
-    automation: automatable    # the current olp_setup create flow covers the flag-off create path; a focused check still needs the flag confirmed off
+    automation: automatable
+    automation_note: "Flag off is the default; the existing create/edit flow covers it, add a check that the toggle is absent"
     test: null
     status: ""
   - id: TC-OPPORTUNITY-NEW-7
@@ -136,7 +142,8 @@ new_cases:
     expected: >-
       The toggle still appears (off) so the opportunity stays editable and can be given a Learn app; it
       does not become stuck or error because the flag is now off.
-    automation: automatable    # needs the flag toggled on then off (admin-only) around a seeded learn-less opportunity
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag turned on then off (Django admin only)"
     test: null
     status: ""
   - id: TC-OPPORTUNITY-NEW-8
@@ -151,7 +158,8 @@ new_cases:
       shows 0 (not an error) because there are no learn modules. The app picker leaves out the apps the
       learn-less opportunity already uses (its Deliver app) and offers the rest. The API key can be
       replaced with only a Deliver app present, and the credentials section hides the Learn Level.
-    automation: automatable    # needs the flag and a seeded learn-less opportunity (ideally with a worker for the Learn tab)
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag on for PM_Automation_01 (Django admin only)"
     test: null
     status: ""
   - id: TC-OPPORTUNITY-NEW-9
@@ -163,7 +171,8 @@ new_cases:
     expected: >-
       A with-Learn-app opportunity shows the Learn Level credential, real module-completion percentages
       and its Learn app fields unchanged; nothing about its behaviour changes because of the feature.
-    automation: automatable    # covered in spirit by the existing OLP end-to-end flow (regression); a flag-on variant still needs the flag enabled
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag on for PM_Automation_01 (Django admin only)"
     test: null
     status: ""
 
