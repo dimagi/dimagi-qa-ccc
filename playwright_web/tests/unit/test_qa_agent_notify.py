@@ -1,6 +1,8 @@
-from utils.qa_agent_notify import (AGENT_COLUMNS, HEADER, TAB, Sheets, add_tab_requests, case_rows,
-                                   email_body, email_subject, load_pending, mobile_tabs, plan_upsert,
-                                   text, with_retries)
+from utils.qa_agent_notify import (AGENT_COLUMNS, HEADER, MARKER, TAB, Sheets, add_tab_requests,
+                                   automation_of, case_rows, column_letter, email_body,
+                                   email_subject, feature_writes, header_columns, id_scheme,
+                                   load_pending, mobile_tabs, plan_upsert, route_cases, text,
+                                   with_retries)
 
 PENDING = {
     "connect_pr": 1888,
@@ -140,8 +142,6 @@ def test_subject_is_fixed_apart_from_the_pr_number():
 
 # --- feature tabs ----------------------------------------------------------------
 
-from utils.qa_agent_notify import (MARKER, automation_of, column_letter, feature_writes,  # noqa: E402
-                                   header_columns, id_scheme, route_cases)
 
 WEB_TAB = [
     ["Test Case ID", "Description", "Steps", "Outcome", "Status (Pass/Fail)", "Ticket/ Bug", "Comments"],
@@ -248,3 +248,131 @@ def test_a_blank_comments_header_uses_the_column_after_ticket():
 def test_tagged_ids_keep_the_numbering_going():
     tab = WEB_TAB + [["Connect_worker_10 [QA Agent]", "Verify x"]]
     assert id_scheme(tab, 0, "Connect workers page") == ("Connect_worker_", 11, 2)
+
+
+# --- writing a feature tab -------------------------------------------------------
+
+class FakeTab(Sheets):
+    """One feature tab in memory. `on_write(fake)` runs after each new-rows write,
+    so a test can play a racing run."""
+
+    def __init__(self, values, on_write=None, fail_format=False, statuses=()):
+        self.values = [list(r) for r in values]
+        self.on_write, self.fail_format = on_write, fail_format
+        self.statuses = list(statuses)  # HTTP codes the next calls return before succeeding
+        self.batches, self.formatted, self.slept = [], [], []
+
+    def read(self, sheet_id, tab, cols="A:Z"):
+        return [list(r) for r in self.values]
+
+    def put(self, row, col, value):
+        while len(self.values) < row:
+            self.values.append([])
+        line = self.values[row - 1]
+        line.extend([""] * (col + 1 - len(line)))
+        line[col] = value
+
+    def write(self, sheet_id, cell_ref, rows, tab=TAB):
+        start = int(cell_ref[1:])
+        for offset, row in enumerate(rows):
+            for col, value in enumerate(row):
+                self.put(start + offset, col, value)
+        if self.on_write:
+            hook, self.on_write = self.on_write, None
+            hook(self)
+
+    def write_cells(self, sheet_id, tab, cells):
+        if cells:
+            self.batches.append(dict(cells))
+        for ref, value in cells.items():
+            self.put(int(ref[1:]), ord(ref[0]) - 65, value)
+
+    def call(self, method, url, **kwargs):
+        requests = kwargs.get("json", {}).get("requests", [])
+        pastes = [r["copyPaste"] for r in requests if "copyPaste" in r]
+        if pastes and self.fail_format:
+            raise RuntimeError("Sheets API POST: 400 copyPaste failed")
+        self.formatted += [p["destination"]["startRowIndex"] + 1 for p in pastes
+                           if p["pasteType"] == "PASTE_FORMAT"]
+        return {}
+
+
+def _ids(fake):
+    return [r[0] for r in fake.values if r and r[0]]
+
+
+def test_new_cases_are_appended_and_only_they_get_the_tab_format():
+    fake = FakeTab(WEB_TAB)
+    updated, added = fake.write_feature_tab("id", "Connect workers page", 1, CASES, 1894, "t",
+                                            sleep=lambda s: None)
+    assert (updated, added) == (0, 2)
+    assert _ids(fake)[-2:] == ["Connect_worker_10 [QA Agent]", "Connect_worker_11 [QA Agent]"]
+    assert fake.formatted == [6, 7]
+
+
+def test_rerun_updates_go_out_as_one_batch():
+    fake = FakeTab(WEB_TAB)
+    fake.write_feature_tab("id", "Connect workers page", 1, CASES, 1894, "t", sleep=lambda s: None)
+    changed = [dict(c, description=c["description"] + " (v2)") for c in CASES]
+    updated, added = fake.write_feature_tab("id", "Connect workers page", 1, changed, 1894, "t",
+                                            sleep=lambda s: None)
+    assert (updated, added) == (2, 0)
+    assert len(fake.batches) == 1 and len(fake.batches[0]) == 8  # 2 cases x 4 cells, one request
+    assert fake.values[5][1] == "Verify bulk suspend (v2)"
+
+
+def test_cases_overwritten_by_a_racing_run_are_added_again_with_fresh_ids():
+    other = [{"id": "TC-OTHER-NEW-1", "plan_tab": "Connect workers page", "description": "Other PR's case",
+              "steps": ["x"], "expected": "- y", "automation": "manual"}]
+
+    def racing_run(fake):  # read the tab before our write landed, so it writes over our rows
+        _, rows, _ = feature_writes(WEB_TAB, "Connect workers page", other, 1900, "o")
+        for col, value in enumerate(rows[0]):
+            fake.put(6, col, value)
+
+    fake = FakeTab(WEB_TAB, on_write=racing_run)
+    fake.write_feature_tab("id", "Connect workers page", 1, CASES, 1894, "t", sleep=lambda s: None)
+    comments = [r[6] for r in fake.values if len(r) > 6 and r[6].startswith(MARKER)]
+    assert sum("#1894 · TC-WORKER-NEW-1 " in c for c in comments) == 1
+    assert sum("#1894 · TC-WORKER-NEW-2 " in c for c in comments) == 1
+    assert sum("#1900 · TC-OTHER-NEW-1 " in c for c in comments) == 1
+    assert len(_ids(fake)) == len(set(_ids(fake)))  # no duplicate IDs
+
+
+def test_a_format_failure_after_writing_is_only_a_warning(capsys):
+    fake = FakeTab(WEB_TAB, fail_format=True)
+    assert fake.write_feature_tab("id", "Connect workers page", 1, CASES, 1894, "t",
+                                  sleep=lambda s: None) == (0, 2)
+    assert "copying the tab's format failed" in capsys.readouterr().out
+
+
+class FakeResponse:
+    def __init__(self, status):
+        self.status_code, self.text, self.content = status, "err", b""
+
+
+class FakeSession:
+    def __init__(self, statuses):
+        self.statuses = list(statuses)
+
+    def request(self, method, url, **kwargs):
+        return FakeResponse(self.statuses.pop(0))
+
+
+def test_quota_errors_are_retried():
+    sheets = Sheets.__new__(Sheets)
+    sheets.session = FakeSession([429, 503, 200])
+    waits = []
+    assert sheets.call("GET", "https://x", sleep=waits.append) == {}
+    assert waits == [15, 30]
+
+
+def test_other_errors_are_not_retried():
+    sheets = Sheets.__new__(Sheets)
+    sheets.session = FakeSession([403, 200])
+    try:
+        sheets.call("GET", "https://x", sleep=lambda s: None)
+    except RuntimeError as exc:
+        assert "403" in str(exc)
+        return
+    raise AssertionError("expected a 403 to be raised")

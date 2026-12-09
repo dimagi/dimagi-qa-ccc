@@ -221,6 +221,10 @@ def comment_for(connect_pr, case):
     return "\n".join(parts)
 
 
+def first_line(value):
+    return str(value).split("\n")[0]
+
+
 def cell(row, col):
     return str(row[col]) if col is not None and len(row) > col else ""
 
@@ -283,11 +287,24 @@ class Sheets:
             info, scopes=["https://www.googleapis.com/auth/spreadsheets"])
         self.session = AuthorizedSession(creds)
 
-    def call(self, method, url, **kwargs):
-        response = self.session.request(method, url, timeout=60, **kwargs)
-        if response.status_code >= 400:
-            raise RuntimeError(f"Sheets API {method} {url.split('?')[0]}: {response.status_code} {response.text[:300]}")
-        return response.json() if response.content else {}
+    # Google allows about 60 writes a minute per user, which a full sync can go over,
+    # so quota (429) and server (5xx) errors are retried with backoff.
+    RETRY_STATUSES = (429, 500, 502, 503, 504)
+    ATTEMPTS = 5
+
+    def call(self, method, url, sleep=None, **kwargs):
+        import time
+        sleep = sleep or time.sleep
+        for attempt in range(1, self.ATTEMPTS + 1):
+            response = self.session.request(method, url, timeout=60, **kwargs)
+            if response.status_code in self.RETRY_STATUSES and attempt < self.ATTEMPTS:
+                print(f"::warning::Sheets API {response.status_code}; retrying in {15 * attempt}s")
+                sleep(15 * attempt)
+                continue
+            if response.status_code >= 400:
+                raise RuntimeError(
+                    f"Sheets API {method} {url.split('?')[0]}: {response.status_code} {response.text[:300]}")
+            return response.json() if response.content else {}
 
     def tabs(self, sheet_id):
         """{tab title: tab id (gid)}."""
@@ -314,6 +331,13 @@ class Sheets:
         self.call("PUT", f"{SHEETS_API}/{sheet_id}/values/{rng}?valueInputOption=RAW",
                   json={"values": rows})
 
+    def write_cells(self, sheet_id, tab, cells):
+        """Write {"B7": value, ...} in one request: one write per tab, not one per cell."""
+        if cells:
+            self.call("POST", f"{SHEETS_API}/{sheet_id}/values:batchUpdate", json={
+                "valueInputOption": "RAW",
+                "data": [{"range": f"'{tab}'!{ref}", "values": [[value]]} for ref, value in cells.items()]})
+
     def append(self, sheet_id, rows):
         rng = quote(f"'{TAB}'!A1", safe="")
         self.call("POST", f"{SHEETS_API}/{sheet_id}/values/{rng}:append"
@@ -329,30 +353,77 @@ class Sheets:
             self.append(sheet_id, [row[:AGENT_COLUMNS] for row in appends])
         return len(updates), len(appends)
 
-    def write_feature_tab(self, sheet_id, tab, gid, cases, connect_pr, title):
-        values = self.read(sheet_id, tab)
-        updates, new_rows, width = feature_writes(values, tab, cases, connect_pr, title)
-        for number, cells in updates:
-            for col, value in cells.items():
-                self.write(sheet_id, f"{column_letter(col)}{number}", [[value]], tab=tab)
-        if new_rows:
-            start = len(values) + 1
-            header_row, _ = header_columns(values)
-            last_case = max((n for n, r in enumerate(values, 1)
-                             if n > header_row + 1 and r and str(r[0]).strip()), default=None)
+    # A run that loses a race with another run writing the same tab re-adds its cases.
+    WRITE_ATTEMPTS = 3
+
+    def write_feature_tab(self, sheet_id, tab, gid, cases, connect_pr, title, sleep=None):
+        """Write one PR's cases into a feature tab; returns (updated, added).
+
+        Two runs writing the same tab at once both append from the same last row, so
+        the later write overwrites the earlier one's new rows. After writing, the tab is
+        read again; any of this PR's cases whose Comments marker is missing is appended
+        again below the rows now there (with the next free ID), after a short random wait.
+        """
+        import random
+        import time
+        sleep = sleep or time.sleep
+        updated = added = 0
+        last_case, width, added_markers = None, 0, set()
+        for attempt in range(1, self.WRITE_ATTEMPTS + 1):
+            values = self.read(sheet_id, tab)
+            updates, new_rows, row_width = feature_writes(values, tab, cases, connect_pr, title)
+            width = max(width, row_width)
+            if attempt == 1:
+                header_row, _ = header_columns(values)
+                last_case = max((n for n, r in enumerate(values, 1)
+                                 if n > header_row + 1 and r and str(r[0]).strip()), default=None)
+                updated = len(updates)
+                self.write_cells(sheet_id, tab, {f"{column_letter(col)}{number}": value
+                                                 for number, cells in updates for col, value in cells.items()})
+            if not new_rows:
+                break
+            comments_col = header_columns(values)[1]["comments"]
+            added_markers |= {first_line(r[comments_col]) for r in new_rows}
+            if attempt > 1:
+                print(f"::warning::'{tab}': {len(new_rows)} case(s) were overwritten by another run; adding them again")
             # Grow the grid first so the new rows always fit.
-            requests = [{"appendDimension": {"sheetId": gid, "dimension": "ROWS", "length": len(new_rows)}}]
-            self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate", json={"requests": requests})
-            self.write(sheet_id, f"A{start}", new_rows, tab=tab)
-            if last_case:  # the tab's own look and Status dropdown, from its last case row
-                source = {"sheetId": gid, "startRowIndex": last_case - 1, "endRowIndex": last_case,
-                          "startColumnIndex": 0, "endColumnIndex": width}
-                target = {"sheetId": gid, "startRowIndex": start - 1, "endRowIndex": start - 1 + len(new_rows),
-                          "startColumnIndex": 0, "endColumnIndex": width}
-                self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate", json={"requests": [
-                    {"copyPaste": {"source": source, "destination": target, "pasteType": paste}}
-                    for paste in ("PASTE_FORMAT", "PASTE_DATA_VALIDATION")]})
-        return len(updates), sum(1 for r in new_rows if r[0])
+            self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate", json={"requests": [
+                {"appendDimension": {"sheetId": gid, "dimension": "ROWS", "length": len(new_rows)}}]})
+            self.write(sheet_id, f"A{len(values) + 1}", new_rows, tab=tab)
+            added += len(new_rows) if attempt == 1 else 0
+            if attempt < self.WRITE_ATTEMPTS:
+                sleep(random.uniform(3, 10))
+        else:
+            # The last attempt's rows were written but not yet re-checked. Warn rather
+            # than raise: raising would also copy the cases into the fallback tab, and a
+            # later run (or qa_agent_sheet_sync) adds whatever is still missing.
+            if feature_writes(self.read(sheet_id, tab), tab, cases, connect_pr, title)[1]:
+                print(f"::warning::'{tab}': another run kept overwriting this PR's cases; "
+                      "re-run qa_agent_sheet_sync for it")
+        # The cases are in the tab; formatting only tidies them, so a failure here is a
+        # warning (raising would copy the cases into the fallback tab as well).
+        if added and last_case:
+            try:
+                self.copy_case_format(sheet_id, tab, gid, last_case, width, added_markers)
+            except Exception as exc:
+                print(f"::warning::'{tab}': cases written, but copying the tab's format failed ({exc})")
+        return updated, added
+
+    def copy_case_format(self, sheet_id, tab, gid, source_row, width, markers):
+        """The tab's own look and Status dropdown, from its last case row before this run,
+        onto the rows this run added (found by their markers; older rows keep any
+        formatting QA has given them since)."""
+        values = self.read(sheet_id, tab)
+        _, cols = header_columns(values)
+        rows = [n for n, r in enumerate(values, 1)
+                if first_line(cell(r, cols.get("comments"))) in markers]
+        source = {"sheetId": gid, "startRowIndex": source_row - 1, "endRowIndex": source_row,
+                  "startColumnIndex": 0, "endColumnIndex": width}
+        self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate", json={"requests": [
+            {"copyPaste": {"source": source, "pasteType": paste, "destination": {
+                "sheetId": gid, "startRowIndex": n - 1, "endRowIndex": n,
+                "startColumnIndex": 0, "endColumnIndex": width}}}
+            for n in rows for paste in ("PASTE_FORMAT", "PASTE_DATA_VALIDATION")]})
 
 
 def route_cases(cases, tab_titles):
