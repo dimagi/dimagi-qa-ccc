@@ -25,20 +25,22 @@ updated_scripts: []
 new_cases:
   - id: TC-DRM-NEW-1
     plan_tab: Delivery Reminder Mails
+    feature_case: null
     description: Monthly delivery reminder email is no longer sent to NM/PM orgs with pending deliveries
     steps:
-      - On the deployed build, set up a non-test opportunity for an org whose members have emails
+      - On the deployed build, use an org whose members have emails
       - Leave a completed work in pending status with a pending worker visit (NM case), and/or a
         PM-managed opportunity with an approved visit whose review_status is pending (PM case)
       - Run / wait for the monthly schedule that previously fired this reminder (was the 25th)
     expected: >-
       No "Reminder: Please Review Pending Deliveries" email is delivered to the org members;
       the reminder flow no longer runs at all
-    automation: manual       # email delivery on a monthly schedule; not driven by the web suite
+    automation: manual       # only checkable by waiting for the 25th; NEW-2 covers the same removal directly
     test: null
     status: ""
   - id: TC-DRM-NEW-2
     plan_tab: Delivery Reminder Mails
+    feature_case: null
     description: The send_monthly_delivery_reminder periodic task is removed after deploy
     steps:
       - After the PR is deployed, open Django admin -> Periodic Tasks (django_celery_beat)
@@ -46,14 +48,18 @@ new_cases:
     expected: >-
       No such periodic task exists; Celery beat no longer schedules
       commcare_connect.program.tasks.send_monthly_delivery_reminder_email
-    automation: manual       # requires admin / celery-beat inspection, outside the web suite
+    automation: manual       # needs Django-admin access to Periodic Tasks, which QA logins may not have;
+                             # this is what migration program/0020 does
     test: null
     status: ""
   - id: TC-DRM-NEW-3
     plan_tab: Delivery Reminder Mails
+    feature_case: null
     description: Other program emails still send after the reminder task is removed (regression)
     steps:
       - Trigger the opportunity-created, opportunity-expiry-reminder and PM invoice-review-reminder flows
+      - Trigger a program invite (send_program_invite_email) and an invite application
+        (send_program_invite_applied_email); they use the same _get_membership_users_emails helper
     expected: >-
       Each of these program emails is still sent as before; removing the monthly reminder
       did not affect them (they share only unmodified helpers in program/tasks.py)
@@ -62,5 +68,17 @@ new_cases:
     status: ""
 
 skipped:
-  - program/migrations/0020_delete_monthly_delivery_reminder_periodic_task.py — the PR's own migration
   - program/tests/test_tasks.py, program/tests/test_email_notifications.py — removal of the reminder's own unit tests
+
+# Existing master-plan rows this PR makes obsolete: finalize mode sets their Status to N/A
+# with a comment naming the Connect PR, instead of leaving them to contradict TC-DRM-NEW-1.
+obsolete_rows:
+  - plan: CCC_Web_Platform_MTP.xlsx
+    plan_tab: Delivery Reminder Mails
+    rows: [Review mail_01, Review mail_02, Review mail_03, Review mail_04,
+           Review mail_05, Review mail_06, Review mail_07, Review mail_08]
+    reason: Connect PR #1890 removed the monthly delivery reminder email
+  - plan: automation sheet (Google Sheet)
+    rows: [GAP-MAIL-01, GAP-MAIL-02, GAP-MAIL-03, GAP-MAIL-04,
+           GAP-MAIL-05, GAP-MAIL-06, GAP-MAIL-07, GAP-MAIL-08]
+    reason: Same removal; not in this repo, so mark these by hand
