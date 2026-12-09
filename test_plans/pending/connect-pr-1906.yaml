@@ -1,0 +1,96 @@
+connect_pr: 1906
+title: limit solicitation management to PM orgs and split solicitation views
+jira: [CCCT-2620]
+epic: CCCT-2730            # CCCT-2620's parent epic ("Solicitation application")
+feature_plan: null        # no features/CCCT-2730.yaml exists yet (kickoff mode never run)
+classification: feature    # permission tightening (fix) + new ?next= redirect after org creation (feat)
+qa_plan_from_pr: |
+  1. As staff with all-org access, open a network manager org: "My solicitations" and "Applications" are hidden.
+  2. Open /register/organization/?next=/some/path/, create an org, and check you land on /some/path/.
+
+# Scenario A: nothing to update.
+# The one behaviour change is in is_user_pm_org_admin: it no longer short-circuits to
+# True on ALL_ORG_ACCESS, so staff with all-org access can no longer manage solicitations
+# or programs in orgs that are not program managers (nav items hidden; list/create/
+# received_applications URLs 404). This only affects an all-org-access *staff* login.
+# The shared automation account is member-based, not all-org-access (see
+# tests/test_opd_gaps.py:42 "any org it belongs to" and test_solicitations_02, which today
+# asserts a non-PM org shows no Solicitations item and 404s - behaviour that is identical
+# under the old and new code for a member/non-admin). So test_solicitations_02 is not
+# impacted and needs no copy.
+# The rest of the diff is a pure refactor: solicitation/views.py is split into a package
+# with the code moved, not changed (__init__ re-exports the same classes). The impact check
+# finds no locator anchors removed. applications_url now builds the received-applications
+# link via reverse(query=...) instead of f-string concatenation; for an integer
+# solicitation_id the URL is identical, and no script asserts that link. organization_create.html
+# only drops the form's explicit action="" (posts to the same URL).
+updated_scripts: []
+
+# Scenario B: new, user-facing behaviour no script covers. Neither can be automated with the
+# current suite: the restriction needs an all-org-access *staff* login (the shared account is a
+# plain org member), and the ?next= cases need the /register/organization/ flow, which has no
+# page object and creates probationary orgs that cannot be cleaned up. All marked candidate.
+new_cases:
+  - id: TC-SOL-NEW-1
+    plan_tab: Solicitations
+    description: All-org-access staff cannot manage solicitations in a non-program-manager org
+    steps:
+      - Sign in as a staff user that has all-organization access.
+      - Open a non-program-manager org's Connect pages (e.g. /a/<non-pm-org>/opportunity/).
+      - Check the sidebar, then request /a/<non-pm-org>/solicitations/, /solicitations/new/
+        and the received applications URL directly.
+    expected: >-
+      "My solicitations" and "Applications" are not in the sidebar, and the solicitation list,
+      create and received-applications URLs all return 404 - all-org access alone no longer
+      grants solicitation management in a non-PM org.
+    automation: candidate    # needs an all-org-access staff login; the shared account is member-based
+    test: null
+    status: ""
+  - id: TC-SOL-NEW-2
+    plan_tab: Solicitations
+    description: Regression - all-org-access staff still manage solicitations in a program-manager org
+    steps:
+      - Sign in as a staff user that has all-organization access (not an admin member of the org).
+      - Open a program-manager org and request /solicitations/, /solicitations/new/ and the
+        received applications URL.
+    expected: >-
+      "My solicitations" and "Applications" appear in the sidebar and all three pages load (200);
+      the fix limits all-org access in non-PM orgs only and does not over-restrict PM orgs.
+    automation: candidate    # needs an all-org-access staff login not configured in the suite
+    test: null
+    status: ""
+  - id: TC-SOL-NEW-3
+    plan_tab: Solicitations
+    description: Creating an org with a safe ?next= path returns the user to that path
+    steps:
+      - Sign in and open /register/organization/?next=/solicitations/apply/ (a path on this site).
+      - Fill in the organization name and submit.
+    expected: >-
+      The org is created and the user lands on /solicitations/apply/ (the next path), instead of the
+      usual opportunity list - this is what returns a new user to the solicitation application after
+      creating their org.
+    automation: candidate    # no org-registration page object; creates a probationary org (no cleanup)
+    test: null
+    status: ""
+  - id: TC-SOL-NEW-4
+    plan_tab: Solicitations
+    description: Creating an org ignores an unsafe or non-path ?next= and lands on the opportunity list
+    steps:
+      - Create an org via /register/organization/?next=<value> for each of an off-site URL
+        (https://example.com/), an empty value, a bare word (foo) and a fragment (#top).
+    expected: >-
+      In every case the user lands on the org's opportunity list (opportunity:list), not the ?next=
+      value - only a same-site path starting with "/" that passes the safe-redirect check is followed.
+    automation: candidate    # same org-registration setup as TC-SOL-NEW-3
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/solicitation/views.py split into a views/ package (applications.py,
+    management.py, marketplace.py, participants.py, reviews.py, __init__.py) - code moved, not
+    changed; __init__ re-exports the same view classes. No behaviour change.
+  - solicitation/tables.py applications_url - builds the received-applications link with
+    reverse(query=...) instead of string concatenation; identical URL for an integer solicitation_id.
+  - "organization/tests/test_permissions.py, organization/tests/test_views.py,
+    solicitation/tests/test_views.py - the PR's own Django unit tests for the permission change and
+    the ?next= redirect."
