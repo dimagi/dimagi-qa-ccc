@@ -43,7 +43,7 @@ new_cases:
       message "Shortlisted N application(s)." is shown; each affected applicant is emailed once
       with subject "Your application to <title> has been shortlisted". An already-shortlisted
       application in the selection is left unchanged and is not re-emailed.
-    automation: candidate    # needs CCCT-2625 (under_review data) and a new Applications page object
+    automation: automatable    # needs CCCT-2625 (under_review data) and a new Applications page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-2
@@ -57,7 +57,7 @@ new_cases:
       message "Removed N application(s) from the shortlist." is shown; each affected applicant is
       emailed once with subject "Update on your application to <title>". An application that was
       already off the shortlist is left unchanged and not re-emailed.
-    automation: candidate    # needs CCCT-2625 (under_review data) and a new Applications page object
+    automation: automatable    # needs CCCT-2625 (under_review data) and a new Applications page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-3
@@ -72,7 +72,7 @@ new_cases:
       (its reviews close because status is no longer `under_review`), a "Rejected N application(s)."
       message is shown, and each applicant is emailed once ("Update on your application to <title>").
       Cancelling the modal changes nothing and sends no email.
-    automation: candidate    # needs CCCT-2625 (under_review data) and a new Applications page object
+    automation: automatable    # needs CCCT-2625 (under_review data) and a new Applications page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-4
@@ -85,7 +85,7 @@ new_cases:
       The select checkbox is enabled only on `under_review` rows and disabled on every other status.
       With no row ticked, all three bulk buttons (Shortlist, Unshortlist, Reject) are disabled; they
       enable once at least one row is selected.
-    automation: candidate    # buttons/checkboxes are testable without seeded data but need a new page object
+    automation: automatable    # buttons/checkboxes are testable without seeded data but need a new page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-5
@@ -97,7 +97,7 @@ new_cases:
     expected: >-
       The request is rejected with 400 Bad Request; no application in the batch changes and no email
       is sent (the valid under-review application is left untouched too).
-    automation: candidate    # raw request like the solicitation gap tests, but needs an under_review application id
+    automation: automatable    # raw request like the solicitation gap tests, but needs an under_review application id
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-6
@@ -109,7 +109,7 @@ new_cases:
     expected: >-
       For a non-PM user every endpoint is 404 and no application changes. A GET on a PM endpoint is
       405 (the views accept POST only).
-    automation: candidate    # automatable now via raw request/status helpers; needs a new page object for the endpoints
+    automation: automatable    # automatable now via raw request/status helpers; needs a new page object for the endpoints
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-7
@@ -121,7 +121,7 @@ new_cases:
     expected: >-
       The page redirects back to the same list URL, keeping the active filter and page (and the base
       list URL when no filter/page was set).
-    automation: candidate    # needs CCCT-2625 (under_review data) and a new Applications page object
+    automation: automatable    # needs CCCT-2625 (under_review data) and a new Applications page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-8
@@ -135,7 +135,7 @@ new_cases:
       the old inline row. The Status filter offers only response statuses (Submitted, Under review,
       Awarded, Rejected). A "Clear filters" link appears only when at least one filter is applied and
       returns to the unfiltered list.
-    automation: candidate    # automatable without seeded data but needs a new Applications page object
+    automation: automatable    # automatable without seeded data but needs a new Applications page object
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-9

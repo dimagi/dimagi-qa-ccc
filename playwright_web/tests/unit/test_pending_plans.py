@@ -18,7 +18,8 @@ from utils.qa_agent_notify import MOBILE_PLAN, load_pending
 PLANS = Path(__file__).resolve().parents[3] / "test_plans"
 PENDING_FILES = sorted((PLANS / "pending").glob("connect-pr-*.yaml"))
 WEB_PLAN = PLANS / "CCC_Web_Platform_MTP.xlsx"
-AUTOMATION = {"automated", "candidate", "manual"}
+# "candidate" is the old name for "automatable"; still read so older drafts load.
+AUTOMATION = {"automated", "automatable", "blocked", "manual", "candidate"}
 CASE_KEYS = ("id", "plan_tab", "description", "automation")
 
 
@@ -46,6 +47,8 @@ def test_pending_file_loads_with_the_expected_shape(path, plan_tabs):
         missing = [key for key in CASE_KEYS if not case.get(key)]
         assert not missing, f"{label}: missing {missing}"
         assert case["automation"] in AUTOMATION, f"{label}: automation {case['automation']!r}"
+        if case["automation"] == "blocked":
+            assert case.get("automation_note"), f"{label}: a blocked case needs an automation_note saying what unblocks it"
         # Finalize mode and the sheets both file a case under its plan_tab.
         assert case["plan_tab"].strip() in plan_tabs, (
             f"{label}: plan_tab {case['plan_tab']!r} is not a tab of either master test plan"

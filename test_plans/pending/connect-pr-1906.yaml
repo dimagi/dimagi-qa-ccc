@@ -43,7 +43,7 @@ new_cases:
       "My solicitations" and "Applications" are not in the sidebar, and the solicitation list,
       create and received-applications URLs all return 404 - all-org access alone no longer
       grants solicitation management in a non-PM org.
-    automation: candidate    # needs an all-org-access staff login; the shared account is member-based
+    automation: automatable    # needs an all-org-access staff login; the shared account is member-based
     test: null
     status: ""
   - id: TC-SOL-NEW-2
@@ -56,7 +56,7 @@ new_cases:
     expected: >-
       "My solicitations" and "Applications" appear in the sidebar and all three pages load (200);
       the fix limits all-org access in non-PM orgs only and does not over-restrict PM orgs.
-    automation: candidate    # needs an all-org-access staff login not configured in the suite
+    automation: automatable    # needs an all-org-access staff login not configured in the suite
     test: null
     status: ""
   - id: TC-SOL-NEW-3
@@ -69,7 +69,7 @@ new_cases:
       The org is created and the user lands on /solicitations/apply/ (the next path), instead of the
       usual opportunity list - this is what returns a new user to the solicitation application after
       creating their org.
-    automation: candidate    # no org-registration page object; creates a probationary org (no cleanup)
+    automation: automatable    # no org-registration page object; creates a probationary org (no cleanup)
     test: null
     status: ""
   - id: TC-SOL-NEW-4
@@ -81,7 +81,7 @@ new_cases:
     expected: >-
       In every case the user lands on the org's opportunity list (opportunity:list), not the ?next=
       value - only a same-site path starting with "/" that passes the safe-redirect check is followed.
-    automation: candidate    # same org-registration setup as TC-SOL-NEW-3
+    automation: automatable    # same org-registration setup as TC-SOL-NEW-3
     test: null
     status: ""
 

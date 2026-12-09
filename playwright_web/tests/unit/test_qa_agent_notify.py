@@ -53,7 +53,8 @@ def test_email_lists_manual_first_and_escapes_agent_text():
     body = email_body(pending, 1888, "https://qa/pr/145", [("web master plan", "https://sheet")])
     assert "<script>" not in body and "&lt;script&gt;" in body
     assert body.index("TC-NOTIF-NEW-1") < body.index("TC-MICRO-NEW-1")
-    assert "1 manual" in body and "1 candidate" in body
+    # the old "candidate" level is shown as "automatable"
+    assert "1 manual" in body and "1 automatable" in body
 
 
 def test_load_pending_rejects_non_mapping(tmp_path):
@@ -136,3 +137,95 @@ def test_other_tab_errors_still_fail():
 
 def test_subject_is_fixed_apart_from_the_pr_number():
     assert email_subject(1871) == "[QA Agent] New test cases for review - Connect PR #1871"
+
+# --- feature tabs ----------------------------------------------------------------
+
+from utils.qa_agent_notify import (MARKER, automation_of, column_letter, feature_writes,  # noqa: E402
+                                   header_columns, id_scheme, route_cases)
+
+WEB_TAB = [
+    ["Test Case ID", "Description", "Steps", "Outcome", "Status (Pass/Fail)", "Ticket/ Bug", "Comments"],
+    ["", "Module: Connect Workers tab"],
+    ["Connect_worker_01", "Verify the list", "1. Open", "- Listed", "Pass"],
+    ["", "Verify search (no id)", "", "- Found"],
+    ["Connect_worker_09", "Verify suspend", "1. Suspend", "- Suspended"],
+]
+CASES = [
+    {"id": "TC-WORKER-NEW-1", "plan_tab": "Connect workers page", "description": "Verify bulk suspend",
+     "steps": ["Select two workers", "Suspend"], "expected": "- Both suspended", "automation": "automatable",
+     "automation_note": "Needs a worker that can be suspended and restored"},
+    {"id": "TC-WORKER-NEW-2", "plan_tab": "Connect workers page", "description": "Verify the API scope",
+     "steps": ["Call the API"], "expected": "- 403", "automation": "blocked",
+     "automation_note": "Needs an OAuth token without the write scope"},
+]
+
+
+def test_header_and_columns_are_found_by_name():
+    row, cols = header_columns(WEB_TAB)
+    assert row == 0
+    assert cols == {"id": 0, "description": 1, "steps": 2, "outcome": 3, "comments": 6}
+
+
+def test_mobile_layout_maps_expected_outcome():
+    tab = [["Test Case ID", "Description", "Steps", "Expected Outcome", "Status (Pass/Fail)",
+            "Ticket/ Bug ID", "Comments", "Notes"]]
+    assert header_columns(tab)[1]["outcome"] == 3
+
+
+def test_ids_continue_the_tab_numbering():
+    assert id_scheme(WEB_TAB, 0, "Connect workers page") == ("Connect_worker_", 10, 2)
+
+
+def test_a_tab_without_ids_starts_from_its_name():
+    assert id_scheme([WEB_TAB[0]], 0, "Header Context Selector") == ("Header_Context_Selector_", 1, 2)
+
+
+def test_new_cases_get_a_section_row_real_ids_and_a_marker():
+    updates, rows, width = feature_writes(WEB_TAB, "Connect workers page", CASES, 1894, "Bulk suspend")
+    assert updates == [] and width == 7
+    assert rows[0][1] == "QA Agent - Connect PR #1894: Bulk suspend" and rows[0][0] == ""
+    assert [r[0] for r in rows[1:]] == ["Connect_worker_10", "Connect_worker_11"]
+    first = rows[1]
+    assert first[2] == "1. Select two workers\n2. Suspend" and first[3] == "- Both suspended"
+    assert first[4] == "" and first[5] == ""  # Status and Ticket/ Bug are QA's
+    assert first[6].startswith(f"{MARKER} · Connect PR #1894 · TC-WORKER-NEW-1 · automatable")
+    assert "Needs a worker" in first[6]
+
+
+def test_a_rerun_updates_its_own_rows_and_keeps_status_and_id():
+    _, rows, _ = feature_writes(WEB_TAB, "Connect workers page", CASES, 1894, "Bulk suspend")
+    tab = WEB_TAB + rows
+    tab[-2][4] = "Fail"  # QA ran it
+    changed = [dict(CASES[0], description="Verify bulk suspend (reworded)"), CASES[1],
+               {"id": "TC-WORKER-NEW-3", "plan_tab": "Connect workers page", "description": "Verify unsuspend",
+                "steps": ["Unsuspend"], "expected": "- Active", "automation": "manual",
+                "automation_note": "Push notification on a real device"}]
+    updates, new_rows, _ = feature_writes(tab, "Connect workers page", changed, 1894, "Bulk suspend")
+    assert [n for n, _ in updates] == [7, 8]
+    assert updates[0][1][1] == "Verify bulk suspend (reworded)"
+    assert all(4 not in cells and 0 not in cells for _, cells in updates)
+    assert [r[0] for r in new_rows] == ["Connect_worker_12"]  # no second section row
+
+
+def test_one_off_cases_and_unknown_tabs_go_to_the_fallback_tab():
+    cases = [CASES[0], dict(CASES[1], regression=False), dict(CASES[0], id="X", plan_tab="No such tab")]
+    by_tab, fallback = route_cases(cases, {"Connect workers page": 1, TAB: 2})
+    assert [c["id"] for c in by_tab["Connect workers page"]] == ["TC-WORKER-NEW-1"]
+    assert [c["id"] for c in fallback] == ["TC-WORKER-NEW-2", "X"]
+
+
+def test_a_tab_without_a_header_is_refused():
+    try:
+        feature_writes([["Notes"]], "Read Me", CASES, 1, "t")
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError")
+
+
+def test_legacy_candidate_reads_as_automatable():
+    assert automation_of({"automation": "candidate"}) == "automatable"
+    assert automation_of({"automation": "Blocked"}) == "blocked"
+
+
+def test_column_letters():
+    assert [column_letter(i) for i in (0, 6, 25, 26)] == ["A", "G", "Z", "AA"]

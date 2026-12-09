@@ -1,16 +1,19 @@
-"""Tell QA about a QA agent PR: email qa@dimagi.com and copy its cases to the master sheets.
+"""Tell QA about a QA agent PR: email qa@dimagi.com and add its cases to the master sheets.
 
 Run by qa_agent_from_pr.yaml's notify job after the QA PR is opened or updated:
 
     python -m utils.qa_agent_notify --pending <connect-pr-n.yaml> --connect-pr N \
         --qa-pr-url URL [--created] [--email] [--sheets]
 
-* --sheets: upserts every case into the "QA Agent Generated Testcases" tab of the web
-  or mobile master test plan (Google Sheets), chosen by the case's plan_tab. Rows are
-  keyed by Connect PR + case id; a re-run updates the agent's columns and never
-  touches the Status and QA Notes columns QA fills in.
-* --email: only for a newly created QA PR (--created). Lists the cases, with the
-  manual and candidate ones first, since nothing else alerts anyone to them.
+* --sheets: writes each case into its own feature tab (its plan_tab) of the web or
+  mobile master test plan (Google Sheets), in that tab's columns and ID scheme, under a
+  "QA Agent - Connect PR #N" section row, copying the tab's formatting and Status
+  dropdown. A marker in the Comments cell keys each row to Connect PR + case id, so a
+  re-run updates the agent's text and never touches Status, Ticket/ Bug or the ID.
+  Cases marked `regression: false` (one-off checks) and cases whose tab the sheet
+  doesn't have go to the "QA Agent Generated Testcases" tab instead.
+* --email: only for a newly created QA PR (--created). Lists the cases, manual and
+  blocked first, since nothing else alerts anyone to them.
 
 The pending file is written by the agent from untrusted PR text, so it is only read
 as data: YAML safe_load, HTML-escaped in the email, and written to the sheet as RAW
@@ -24,11 +27,13 @@ import argparse
 import html
 import json
 import os
+import re
 import smtplib
 import sys
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from pathlib import Path
+from urllib.parse import quote
 
 import yaml
 
@@ -44,6 +49,19 @@ SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
 TAB_SHEET_ID = 947310
 EMAIL_ATTEMPTS = 3
 EMAIL_RETRY_SECONDS = 30
+
+# How a case can be tested. `candidate` is the old name for `automatable`.
+AUTOMATION_LEVELS = ("automated", "automatable", "blocked", "manual")
+LEGACY_AUTOMATION = {"candidate": "automatable"}
+# Feature-tab header cells, matched case-insensitively by how they start.
+COLUMN_NAMES = {
+    "id": ("test case id",),
+    "description": ("description",),
+    "steps": ("steps",),
+    "outcome": ("outcome", "expected outcome", "expected"),
+    "comments": ("comments",),
+}
+MARKER = "QA Agent draft"
 
 
 def add_tab_requests(sheet_tab_id):
@@ -97,22 +115,41 @@ def text(value):
     return str(value).strip()
 
 
-def case_rows(pending, connect_pr, qa_pr_url, mobile, now=None):
-    """{"web": [row, ...], "mobile": [...]} for the pending file's new_cases."""
-    now = now or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
-    jira = ", ".join(pending.get("jira") or [])
-    rows = {"web": [], "mobile": []}
+def automation_of(case):
+    level = text(case.get("automation")).lower()
+    return LEGACY_AUTOMATION.get(level, level)
+
+
+def is_regression(case):
+    """One-off checks (`regression: false`) stay out of the feature tabs."""
+    return case.get("regression", True) is not False
+
+
+def split_cases(pending, mobile):
+    """{"web": [case, ...], "mobile": [...]} for the pending file's new_cases."""
+    split = {"web": [], "mobile": []}
     for case in pending.get("new_cases") or []:
-        plan_tab = text(case.get("plan_tab"))
-        row = [f"#{connect_pr}", text(case.get("id")), plan_tab, text(case.get("description")),
-               text(case.get("steps")), text(case.get("expected")), text(case.get("automation")),
-               text(case.get("test")), jira, qa_pr_url, now]
-        rows["mobile" if plan_tab in mobile else "web"].append(row)
-    return rows
+        split["mobile" if text(case.get("plan_tab")) in mobile else "web"].append(case)
+    return split
+
+
+def fallback_rows(cases, pending, connect_pr, qa_pr_url, now):
+    """Rows in the fallback tab's layout (HEADER), agent columns only."""
+    jira = ", ".join(pending.get("jira") or [])
+    return [[f"#{connect_pr}", text(c.get("id")), text(c.get("plan_tab")), text(c.get("description")),
+             text(c.get("steps")), text(c.get("expected")), automation_of(c), text(c.get("test")),
+             jira, qa_pr_url, now] for c in cases]
+
+
+def case_rows(pending, connect_pr, qa_pr_url, mobile, now=None):
+    """{"web": [row, ...], "mobile": [...]} in the fallback tab's layout."""
+    now = now or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+    return {kind: fallback_rows(cases, pending, connect_pr, qa_pr_url, now)
+            for kind, cases in split_cases(pending, mobile).items()}
 
 
 def plan_upsert(existing, rows):
-    """Split rows into updates of existing sheet rows and appends.
+    """Split fallback-tab rows into updates of existing sheet rows and appends.
 
     existing: the tab's values (header first). Returns (updates, appends), where
     updates is [(sheet row number, row)] and each row holds only the agent's columns.
@@ -126,6 +163,111 @@ def plan_upsert(existing, rows):
         else:
             appends.append(row)
     return updates, appends
+
+
+# --- feature tabs -----------------------------------------------------------------
+
+
+def header_columns(values):
+    """(header row index, {key: column index}) for a feature tab, or (None, {}) if the
+    tab has no "Test Case ID" header in its first five rows."""
+    for row_index, row in enumerate(values[:5]):
+        cells = [str(c).strip().lower() for c in row]
+        if cells and cells[0].startswith("test case id"):
+            columns = {}
+            for key, names in COLUMN_NAMES.items():
+                for col, cell in enumerate(cells):
+                    if key not in columns and any(cell.startswith(name) for name in names):
+                        columns[key] = col
+            return row_index, columns
+    return None, {}
+
+
+def id_scheme(values, header_row, tab):
+    """(prefix, next number, width) continuing the tab's own ids, e.g. ("Connect_worker_", 34, 2).
+
+    Uses the prefix of the last numbered id in column A. A tab with none starts a
+    scheme from its name, e.g. "Header Context Selector" -> Header_Context_Selector_01.
+    """
+    ids = [str(r[0]).strip() for r in values[header_row + 1:] if r and str(r[0]).strip()]
+    numbered = [m for m in (re.match(r"^(.*?)(\d+)$", i) for i in ids) if m]
+    if not numbered:
+        return re.sub(r"\W+", "_", tab).strip("_") + "_", 1, 2
+    prefix = numbered[-1].group(1)
+    same = [m for m in numbered if m.group(1) == prefix]
+    width = max(len(m.group(2)) for m in same)
+    return prefix, max(int(m.group(2)) for m in same) + 1, width
+
+
+def marker_key(connect_pr, case_id):
+    return f"{MARKER} · Connect PR #{connect_pr} · {case_id} ·"
+
+
+def comment_for(connect_pr, case):
+    """Comments cell: the marker re-runs match on, then how the case can be tested."""
+    parts = [f"{marker_key(connect_pr, text(case.get('id')))} {automation_of(case)}"]
+    if text(case.get("automation_note")):
+        parts.append(text(case.get("automation_note")))
+    if text(case.get("test")):
+        parts.append(f"Script: {text(case.get('test'))}")
+    return "\n".join(parts)
+
+
+def cell(row, col):
+    return str(row[col]) if col is not None and len(row) > col else ""
+
+
+def feature_writes(values, tab, cases, connect_pr, title):
+    """Plan the writes for one feature tab.
+
+    Returns (updates, new_rows, width): updates is [(sheet row number, {column: value})]
+    for cases this PR already wrote (found by the Comments marker; only Description,
+    Steps, Outcome and Comments are rewritten, never the ID, Status or Ticket/ Bug),
+    new_rows is the rows to append below the tab's last row (a section row first if
+    this PR has no rows in the tab yet), and width is the number of columns they span.
+    """
+    header_row, cols = header_columns(values)
+    if header_row is None or not {"id", "description", "comments"} <= cols.keys():
+        raise ValueError(f"tab '{tab}' has no recognisable header row")
+    width = max(len(values[header_row]), max(cols.values()) + 1)
+    pr_rows = {number: cell(row, cols["comments"]) for number, row in enumerate(values, 1)
+               if f"{MARKER} · Connect PR #{connect_pr} ·" in cell(row, cols["comments"])}
+    prefix, number, digits = id_scheme(values, header_row, tab)
+
+    def content(case):
+        return {col: value for col, value in (
+            (cols["description"], text(case.get("description"))),
+            (cols.get("steps"), text(case.get("steps"))),
+            (cols.get("outcome"), text(case.get("expected"))),
+            (cols["comments"], comment_for(connect_pr, case))) if col is not None}
+
+    updates, new_rows = [], []
+    for case in cases:
+        key = marker_key(connect_pr, text(case.get("id")))
+        row_number = next((n for n, comment in pr_rows.items() if key in comment), None)
+        if row_number:
+            updates.append((row_number, content(case)))
+            continue
+        if not new_rows and not pr_rows:
+            section = [""] * width
+            section[cols["description"]] = f"QA Agent - Connect PR #{connect_pr}: {title}"[:250]
+            new_rows.append(section)
+        row = [""] * width
+        row[cols["id"]] = f"{prefix}{str(number).zfill(digits)}"
+        number += 1
+        for col, value in content(case).items():
+            row[col] = value
+        new_rows.append(row)
+    return updates, new_rows, width
+
+
+def column_letter(index):
+    letters = ""
+    index += 1
+    while index:
+        index, rem = divmod(index - 1, 26)
+        letters = chr(65 + rem) + letters
+    return letters
 
 
 class Sheets:
@@ -143,10 +285,13 @@ class Sheets:
             raise RuntimeError(f"Sheets API {method} {url.split('?')[0]}: {response.status_code} {response.text[:300]}")
         return response.json() if response.content else {}
 
+    def tabs(self, sheet_id):
+        """{tab title: tab id (gid)}."""
+        meta = self.call("GET", f"{SHEETS_API}/{sheet_id}?fields=sheets.properties(title,sheetId)")
+        return {s["properties"]["title"]: s["properties"].get("sheetId") for s in meta.get("sheets", [])}
+
     def ensure_tab(self, sheet_id):
-        meta = self.call("GET", f"{SHEETS_API}/{sheet_id}?fields=sheets.properties.title")
-        titles = {s["properties"]["title"] for s in meta.get("sheets", [])}
-        if TAB not in titles:
+        if TAB not in self.tabs(sheet_id):
             try:
                 self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate",
                           json={"requests": add_tab_requests(TAB_SHEET_ID)})
@@ -156,29 +301,89 @@ class Sheets:
                 if "already exists" not in str(exc):
                     raise
 
-    def values(self, sheet_id):
-        rng = f"'{TAB}'!A:B"
-        return self.call("GET", f"{SHEETS_API}/{sheet_id}/values/{rng}").get("values", [[]])
+    def read(self, sheet_id, tab, cols="A:Z"):
+        rng = quote(f"'{tab}'!{cols}", safe="")
+        return self.call("GET", f"{SHEETS_API}/{sheet_id}/values/{rng}").get("values", [])
 
-    def write(self, sheet_id, cell, rows):
-        rng = f"'{TAB}'!{cell}"
+    def write(self, sheet_id, cell_ref, rows, tab=TAB):
+        rng = quote(f"'{tab}'!{cell_ref}", safe="")
         self.call("PUT", f"{SHEETS_API}/{sheet_id}/values/{rng}?valueInputOption=RAW",
                   json={"values": rows})
 
     def append(self, sheet_id, rows):
-        rng = f"'{TAB}'!A1"
+        rng = quote(f"'{TAB}'!A1", safe="")
         self.call("POST", f"{SHEETS_API}/{sheet_id}/values/{rng}:append"
                   "?valueInputOption=RAW&insertDataOption=INSERT_ROWS", json={"values": rows})
 
     def upsert(self, sheet_id, rows):
+        """Fallback tab: one row per case, keyed by Connect PR + case id."""
         self.ensure_tab(sheet_id)
-        updates, appends = plan_upsert(self.values(sheet_id), rows)
+        updates, appends = plan_upsert(self.read(sheet_id, TAB, "A:B") or [[]], rows)
         for number, row in updates:
             self.write(sheet_id, f"A{number}", [row[:AGENT_COLUMNS]])
         if appends:
             self.append(sheet_id, [row[:AGENT_COLUMNS] for row in appends])
         return len(updates), len(appends)
 
+    def write_feature_tab(self, sheet_id, tab, gid, cases, connect_pr, title):
+        values = self.read(sheet_id, tab)
+        updates, new_rows, width = feature_writes(values, tab, cases, connect_pr, title)
+        for number, cells in updates:
+            for col, value in cells.items():
+                self.write(sheet_id, f"{column_letter(col)}{number}", [[value]], tab=tab)
+        if new_rows:
+            start = len(values) + 1
+            header_row, _ = header_columns(values)
+            last_case = max((n for n, r in enumerate(values, 1)
+                             if n > header_row + 1 and r and str(r[0]).strip()), default=None)
+            # Grow the grid first so the new rows always fit.
+            requests = [{"appendDimension": {"sheetId": gid, "dimension": "ROWS", "length": len(new_rows)}}]
+            self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate", json={"requests": requests})
+            self.write(sheet_id, f"A{start}", new_rows, tab=tab)
+            if last_case:  # the tab's own look and Status dropdown, from its last case row
+                source = {"sheetId": gid, "startRowIndex": last_case - 1, "endRowIndex": last_case,
+                          "startColumnIndex": 0, "endColumnIndex": width}
+                target = {"sheetId": gid, "startRowIndex": start - 1, "endRowIndex": start - 1 + len(new_rows),
+                          "startColumnIndex": 0, "endColumnIndex": width}
+                self.call("POST", f"{SHEETS_API}/{sheet_id}:batchUpdate", json={"requests": [
+                    {"copyPaste": {"source": source, "destination": target, "pasteType": paste}}
+                    for paste in ("PASTE_FORMAT", "PASTE_DATA_VALIDATION")]})
+        return len(updates), sum(1 for r in new_rows if r[0])
+
+
+def route_cases(cases, tab_titles):
+    """({feature tab: [case, ...]}, [fallback case, ...])."""
+    by_tab, fallback = {}, []
+    for case in cases:
+        tab = text(case.get("plan_tab"))
+        if is_regression(case) and tab in tab_titles and tab != TAB:
+            by_tab.setdefault(tab, []).append(case)
+        else:
+            fallback.append(case)
+    return by_tab, fallback
+
+
+def write_cases(sheets, sheet_id, cases, pending, connect_pr, qa_pr_url, now):
+    """Each case into its feature tab; one-off cases and unknown tabs into TAB.
+    Returns report lines."""
+    tabs = sheets.tabs(sheet_id)
+    by_tab, fallback = route_cases(cases, tabs)
+    report = []
+    for tab, tab_cases in by_tab.items():
+        try:
+            updated, added = sheets.write_feature_tab(sheet_id, tab, tabs[tab], tab_cases, connect_pr,
+                                                      text(pending.get("title")))
+            report.append(f"'{tab}': {added} added, {updated} updated")
+        except Exception as exc:  # keep the cases: put them in the fallback tab instead
+            print(f"::warning::'{tab}': {exc}; using the '{TAB}' tab for its cases")
+            fallback.extend(tab_cases)
+    if fallback:
+        updated, added = sheets.upsert(sheet_id, fallback_rows(fallback, pending, connect_pr, qa_pr_url, now))
+        report.append(f"'{TAB}': {added} added, {updated} updated")
+    return report
+
+
+# --- email ------------------------------------------------------------------------
 
 EMAIL_SUBJECT_PREFIX = "[QA Agent] New test cases for review"
 
@@ -192,11 +397,11 @@ def email_body(pending, connect_pr, qa_pr_url, sheet_links):
     e = html.escape
     cases = pending.get("new_cases") or []
     updated = pending.get("updated_scripts") or []
-    order = {"manual": 0, "candidate": 1, "automated": 2}
-    cases = sorted(cases, key=lambda c: order.get(text(c.get("automation")), 3))
+    order = {"manual": 0, "blocked": 1, "automatable": 2, "automated": 3}
+    cases = sorted(cases, key=lambda c: order.get(automation_of(c), 4))
     counts = {}
     for case in cases:
-        counts[text(case.get("automation")) or "unset"] = counts.get(text(case.get("automation")) or "unset", 0) + 1
+        counts[automation_of(case) or "unset"] = counts.get(automation_of(case) or "unset", 0) + 1
     connect_url = f"https://github.com/dimagi/commcare-connect/pull/{connect_pr}"
     parts = [
         f"<h2>QA agent: Connect PR #{connect_pr}</h2>",
@@ -209,15 +414,18 @@ def email_body(pending, connect_pr, qa_pr_url, sheet_links):
     ]
     if cases:
         parts.append('<table border="1" cellpadding="4" cellspacing="0">'
-                     "<tr><th>Case</th><th>Automation</th><th>Plan tab</th><th>Description</th></tr>")
+                     "<tr><th>Case</th><th>Automation</th><th>Plan tab</th><th>Description</th>"
+                     "<th>Why / what unblocks it</th></tr>")
         for case in cases:
             parts.append(
-                f"<tr><td>{e(text(case.get('id')))}</td><td>{e(text(case.get('automation')))}</td>"
-                f"<td>{e(text(case.get('plan_tab')))}</td><td>{e(text(case.get('description')))}</td></tr>")
+                f"<tr><td>{e(text(case.get('id')))}</td><td>{e(automation_of(case))}</td>"
+                f"<td>{e(text(case.get('plan_tab')))}</td><td>{e(text(case.get('description')))}</td>"
+                f"<td>{e(text(case.get('automation_note')))}</td></tr>")
         parts.append("</table>")
-        parts.append("<p>Manual and candidate cases need QA to test them by hand until they are scripted.</p>")
+        parts.append("<p>Manual cases need a tester. Blocked cases need the setup in the last column "
+                     "first. Automatable cases can be scripted once someone picks them up.</p>")
     if sheet_links:
-        parts.append("<p>Also in the master plans' &quot;" + e(TAB) + "&quot; tab: "
+        parts.append("<p>Added to the master plans, each in its feature tab: "
                      + ", ".join(f'<a href="{e(url)}">{e(name)}</a>' for name, url in sheet_links) + "</p>")
     parts.append("<p>Sent by qa_agent_from_pr.yaml in dimagi-qa-ccc.</p>")
     return "\n".join(parts)
@@ -255,14 +463,15 @@ def main(argv=None):
         if not credentials or not all(sheet_ids.values()):
             print("::notice::Sheets not configured (GOOGLE_SHEETS_SA_JSON, WEB_SHEET_ID, MOBILE_SHEET_ID); skipping.")
         else:
-            rows = case_rows(pending, args.connect_pr, args.qa_pr_url, mobile_tabs())
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
             sheets = Sheets(credentials)
-            for kind, kind_rows in rows.items():
-                if not kind_rows:
+            for kind, cases in split_cases(pending, mobile_tabs()).items():
+                if not cases:
                     continue
                 try:
-                    updated, added = sheets.upsert(sheet_ids[kind], kind_rows)
-                    print(f"{kind} sheet: {added} case(s) added, {updated} updated in '{TAB}'.")
+                    report = write_cases(sheets, sheet_ids[kind], cases, pending, args.connect_pr,
+                                         args.qa_pr_url, now)
+                    print(f"{kind} sheet: " + "; ".join(report) + ".")
                 except Exception as exc:  # report and carry on with the email
                     problems.append(f"{kind} sheet: {exc}")
 

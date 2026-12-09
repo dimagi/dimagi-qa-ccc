@@ -109,7 +109,7 @@ new_cases:
     steps:
       - Export the opportunity data that includes the apps' install_url (data export / OpportunitySerializer)
     expected: The exported learn and deliver install_url each end with /media_profile.ccpr?latest=true.
-    automation: candidate     # automatable if a Connect opportunity-export flow is added; no page object today
+    automation: automatable     # automatable if a Connect opportunity-export flow is added; no page object today
     test: null
     status: ""
 

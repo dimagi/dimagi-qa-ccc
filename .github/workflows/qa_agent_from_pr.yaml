@@ -295,12 +295,12 @@ jobs:
           What the skill would run is already done for you:
           - Impact check output (step 2): $ctx/impact_check.md
           - Jira tickets with comments (step 1): $ctx/jira.md
-          - Master plan tab names (step 3, plan_tab): $ctx/plan_tabs.txt
-          Skip step 5's commands; the workflow runs the unit tests and collection on
+          - Master plan tab names (step 4, plan_tab): $ctx/plan_tabs.txt
+          Skip step 6's commands; the workflow runs the unit tests and collection on
           your changes afterwards.
 
           Do not commit, push or open a PR; the workflow does that. When you finish,
-          write the step-5 summary (Updated scripts, New test cases, and anything you
+          write the step-6 summary (Updated scripts, New test cases, and anything you
           could not check) to $RUNNER_TEMP/summary.md. If PR mode stops at step 1
           (including when the PR is internal-only), write the one-line reason to
           $RUNNER_TEMP/skip.txt and change no files.
@@ -458,6 +458,8 @@ jobs:
           HEAD_SHA: ${{ needs.agent.outputs.head }}
           TITLE: ${{ needs.agent.outputs.title }}
           EVENT: ${{ inputs.event }}
+          # QA reviewers requested on every new QA PR (GitHub logins, comma-separated).
+          QA_REVIEWERS: ${{ vars.QA_AGENT_REVIEWERS || 'kbo001,nsaxena03,akankshavarshney25' }}
         run: |
           git checkout -B "$BRANCH"
           git apply --index "$RUNNER_TEMP/out/agent.patch"
@@ -480,12 +482,18 @@ jobs:
             gh pr create --base main --head "$BRANCH" \
               --title "QA agent: Connect PR #$PR - $TITLE" --body-file "$RUNNER_TEMP/body.md"
             echo "created=true" >> "$GITHUB_OUTPUT"
+            # Requested one by one, so a reviewer GitHub refuses never stops the PR.
+            for reviewer in ${QA_REVIEWERS//,/ }; do
+              gh pr edit "$BRANCH" --add-reviewer "$reviewer" \
+                || echo "::warning::could not request a review from $reviewer"
+            done
           fi
           echo "url=$(gh pr view "$BRANCH" --json url -q .url)" >> "$GITHUB_OUTPUT"
 
   # Tells QA about the QA PR: an email to qa@dimagi.com when it is new (nothing else
-  # alerts anyone to its manual cases), and its cases upserted into the "QA Agent
-  # Generated Testcases" tab of the web or mobile master test plan sheet. Runs only
+  # alerts anyone to its manual cases), and its cases written into their feature tabs
+  # of the web or mobile master test plan sheet (one-off checks and tabs the sheet
+  # lacks go to the "QA Agent Generated Testcases" tab). Runs only
   # main's reviewed code; the agent's pending file is read from the pushed branch as
   # data. Each part skips with a notice until its secret or variables are set.
   notify:

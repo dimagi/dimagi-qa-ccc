@@ -151,19 +151,36 @@ have the PR yet:
 Record each one under `updated_scripts` in the pending file, with the reason and the
 master-plan row (`TC-...`) whose steps change.
 
-### Step 3: New cases (scenario B: behaviour no script covers)
+### Step 3: Scope the change (who and what it touches)
+
+Before writing cases, turn the diff into a bounded scope. Read the changed lines, not whole files; pull in one piece of context only when a changed line can't be understood without it.
+
+- **Audience and gates.** For each behaviour change, note who sees it: a waffle flag or switch, a role or permission, an organization type (PM, NM, LLO), or no gate (every user). Gated behaviour needs a case with the gate **on and off**. Off must show no change.
+- **Entry points.** The same behaviour may be reachable from the web UI, the API, the mobile app, a Celery task or an import. A change gated in the UI but not in the API is the highest-priority case.
+- **Data state.** New and existing records; an empty organization versus one with data. A migration touches every tenant regardless of flags, so give it a data-integrity case (`regression: false`).
+- **Undocumented changes.** A user-visible change the PR title, body and Jira ticket don't mention may be unintended: write a case for it and flag it in the summary. If a ticket's acceptance criterion has no matching change in the diff, say so.
+- **Out of scope.** List the adjacent areas this change does not touch and why, under `skipped`. A confident "safe to skip" list is as useful as the cases.
+
+### Step 4: New cases (scenario B: behaviour no script covers)
 
 - If the PR's epic has `test_plans/features/<EPIC-KEY>.yaml`, mark which of its cases this PR delivers (`delivered_by`), automate those, and add anything the plan missed to `new_cases`.
 - Otherwise classify the change (feature / bug fix; internal-only PRs stopped at step 1) and write cases as in release mode: happy path, regression around the change, edge cases.
 - `plan_tab` must be an existing tab of `CCC_Web_Platform_MTP.xlsx` or `CCC_Mobile_App_Regression_MTP.xlsx` (list them with openpyxl). Use placeholder ids `TC-<AREA>-NEW-<k>`; finalize mode assigns real numbers.
 - When the PR removes behaviour that master-plan rows still test, list those rows under `obsolete_rows` (see `test_plans/README.md`) so finalize marks them N/A instead of keeping cases that contradict the new ones.
-- Automate a case when it fits the existing page objects. Mark it `pending_prod(pr=<n>)`, set `automation: automated` and fill in `test`. Use `candidate` when automation is possible but needs new setup or data, and `manual` otherwise.
+- Automate a case when it fits the existing page objects. Mark it `pending_prod(pr=<n>)`, set `automation: automated` and fill in `test`.
+- For every other case, read each step and pick one level (table in `test_plans/README.md`). "Hard to automate" is not "cannot be automated":
+  - `automatable`: every step can be driven with what the suites already have (logins, seeded data, page objects, Maestro flows); it just isn't scripted yet.
+  - `blocked`: automatable in principle, but a step needs something missing: an API key or OAuth token, a flag only Django admin can set, a second org or role login, seed data no fixture provides, inbox access, a scheduled job that can't be triggered. `automation_note` must say what unblocks it.
+  - `manual`: only for steps that genuinely need a person or hardware: NFC, camera or biometrics, real SMS/OTP or push on a device, airplane mode on BrowserStack, a printer, a visual or accessibility judgement. Say why in `automation_note`.
+- Set `regression: false` on cases tied to this release only (migrations, "existing data after deploy", one-time smoke checks). Everything else is a lasting master-plan case and is written straight into its feature tab of the Google Sheet master.
+- Write each case the way the master sheet does, so it can sit in its feature tab unchanged: a "Verify ..." description, numbered steps with the sheet's navigation shorthand (`Navigate to opp dashboard >> ...`), and the outcome as "- " bullet lines. Use role-based accounts ("PM org admin", "NM admin", "PID user"), not seeded names, and keep PR numbers, dates and staging URLs out of the steps.
+- Aim for the fewest cases that still catch a regression in each distinct behaviour: fold small related checks together (8-12 cases is typical for a medium feature).
 
 Write `test_plans/pending/connect-pr-<n>.yaml` in the format from `test_plans/README.md`.
 A rerun for the same PR (reopened, or merged) updates this file and the existing copies; it
 does not create new ones.
 
-### Step 4: Code standards (QA reviews every agent PR against these)
+### Step 5: Code standards (QA reviews every agent PR against these)
 
 - No hardcoded test data in tests or page objects: values, expected strings and lists go in `test_data/web_test_data.yaml`.
 - No inline XPaths in page objects: locators live in `web_locators.yaml`, dynamic ones filled in with `.format()`. No absolute or positional XPaths.
@@ -171,7 +188,7 @@ does not create new ones.
 - A test that changes shared data restores it, or says in its docstring why it can't.
 - Short code comments, with no run ids or dates.
 
-### Step 5: Verify before handing over
+### Step 6: Verify before handing over
 
 ```
 cd playwright_web
@@ -198,7 +215,7 @@ Run by QA by hand when an epic for a new feature is ready for development. No Gi
 Input: one or more `test_plans/pending/connect-pr-<n>.yaml` files whose `status` fields QA has filled in.
 
 1. For each `updated_scripts` entry with a `master_plan_row`, update that row's steps and expected outcome in the right `.xlsx`.
-2. Append each `new_cases` entry to its `plan_tab`, continuing that tab's `TC-[AREA]-NNN` numbering. Write the real id back into any feature plan that references the case.
+2. Append each `new_cases` entry to its `plan_tab`. The notify job has already written regression cases into that tab of the Google Sheet master with a real id (its Comments cell starts "QA Agent draft · Connect PR #<n> · <case id>"): reuse that id in the `.xlsx`, so both masters agree, and continue the tab's numbering only for cases the sheet doesn't have. Write the real id back into any feature plan that references the case. Once QA has run a case, remove the "QA Agent draft" marker from its Comments cell in the sheet.
 3. For each `obsolete_rows` entry in a master `.xlsx`, set those rows' Status to `N/A` and add a comment naming the Connect PR and the reason. List entries for plans outside the repo in the report, for QA to mark by hand.
 4. Use openpyxl and keep the sheet's existing styles, column order and header row. Don't touch other tabs.
 5. Delete the processed pending file(s). Report which rows were added or changed, since the `.xlsx` diff can't be reviewed.
@@ -209,3 +226,6 @@ Input: one or more `test_plans/pending/connect-pr-<n>.yaml` files whose `status`
 - **Trusting the impact check alone.** It only sees locator anchors. Defaults, routes, permissions and asserted messages need reading the diff.
 - **Writing to the master `.xlsx` in PR mode.** Only finalize mode touches it.
 - **Using the legacy generator.** `ai_testcases/` targets the Selenium suite; PR mode writes Playwright tests.
+- **Calling a case manual because it is hard.** Manual is for hardware and human judgement only; missing setup is `blocked` with a note on what unblocks it.
+- **Testing a gated change only with the gate on.** Leakage to users without the flag is the most common regression.
+- **Putting one-off checks in the master plan.** Migrations and "after deploy" checks get `regression: false`.
