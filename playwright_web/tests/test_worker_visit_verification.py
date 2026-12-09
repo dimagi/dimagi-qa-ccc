@@ -598,6 +598,7 @@ def test_gap_w_40_verification_tab_set_by_mode_and_role(connect, test_data, conf
 
 
 @pytest.mark.consumes_seed_data
+@pytest.mark.replaced_by_pr(1896)
 @pytest.mark.xfail(
     reason="Single-visit Reject accepts an empty reason (Reject All doesn't). CI-1070: https://dimagi.atlassian.net/browse/CI-1070",
     strict=False,
@@ -608,6 +609,27 @@ def test_gap_w_42_reject_requires_reason(connect, test_data, config, review_pool
     Runs as the NM on the manual-review opp; skips until seeded or when no rejectable
     visit is present. (The 100-visit bulk cap needs >100 seeded visits and is not
     covered here.)"""
+    connect_page, _ = connect
+    data = review_pool
+    visits = _open_review_visits(connect_page, config, data, "nm")
+    blocked = visits.nm_reject_blocked_without_reason(data["rejected_status"])
+    if blocked is None:
+        skip_needs_data(
+            f"No rejectable visit for '{data['worker_name']}' - seed a pending visit "
+            "to cover the reject-requires-reason rule (GAP-SRC-W-42)."
+        )
+    assert blocked, "Reject was accepted with an empty reason - the reason should be mandatory"
+
+
+@pytest.mark.consumes_seed_data
+@pytest.mark.pending_prod(pr=1896)
+def test_gap_w_42_reject_requires_reason_pr1896(connect, test_data, config, review_pool):
+    """GAP-SRC-W-42 (partial), after Connect PR #1896 (CI-1070): the single-visit Reject
+    now requires a reason, so submitting the Reject modal with an empty reason is blocked
+    (client-side `required` on the textarea, and the server returns 400) and the visit
+    stays unreviewed. Copy of test_gap_w_42_reject_requires_reason without the pre-fix
+    xfail; runs only where PR #1896 is deployed. Runs as the NM on the manual-review opp;
+    skips until seeded or when no rejectable visit is present."""
     connect_page, _ = connect
     data = review_pool
     visits = _open_review_visits(connect_page, config, data, "nm")
