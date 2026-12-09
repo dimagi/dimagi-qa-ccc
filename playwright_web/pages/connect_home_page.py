@@ -87,12 +87,14 @@ class ConnectHomePage(BasePage):
         """PR 1899: a member of several organizations lands on a post-login picker instead of an
         opportunity page. Pick the first offered organization to get into the app; callers switch
         to the one they need with select_organization_from_list. A no-op without the picker."""
-        # The login-outcome wait already settled the page, so a short check adds no real delay
-        # on builds without the picker (the Opportunities link is up and the select is absent).
-        if not self.is_post_login_org_picker_shown(timeout=2000):
+        # No wait: the login has already waited for its outcome (Opportunities link or picker),
+        # so a login that never shows the picker (prod) pays nothing here.
+        if not self._locator(self.POST_LOGIN_ORG_SELECT).first.is_visible():
             return
         self._step("Post-login organization picker shown - selecting an organization to continue")
-        self._locator(self.POST_LOGIN_ORG_SELECT).select_option(index=1)  # index 0 is the empty prompt
+        # The first option that has a value, not a fixed index: don't rely on where the empty prompt sits.
+        first_org = self.page.locator(self.POST_LOGIN_ORG_OPTIONS).first.get_attribute("value")
+        self._locator(self.POST_LOGIN_ORG_SELECT).select_option(value=first_org)
         self.click(self.POST_LOGIN_ORG_CONTINUE)
         self.page.wait_for_url("**/opportunity/**")
 
