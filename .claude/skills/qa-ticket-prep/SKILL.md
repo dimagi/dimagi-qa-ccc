@@ -156,6 +156,7 @@ master-plan row (`TC-...`) whose steps change.
 - If the PR's epic has `test_plans/features/<EPIC-KEY>.yaml`, mark which of its cases this PR delivers (`delivered_by`), automate those, and add anything the plan missed to `new_cases`.
 - Otherwise classify the change (feature / bug fix; internal-only PRs stopped at step 1) and write cases as in release mode: happy path, regression around the change, edge cases.
 - `plan_tab` must be an existing tab of `CCC_Web_Platform_MTP.xlsx` or `CCC_Mobile_App_Regression_MTP.xlsx` (list them with openpyxl). Use placeholder ids `TC-<AREA>-NEW-<k>`; finalize mode assigns real numbers.
+- When the PR removes behaviour that master-plan rows still test, list those rows under `obsolete_rows` (see `test_plans/README.md`) so finalize marks them N/A instead of keeping cases that contradict the new ones.
 - Automate a case when it fits the existing page objects. Mark it `pending_prod(pr=<n>)`, set `automation: automated` and fill in `test`. Use `candidate` when automation is possible but needs new setup or data, and `manual` otherwise.
 
 Write `test_plans/pending/connect-pr-<n>.yaml` in the format from `test_plans/README.md`.
@@ -198,8 +199,9 @@ Input: one or more `test_plans/pending/connect-pr-<n>.yaml` files whose `status`
 
 1. For each `updated_scripts` entry with a `master_plan_row`, update that row's steps and expected outcome in the right `.xlsx`.
 2. Append each `new_cases` entry to its `plan_tab`, continuing that tab's `TC-[AREA]-NNN` numbering. Write the real id back into any feature plan that references the case.
-3. Use openpyxl and keep the sheet's existing styles, column order and header row. Don't touch other tabs.
-4. Delete the processed pending file(s). Report which rows were added or changed, since the `.xlsx` diff can't be reviewed.
+3. For each `obsolete_rows` entry in a master `.xlsx`, set those rows' Status to `N/A` and add a comment naming the Connect PR and the reason. List entries for plans outside the repo in the report, for QA to mark by hand.
+4. Use openpyxl and keep the sheet's existing styles, column order and header row. Don't touch other tabs.
+5. Delete the processed pending file(s). Report which rows were added or changed, since the `.xlsx` diff can't be reviewed.
 
 ## PR mode: common mistakes
 

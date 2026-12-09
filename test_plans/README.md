@@ -47,6 +47,14 @@ new_cases:
 
 skipped:                     # reviewed and deliberately not tested, with the reason
   - Dependency bump in pyproject.toml, no user-facing change
+
+# Optional: existing master-plan rows this PR makes obsolete (removed behaviour).
+# Finalize mode sets their Status to N/A with a comment naming the Connect PR.
+obsolete_rows:
+  - plan: CCC_Web_Platform_MTP.xlsx
+    plan_tab: Delivery Reminder Mails
+    rows: [Review mail_01, Review mail_02]
+    reason: Connect PR #1890 removed the monthly delivery reminder email
 ```
 
 Every test the agent adds or copies carries `@pytest.mark.pending_prod(pr=<n>)`, and
