@@ -1,0 +1,179 @@
+connect_pr: 1871
+title: "feat(form_receiver): exempt optional deliver units from visit limits"
+jira: [CI-1041, QA-8741]
+epic: QA-5137              # Connect (parent epic of the QA story QA-8741)
+feature_plan: null         # no test_plans/features/QA-5137.yaml exists
+classification: bug_fix    # CI-1041: visit limits were applied to optional deliver units too
+qa_plan_from_pr: |
+  https://dimagi.atlassian.net/jira/browse/QA-8741
+
+  Use a payment unit with required and optional deliver units and a small `max_daily`.
+  Submit deliveries with two optional visits each, and check that deliveries stop only
+  when a required unit reaches the limit.
+
+# Scenario A: no existing script is affected.
+# - The impact check reports no locator anchors disappear in this diff; no anchor text, id or
+#   class our locators key on is removed.
+# - The only web-UI change is new help text "Required deliver units only." added under the
+#   Max Total and Max Daily fields of the payment unit form (opportunity/forms/__init__.py
+#   help_texts). It is a brand-new string: no existing Playwright test asserts help text for
+#   id_max_total / id_max_daily, and the field ids, the required-deliver-units section id
+#   (div_id_required_deliver_units) and the form route (/payment_units/create) are unchanged,
+#   so create_payment_unit_in_connect_page and every test that uses it still run as before.
+# - The "Decrease Visits" validation change (opportunity/forms/__init__.py _get_completed_visits_map)
+#   now counts only non-optional deliver units and takes the busiest required unit per payment unit.
+#   The decrease-visits regression tests (test_opd_budget_mutations.test_opd_12_decrease_visits_proportional
+#   and test_opd_14_cannot_decrease_below_completed_or_zero) run on standard opportunities whose
+#   payment units have a single required deliver unit and no optional ones; for those the busiest-required
+#   count equals the old sum-over-all-units count, so their behaviour and messages are unchanged.
+# - The dashboard "daily limit used" change (worker_progress.py) only shifts the figure when a payment
+#   unit has optional deliver units with visits; no existing web test sets that up, so none is affected.
+# - The automation-API contract change (required_deliver_units now required -> 400, was 201) has no
+#   Playwright coverage; the suite drives no automation API.
+updated_scripts: []
+
+# Scenario B: new behaviour, none of it covered by an existing script.
+# The core fix lives in the form receiver and is observed from mobile deliveries, so most cases are
+# manual (or candidate where a web view can show the effect). The web-only pieces - the form help text,
+# the dashboard figure, the Decrease Visits check and the automation API - are candidate: automatable in
+# principle but each needs opportunity setup and/or visit data (visits come from mobile submissions) the
+# web suite cannot produce standalone yet. Nothing is automated this run.
+new_cases:
+  - id: TC-ODU-NEW-1
+    plan_tab: Visit verification page
+    description: Repeated optional-unit visits are never Over Limit for max_visits / max_daily, and get paid
+    steps:
+      - Set up a payment unit with one required and one optional deliver unit and a small max_total
+        and max_daily (e.g. max_total 10, max_daily small).
+      - As a worker, submit several deliveries, each with the required visit plus two or more visits to
+        the optional deliver unit, staying within the required unit's limits.
+      - Open the Visit verification page (and the Deliver tab export) and check each visit's status and
+        over-limit reasons; approve and confirm payment.
+    expected: >-
+      None of the optional-unit visits are marked Over Limit for max_visits or max_daily, however many
+      there are per day or in total. Every delivery is paid once its required visit is approved.
+    automation: manual        # requires mobile form submissions to create the visits
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-2
+    plan_tab: Visit verification page
+    description: Required deliver-unit visits still stop at the daily and total limits (regression)
+    steps:
+      - Using the same payment unit, submit deliveries until the required deliver unit reaches max_daily
+        for the day, and separately until it reaches max_total overall.
+      - Check the required-unit visits' status on the Visit verification page.
+    expected: >-
+      Required-unit visits beyond max_daily are Over Limit with reason max_daily, and those beyond
+      max_total are Over Limit with reason max_visits - unchanged from before this PR.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-3
+    plan_tab: Visit verification page
+    description: Optional-unit visits after the claim or claim-limit end date are still Over Limit
+    steps:
+      - On a payment unit with an optional deliver unit, let the claim end date (or claim-limit end date)
+        pass, or set it in the past.
+      - Submit a visit to the optional deliver unit and check its status.
+    expected: >-
+      The optional-unit visit is Over Limit with reason claim_ended (and/or claim_limit_ended). The end
+      dates apply to every visit, optional ones included.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-4
+    plan_tab: Visit verification page
+    description: A repeated optional-unit visit is flagged Duplicate but does not block payment
+    steps:
+      - With the opportunity's duplicate flag on, submit two optional-unit visits for the same
+        beneficiary within one delivery (a revisit).
+      - Check the duplicate visit's flag and that the delivery is still payable.
+    expected: >-
+      The repeated optional visit shows as Duplicate, but it is not Over Limit and does not stop the
+      delivery (its required visit) from being approved and paid.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-5
+    plan_tab: Opportunity dashboard
+    description: The dashboard "Today (all workers)" daily-limit figure counts only required-unit visits
+    steps:
+      - On an opportunity whose payment unit has required and optional deliver units, have active workers
+        submit visits today to both the required and optional units.
+      - Open the opportunity dashboard and read the daily visits / daily-limit-used figure for that payment unit.
+    expected: >-
+      The figure reflects only the busiest required deliver unit's visits; optional-unit visits do not add
+      to it, however many there are.
+    automation: candidate     # needs an opp with optional deliver units and same-day visit data
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-6
+    plan_tab: Opportunity dashboard
+    description: Add Budget "Decrease Visits" validation ignores optional-unit visits
+    steps:
+      - On a payment unit with a required and an optional deliver unit, create approved visits to both
+        (more optional than required).
+      - Open Add Budget -> Decrease Visits for that worker and try to decrease the visit count.
+    expected: >-
+      The lowest allowed count is the busiest required deliver unit's completed visits; optional-unit
+      visits do not raise the floor. Decreasing to that count is accepted and one below it is rejected
+      with the "cannot be reduced below the number of already completed visits" error.
+    automation: candidate     # needs optional deliver units plus approved visit data
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-7
+    plan_tab: Opportunity creation
+    description: Payment unit form shows "Required deliver units only." help text under both limit fields
+    steps:
+      - Open the Add Payment Unit form for an opportunity (/payment_units/create).
+      - Read the help text shown under the Max Total and Max Daily fields.
+    expected: >-
+      Both the Max Total and the Max Daily fields show the help text "Required deliver units only.".
+    automation: candidate     # fits the payment-unit page object but needs a set-up opportunity to reach the form
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-8
+    plan_tab: Opportunity creation
+    description: Automation API rejects a payment unit with no required deliver units (breaking change)
+    steps:
+      - Call the automation API to create a payment unit, once omitting required_deliver_units entirely
+        and once passing an empty list, with at least one optional deliver unit.
+      - Repeat with a valid required_deliver_units list.
+    expected: >-
+      Both the missing and the empty-list calls return 400 with an error on required_deliver_units and
+      create no payment unit (previously 201). The valid call still returns 201.
+    automation: manual        # automation API needs an API key / program-builder auth the suite does not set up
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-9
+    plan_tab: Invoices List page
+    description: Deliveries made up of optional-unit visits are included in the invoice
+    steps:
+      - After deliveries with repeated optional visits have been approved and paid, generate the
+        auto-invoice for that period.
+      - Compare the invoice record count against the approved payable visits in the Deliver tab export.
+    expected: >-
+      The deliveries that previously went Over Limit (and were dropped from the invoice) are now included;
+      the invoice count matches the approved payable visits (the CI-1041 discrepancy is gone).
+    automation: manual        # end-to-end across mobile delivery, approval and invoicing
+    test: null
+    status: ""
+  - id: TC-ODU-NEW-10
+    plan_tab: Integration Tests (Connect)
+    description: The mobile app does not block optional-unit visits on the device
+    steps:
+      - On a device, for a payment unit with an optional deliver unit at or past its max_visits / max_daily
+        on required units, submit further optional-unit visits.
+    expected: >-
+      The app lets the optional visits through (it does not enforce the limit locally for them), and they
+      sync and are accepted by the server.
+    automation: manual        # mobile app behaviour
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/simulation/steps/{review,setup,types}.py and their tests - internal simulation
+    tooling for generating test data (optional deliver units and beneficiary revisits); no user-facing change.
+  - form_receiver/README.md and opportunity/PAYMENTS.md doc updates - documentation only.
+  - The PR's own backend unit/integration tests (test_process_xform, test_receiver_integration,
+    test_automation_api, test_views, test_worker_progress) - developer tests, not QA scripts.
