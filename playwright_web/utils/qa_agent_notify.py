@@ -6,9 +6,9 @@ Run by qa_agent_from_pr.yaml's notify job after the QA PR is opened or updated:
         --qa-pr-url URL [--created] [--email] [--sheets]
 
 * --sheets: writes each case into its own feature tab (its plan_tab) of the web or
-  mobile master test plan (Google Sheets), in that tab's columns and ID scheme, under a
-  "QA Agent - Connect PR #N" section row, copying the tab's formatting and Status
-  dropdown. A marker in the Comments cell keys each row to Connect PR + case id, so a
+  mobile master test plan (Google Sheets), in that tab's columns, continuing its ID
+  numbering with a " [QA Agent]" suffix on the ID (finalize removes it), and copying
+  the tab's formatting and Status dropdown. A marker in the Comments cell keys each row to Connect PR + case id, so a
   re-run updates the agent's text and never touches Status, Ticket/ Bug or the ID.
   Cases marked `regression: false` (one-off checks) and cases whose tab the sheet
   doesn't have go to the "QA Agent Generated Testcases" tab instead.
@@ -63,6 +63,8 @@ COLUMN_NAMES = {
     "comments": ("comments",),
 }
 MARKER = "QA Agent draft"
+# Shown on the ID of every case the agent adds, until finalize removes it.
+ID_TAG = " [QA Agent]"
 
 
 def add_tab_requests(sheet_tab_id):
@@ -194,7 +196,8 @@ def id_scheme(values, header_row, tab):
     Uses the prefix of the last numbered id in column A. A tab with none starts a
     scheme from its name, e.g. "Header Context Selector" -> Header_Context_Selector_01.
     """
-    ids = [str(r[0]).strip() for r in values[header_row + 1:] if r and str(r[0]).strip()]
+    ids = [str(r[0]).replace(ID_TAG.strip(), "").strip() for r in values[header_row + 1:]
+           if r and str(r[0]).strip()]
     numbered = [m for m in (re.match(r"^(.*?)(\d+)$", i) for i in ids) if m]
     if not numbered:
         return re.sub(r"\W+", "_", tab).strip("_") + "_", 1, 2
@@ -228,8 +231,8 @@ def feature_writes(values, tab, cases, connect_pr, title):
     Returns (updates, new_rows, width): updates is [(sheet row number, {column: value})]
     for cases this PR already wrote (found by the Comments marker; only Description,
     Steps, Outcome and Comments are rewritten, never the ID, Status or Ticket/ Bug),
-    new_rows is the rows to append below the tab's last row (a section row first if
-    this PR has no rows in the tab yet), and width is the number of columns they span.
+    new_rows is the rows to append below the tab's last row, each ID ending in ID_TAG,
+    and width is the number of columns they span.
     """
     header_row, cols = header_columns(values)
     if header_row is None or not {"id", "description", "comments"} <= cols.keys():
@@ -253,12 +256,8 @@ def feature_writes(values, tab, cases, connect_pr, title):
         if row_number:
             updates.append((row_number, content(case)))
             continue
-        if not new_rows and not pr_rows:
-            section = [""] * width
-            section[cols["description"]] = f"QA Agent - Connect PR #{connect_pr}: {title}"[:250]
-            new_rows.append(section)
         row = [""] * width
-        row[cols["id"]] = f"{prefix}{str(number).zfill(digits)}"
+        row[cols["id"]] = f"{prefix}{str(number).zfill(digits)}{ID_TAG}"
         number += 1
         for col, value in content(case).items():
             row[col] = value

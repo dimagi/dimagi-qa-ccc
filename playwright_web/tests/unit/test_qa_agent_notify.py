@@ -180,12 +180,11 @@ def test_a_tab_without_ids_starts_from_its_name():
     assert id_scheme([WEB_TAB[0]], 0, "Header Context Selector") == ("Header_Context_Selector_", 1, 2)
 
 
-def test_new_cases_get_a_section_row_real_ids_and_a_marker():
+def test_new_cases_get_tagged_real_ids_and_a_marker():
     updates, rows, width = feature_writes(WEB_TAB, "Connect workers page", CASES, 1894, "Bulk suspend")
     assert updates == [] and width == 7
-    assert rows[0][1] == "QA Agent - Connect PR #1894: Bulk suspend" and rows[0][0] == ""
-    assert [r[0] for r in rows[1:]] == ["Connect_worker_10", "Connect_worker_11"]
-    first = rows[1]
+    assert [r[0] for r in rows] == ["Connect_worker_10 [QA Agent]", "Connect_worker_11 [QA Agent]"]
+    first = rows[0]
     assert first[2] == "1. Select two workers\n2. Suspend" and first[3] == "- Both suspended"
     assert first[4] == "" and first[5] == ""  # Status and Ticket/ Bug are QA's
     assert first[6].startswith(f"{MARKER} · Connect PR #1894 · TC-WORKER-NEW-1 · automatable")
@@ -195,16 +194,16 @@ def test_new_cases_get_a_section_row_real_ids_and_a_marker():
 def test_a_rerun_updates_its_own_rows_and_keeps_status_and_id():
     _, rows, _ = feature_writes(WEB_TAB, "Connect workers page", CASES, 1894, "Bulk suspend")
     tab = WEB_TAB + rows
-    tab[-2][4] = "Fail"  # QA ran it
+    tab[-1][4] = "Fail"  # QA ran it
     changed = [dict(CASES[0], description="Verify bulk suspend (reworded)"), CASES[1],
                {"id": "TC-WORKER-NEW-3", "plan_tab": "Connect workers page", "description": "Verify unsuspend",
                 "steps": ["Unsuspend"], "expected": "- Active", "automation": "manual",
                 "automation_note": "Push notification on a real device"}]
     updates, new_rows, _ = feature_writes(tab, "Connect workers page", changed, 1894, "Bulk suspend")
-    assert [n for n, _ in updates] == [7, 8]
+    assert [n for n, _ in updates] == [6, 7]
     assert updates[0][1][1] == "Verify bulk suspend (reworded)"
     assert all(4 not in cells and 0 not in cells for _, cells in updates)
-    assert [r[0] for r in new_rows] == ["Connect_worker_12"]  # no second section row
+    assert [r[0] for r in new_rows] == ["Connect_worker_12 [QA Agent]"]
 
 
 def test_one_off_cases_and_unknown_tabs_go_to_the_fallback_tab():
@@ -243,4 +242,9 @@ def test_a_blank_comments_header_uses_the_column_after_ticket():
     _, cols = header_columns(tab)
     assert cols["comments"] == 6 and cols["outcome"] == 3
     _, rows, _ = feature_writes(tab, "Integration Tests (Connect)", CASES[:1], 1889, "Learn-less")
-    assert rows[1][0] == "Integration Tests_69" and rows[1][6].startswith(MARKER)
+    assert rows[0][0] == "Integration Tests_69 [QA Agent]" and rows[0][6].startswith(MARKER)
+
+
+def test_tagged_ids_keep_the_numbering_going():
+    tab = WEB_TAB + [["Connect_worker_10 [QA Agent]", "Verify x"]]
+    assert id_scheme(tab, 0, "Connect workers page") == ("Connect_worker_", 11, 2)
