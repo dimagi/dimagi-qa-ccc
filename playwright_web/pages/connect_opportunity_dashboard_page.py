@@ -8,6 +8,17 @@ from utils.helpers import LocatorLoader
 locators = LocatorLoader()
 
 
+class ReactivationRefused(AssertionError):
+    """Connect's Edit form refused to set an opportunity Active again. `reason` is the
+    form's own error, e.g. "Cannot reactivate opportunity with reused applications"
+    (Connect blocks reactivation while another active opportunity uses the same app)."""
+
+    def __init__(self, opp_id, reason):
+        self.opp_id = opp_id
+        self.reason = reason
+        super().__init__(f"Connect refused to reactivate {opp_id}: {reason}")
+
+
 class OpportunityDashboardPage(BasePage):
     DASHBOARD_CARD = locators.get("opportunity_dashboard_page", "dashboard_card")
     OPP_TITLE = locators.get("opportunity_dashboard_page", "opp_title")
@@ -16,6 +27,7 @@ class OpportunityDashboardPage(BasePage):
     STATUS_BADGE = locators.get("opportunity_dashboard_page", "status_badge")
     EDIT_ACTIVE_CHECKBOX = locators.get("opportunity_dashboard_page", "edit_active_checkbox")
     EDIT_SUBMIT_BUTTON = locators.get("opportunity_dashboard_page", "edit_submit_button")
+    EDIT_FORM_ERROR = locators.get("opportunity_dashboard_page", "edit_form_error")
     END_DATE_VALUE = locators.get("opportunity_dashboard_page", "end_date_value")
     TEST_BADGE = locators.get("opportunity_dashboard_page", "test_badge")
     WORK_AREAS_TAB = locators.get("opportunity_dashboard_page", "work_areas_tab")
@@ -271,7 +283,8 @@ class OpportunityDashboardPage(BasePage):
         Connect's nightly auto_deactivate_ended_opportunities deactivates opportunities 30+ days past
         their end date, so a long-ended fixture needs this on nearly every run.
         Lets a test that needs an active opportunity repair its own fixture instead of waiting for
-        someone to reactivate it by hand. Callers guard it to the environment they are allowed to edit."""
+        someone to reactivate it by hand. Callers guard it to the environment they are allowed to edit.
+        Raises ReactivationRefused, with the form's reason, when Connect will not reactivate it."""
         self.goto_opp(base_url, slug, opp_id)
         if self.status_badge_text() != inactive_label:
             return False
@@ -283,9 +296,16 @@ class OpportunityDashboardPage(BasePage):
         self.page.locator(self.EDIT_ACTIVE_CHECKBOX).check()
         with self.page.expect_navigation(wait_until="load", timeout=90000):
             self.page.locator(self.EDIT_SUBMIT_BUTTON).first.click(no_wait_after=True)
+        # A refused save re-renders the Edit form with the reason; say it rather than only
+        # noticing later that the badge did not change.
+        errors = [t.strip() for t in self.page.locator(self.EDIT_FORM_ERROR).all_inner_texts() if t.strip()]
+        if errors:
+            self._step(f"Edit form refused the reactivation: {errors}")
+            raise ReactivationRefused(opp_id, "; ".join(dict.fromkeys(errors)))
         self.goto_opp(base_url, slug, opp_id)
         assert self.status_badge_text() != inactive_label, (
-            f"Reactivating {opp_id} from its Edit page did not take effect (badge still '{inactive_label}')"
+            f"Reactivating {opp_id} from its Edit page did not take effect (badge still '{inactive_label}'), "
+            "and the Edit form showed no error"
         )
         # Saving posts the whole Edit form, so check the save changed nothing but Active.
         self.page.goto(edit_url)
