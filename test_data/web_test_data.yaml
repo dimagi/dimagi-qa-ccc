@@ -107,6 +107,8 @@ WORKER_VISIT_VERIFICATION_PAGE_3:
   worker_user_id_staging: "b01fe03f-a852-4f81-b205-13faa445d226"
   photo_visits: "test_photo_1-3"
   photo_visits_staging: "test_photo_01-03"
+  # Entity Name prefix shared by those visits on both environments; VV_3 opens them by it.
+  photo_visit_prefix: "test_photo_"
 
 # VV_4 - suspend a worker + revoke.
 WORKER_VISIT_VERIFICATION_PAGE_4:

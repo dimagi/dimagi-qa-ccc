@@ -503,6 +503,8 @@ worker_visits_page:
   # in place. Rows are tagged data-visit-id / data-visit-status.
   visit_row_any: "(//table[contains(@class,'base-table')])[2]//tbody//tr[@data-visit-id]"
   visit_row_by_status: "(//table[contains(@class,'base-table')])[2]//tbody//tr[@data-visit-status='{status}']"
+  # A visit row by the start of its Entity Name cell (VV_3's seeded test_photo_* visits).
+  visit_row_by_entity_prefix: "(//table[contains(@class,'base-table')])[2]//tbody//tr[@data-visit-id][td[starts-with(normalize-space(),'{prefix}')]]"
   # Section headings ("Information" / "Media" / "Verification Parameters" / "Map")
   # are <p> inside #visit-details; field labels ("Payment Unit" / "Entity Name" /
   # "Entity ID" / "Form Duration") are <div class="text-brand-blue-light">.
