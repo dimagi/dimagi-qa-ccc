@@ -90,6 +90,8 @@ WORKER_BY_FLOW = {
     # Connect evaluated the blocked visit before the task completion is submitted.
     "worker_blocked_visit.yaml": "MAESTRO_WORKER_RELEARN_TASK",
     "worker_relearn_task.yaml": "MAESTRO_WORKER_RELEARN_TASK",
+    # OCS task: the same worker, after the web side assigns an Open Chat Studio task.
+    "worker_ocs_task.yaml": "MAESTRO_WORKER_RELEARN_TASK",
     # Learn_tab_02 hybrid. Not in TEST_FLOWS - only the web test that seeds/reads
     # the worker's Learn progress runs it.
     "worker_learn_module.yaml": "MAESTRO_LEARN_TAB_02",

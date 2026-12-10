@@ -301,6 +301,12 @@ connect_task_types_page:
   case_property_input: "id_case_property"
   create_save_btn: "//div[contains(@class,'modal-backdrop')][.//h2[normalize-space()='New Task Type']]//button[@type='submit'][normalize-space()='Save']"
   create_cancel_btn: "//div[contains(@class,'modal-backdrop')][.//h2[normalize-space()='New Task Type']]//button[normalize-space()='Cancel']"
+  # Task mode (Relearn / Open Chat Studio) and the OCS chatbot list. The chatbot
+  # select is loaded by htmx into #ocs-task-section once the mode is "ocs"; with no
+  # linked OCS account the section shows the "Connect OCS account" button instead.
+  create_mode_select: "//div[contains(@class,'modal-backdrop')][.//h2[normalize-space()='New Task Type']]//select[@name='mode']"
+  ocs_chatbot_select: "//div[contains(@class,'modal-backdrop')][.//h2[normalize-space()='New Task Type']]//select[@id='id_ocs_chatbot_id']"
+  ocs_section: "//div[contains(@class,'modal-backdrop')][.//h2[normalize-space()='New Task Type']]//div[@id='ocs-task-section']"
   # Table
   # Match the Name column only (td[2]; TaskTable order is index, name, description,
   # linked_task_unit, archived, actions). Matching any cell also matched the Linked
@@ -369,6 +375,14 @@ connect_assigned_tasks_page:
   filter_status_select: "id_task_status"
   filter_task_type_select: "id_task_type"
   filter_apply_btn: "//button[@form='assignedTaskFilterForm'][@type='submit']"
+
+connect_send_message_page:
+  row_by_name: "//table//tr[td[normalize-space()='{name}']]"
+  row_checkbox: ".//input[@name='selected_users']"
+  title_input: "id_title"
+  body_input: "id_body"
+  confirm_btn: "//button[normalize-space()='Confirm']"
+  invalid: "//*[contains(concat(' ', normalize-space(@class), ' '), ' is-invalid ')]"
 
 connect_workers_page:
   tasks_tab: "tasks-tab"

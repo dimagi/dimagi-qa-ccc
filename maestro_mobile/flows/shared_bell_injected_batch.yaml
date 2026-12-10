@@ -1,0 +1,94 @@
+appId: org.commcare.dalvik
+env:
+  # Baked per run by test_e2e_relearn_lifecycle (flows/notification_injection.py):
+  # regexes for the bodies injected through connect-id just before this session.
+  INJ_N1_TEXT: ".*You have not completed your learning for.*"
+  INJ_N2_TEXT: ".*You have completed your learning for.*"
+  INJ_N3_TEXT: ".*You have not completed your delivery visits for.*"
+  INJ_N9_TEXT: ".*You have been assigned new work areas.*"
+  INJ_N10_TEXT: ".*Your request to mark a work area inaccessible has been declined.*"
+  INJ_N13a_TEXT: ".*Your payment phone number is approved.*"
+  INJ_N13c_TEXT: ".*Your payment phone number is pending review.*"
+  INJ_N14_TEXT: ".*You have been given credential.*"
+  INJ_N15_TEXT: ".*You are invited to join the CommCare project.*"
+---
+# Sub-flow only - never listed in TEST_FLOWS. Re-learn session 1's check of the
+# notifications injected through connect-id (design §6, §7.2): every one is on the
+# Notifications list, and tapping lands where the app routes that action.
+# Starts and ends on the opportunity list (rvJobList).
+#
+# One visit asserts all ten, waiting (with the cloud sync) until the first arrives -
+# they are stored together, so once one is listed the rest are too. Taps then cover
+# each distinct destination an injected action has: dashboard (N1), opportunity list
+# (N14), nothing (N10). N9's destination, the deliver app, is covered by the real
+# "New Task Assigned" tap in session 2.
+- evalScript: ${output.bellText = INJ_N1_TEXT}
+- evalScript: ${output.bellLandsOn = 'stay'}
+- runFlow: shared_bell_check.yaml
+- tapOn:
+    id: "action_bell"
+- extendedWaitUntil:
+    visible:
+      text: "Notifications"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: ${INJ_N2_TEXT}
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ${INJ_N3_TEXT}
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ${INJ_N9_TEXT}
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ${INJ_N10_TEXT}
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ${INJ_N13a_TEXT}
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ${INJ_N13c_TEXT}
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ${INJ_N14_TEXT}
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ${INJ_N15_TEXT}
+    direction: DOWN
+    timeout: 20000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "rvJobList"
+    timeout: 30000
+
+# --- Taps: one per distinct destination ---
+- evalScript: ${output.bellText = INJ_N10_TEXT}
+- evalScript: ${output.bellLandsOn = 'none'}
+- runFlow: shared_bell_check.yaml
+- evalScript: ${output.bellText = INJ_N14_TEXT}
+- evalScript: ${output.bellLandsOn = 'jobs_list'}
+- runFlow: shared_bell_check.yaml
+- evalScript: ${output.bellText = INJ_N1_TEXT}
+- evalScript: ${output.bellLandsOn = 'dashboard'}
+- runFlow: shared_bell_check.yaml
+- back
+- extendedWaitUntil:
+    visible:
+      id: "rvJobList"
+    timeout: 30000

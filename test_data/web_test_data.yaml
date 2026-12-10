@@ -413,6 +413,11 @@ TASKING_HYBRID:
   opp_id: "d3cb6361-46ae-4b0f-8d58-7a084ca561e3"
   opp_id_staging: "9d533d0d-b835-488a-8726-7d2aac52df95"
   task_type: "Relearn Task Unit"
+  # The worker's PersonalID (connect-id) username - the address for the notifications
+  # injected onto its Notifications list (flows/notification_injection.py). Read it from
+  # the opportunity's Workers > Payments tab (second line under the name). Empty: the
+  # injected bell checks skip with a [BLOCKED] reason; everything else still runs.
+  connectid_username: ""
   # Visit statuses that mean "processed normally, not blocked by the pending task" for
   # TC-E2E-003. "Over Limit" is what Connect assigns once the worker has used the
   # payment unit's DAILY cap (max daily 10 on both prod and staging, checked 30 Oct 2026; the
@@ -439,6 +444,17 @@ TASKING_HYBRID:
   # Form submission travels device -> CommCare HQ -> Connect's form receiver,
   # which is far from instant on staging, so poll generously.
   completion_timeout_seconds: 900
+  # --- OCS (Open Chat Studio) task: test_e2e_ocs_task.py ---
+  # PM_Automation_01's PM user has its OCS account (dimagiqa1, OCS team chatbots)
+  # linked on both environments - linked by hand once; Connect keeps and
+  # refreshes the token. Chatbots chosen by Nitin: prod "Connect Prod Test Bot",
+  # staging "Nitin's first bot". Both finish the task when the worker sends
+  # ocs_done_text: the bot calls Connect's task-completion API.
+  ocs_task_type: "QA OCS Task"
+  ocs_chatbot_id: "b59731cc-758d-460c-abae-705917297472"
+  ocs_chatbot_id_staging: "6bade24c-ef7f-46ef-ad64-d03c6fbc1de2"
+  ocs_done_text: "I'm Done"
+  flow_ocs: "worker_ocs_task.yaml"
 
 # Connect messaging (CCCT-2671). Unsuffixed keys are prod, `_staging` overrides
 # them - the same convention the rest of this file uses.

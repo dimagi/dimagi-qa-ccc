@@ -56,7 +56,7 @@ HYBRID_REQUIRED_KEYS = ["org", "opp_id"]
 # identical on both is written once and env_value falls through to it. The mobile
 # worker is deliberately absent - it lives in mobile_workers.yaml, resolved by the
 # Maestro runner, so web and device cannot disagree about who signs in.
-HYBRID_ENV_SPECIFIC_KEYS = ["org", "opp_id", "opportunity_name", "task_type"]
+HYBRID_ENV_SPECIFIC_KEYS = ["org", "opp_id", "opportunity_name", "task_type", "ocs_chatbot_id"]
 
 
 def require_hybrid_opp(test_data, config):

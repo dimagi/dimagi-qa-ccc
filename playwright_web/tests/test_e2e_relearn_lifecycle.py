@@ -2,11 +2,13 @@ import time
 
 import pytest
 
+from flows.notification_injection import inject_for_relearn_worker, maestro_regex
 from flows.olp_setup import PM_ORG
 from flows.tasking_static import login_to_connect, require_hybrid_opp, skip_if_tasks_switch_off
 from pages.connect_assigned_tasks_page import ConnectAssignedTasksPage
+from pages.connect_send_message_page import ConnectSendMessagePage
 from pages.connect_workers_page import ConnectWorkersPage
-from utils.skips import skip_needs_data
+from utils.skips import skip_blocked, skip_needs_data
 
 
 # Drives a real device via a BrowserStack Maestro build. Deliberately NOT marked
@@ -104,6 +106,24 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings, record_propert
     tasks.verify_success_message("Task created successfully")
     tasks.verify_task_row(worker_name, task_type, status="To Do")
 
+    # --- WEB: notifications for session 1's Notifications list (design 2026-12-03 §7.2) ---
+    # N11, Connect's "Send Message": run-stamped so an older copy cannot satisfy the
+    # check. The page also shows the worker's PersonalID username, which addresses the
+    # connect-id injection below.
+    message_body = f"QA notification check {stamp}"
+    send_page = ConnectSendMessagePage(connect_page)
+    send_page.goto(base_url, org, opp)
+    connectid_username = send_page.send(worker_name, "QA notification check", message_body)
+    # Notifications no device session can trigger for real, stored for this worker. Missing
+    # QA credentials skip only these ([BLOCKED], reported at the end); the real-trigger
+    # checks still run.
+    injection_skipped = None
+    try:
+        injected_env = inject_for_relearn_worker(settings, config.env, hybrid, username=connectid_username)
+    except pytest.skip.Exception as skipped:
+        injection_skipped, injected_env = str(skipped), {}
+        print(f"STEP [Hybrid] Injected notifications skipped: {injection_skipped}")
+
     # --- MOBILE + WEB, in two device sessions ------------------------------------
     # Submissions reach Connect through CommCare HQ, and on staging that hop lags.
     # With the blocked visit and the re-learn form submitted in one session, the
@@ -122,16 +142,24 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings, record_propert
         # with provably the same.
         **worker,
         "OPPORTUNITY": hybrid.get("opportunity_name") or "",
-        # Connect builds this body from the task type's name
-        # (send_task_completion_notification), so derive it from the same value the
-        # task was assigned with rather than restating it.
-        "COMPLETION_NOTIFICATION_BODY": f"You have completed the task '{task_type}'.",
+        # Session 2's Notifications list (design 2026-12-03 §7.1): the re-assignment's
+        # "New Task Assigned" (N6) and the stored-only "Task Completed" (N7). Connect
+        # builds N7's body from the task type's name (send_task_completion_notification),
+        # so derive it from the value the task was assigned with.
+        "N6_TEXT": maestro_regex(
+            "A task has been assigned to you. You must complete it before continuing "
+            "Delivery activities."
+        ),
+        "N7_TEXT": maestro_regex(f"You have completed the task '{task_type}'."),
         # Unique per run so each visit is findable by entity name on web, and so a
         # re-run cannot match a previous run's rows.
         "VISIT_NAME_BLOCKED": blocked_visit_name,
         "VISIT_ID_BLOCKED": blocked_visit_id,
         "VISIT_NAME_ALLOWED": allowed_visit_name,
         "VISIT_ID_ALLOWED": allowed_visit_id,
+        "N11_TEXT": maestro_regex(message_body),
+        "INJECTED": "false" if injection_skipped else "true",
+        **injected_env,
     }
 
     def run_device_flow(flow):
@@ -171,9 +199,18 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings, record_propert
         f"rejected (status Rejected or flag Pending Task). Row reads: {blocked_row!r}"
     )
 
+    # R4: delete and re-assign, so session 2's "New Task Assigned" (N6) is this run's.
+    # Session 1's sign-in took every older one, and notifications go to one sign-in only.
+    tasks.goto_task_list(base_url, org, opp)
+    tasks.delete_tasks_for_workers([worker_name])
+    tasks.create_task(task_type, worker_name, due_in_days=7)
+    tasks.verify_success_message("Task created successfully")
+    tasks.verify_task_row(worker_name, task_type, status="To Do")
+    print("STEP [Hybrid] Pending task deleted and re-assigned before session 2")
+
     # Session 2: only now complete the task, then submit the allowed visit. That
     # second visit needs no gate of its own - the flow waits for Connect's
-    # task-completion push, which is fired after the completion is committed.
+    # "Task Completed" notification, which is stored after the completion is committed.
     run_device_flow(hybrid["flow"])
 
     # --- WEB: the form receiver round trip is async, so poll ---
@@ -246,3 +283,8 @@ def test_e2e_relearn_lifecycle(page, test_data, config, settings, record_propert
     )
     print(f"STEP [Hybrid] Blocked visit: {blocked_row!r}")
     print(f"STEP [Hybrid] Allowed visit: {allowed_row!r}")
+
+    # Everything else passed; report the injected notifications as not run rather than
+    # letting a green result imply they were checked.
+    if injection_skipped:
+        skip_blocked(f"Injected bell-list checks not run: {injection_skipped}")

@@ -26,8 +26,12 @@ appId: org.commcare.dalvik
       visible:
         text: "Sync with Server"
     commands:
-      - assertVisible:
-          text: ".*form sent to server.*"
+      # The app sends the form in the background; on a slow server the tile
+      # still says "Unsent Forms: 1" for a while, so wait instead of asserting.
+      - extendedWaitUntil:
+          visible:
+            text: ".*form sent to server.*"
+          timeout: 60000
       - tapOn: "Sync with Server"
       - extendedWaitUntil:
           visible:

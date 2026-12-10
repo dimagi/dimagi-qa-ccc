@@ -1,0 +1,103 @@
+# OCS (Open Chat Studio) task, device half. Not in TEST_FLOWS: only
+# test_e2e_ocs_task.py runs it, after assigning the worker an OCS task on web.
+#
+# On assignment Connect starts the chatbot for this worker (ocs_api.trigger_bot)
+# and stores the session's Connect messaging channel on the task. The app then
+# shows "Open Conversation" on the job card of the app home screen while the task
+# is pending (2.65: StandardHomeActivityUIController.setOpenConversationButtonVisibility,
+# view_progress_job_card.xml acb_open_conversation). It opens that channel.
+# The bot marks the task complete through Connect's task-completion API when the
+# worker sends DONE_TEXT; the web side checks that.
+#
+# Chat ids (fragment_connect_message.xml): etMessage composer, imgSendMessage
+# (shown only once the composer has text and the channel is consented),
+# tvChatMessage a bubble's text.
+appId: org.commcare.dalvik
+env:
+  COUNTRY_CODE: "+7426"
+  PHONE_NUMBER: "3119728"
+  USERNAME: "Relearn Task User"
+  BACKUP_CODE: "123456"
+  OPPORTUNITY: "Demo Opportunity"
+  DONE_TEXT: "I'm Done"
+  # shared_open_deliver_app.yaml waits for this on the app home tile while a task is
+  # pending - an OCS task shows it too.
+  PENDING_WARNING: "Complete assigned tasks to continue delivering services"
+---
+- runFlow: shared_open_deliver_app.yaml
+
+# --- The pending OCS task offers its conversation ---
+# The task arrives with the opportunity's sync; sync again if the button is not up
+# yet. Bounded: the assertion after the loop decides.
+- repeat:
+    while:
+      notVisible:
+        id: "acb_open_conversation"
+    times: 3
+    commands:
+      - tapOn:
+          text: "Sync with Server"
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "acb_open_conversation"
+          timeout: 30000
+          optional: true
+- assertVisible:
+    id: "acb_open_conversation"
+    # textAllCaps: the screen shows "OPEN CONVERSATION".
+    text: "O(pen|PEN) C(onversation|ONVERSATION)"
+- tapOn:
+    id: "acb_open_conversation"
+
+# A channel the worker has not consented to opens the channel list for consent
+# first. The consent screen's wording is unproven, so take a screenshot and accept
+# with the likely labels; the composer wait decides.
+- extendedWaitUntil:
+    visible:
+      id: "etMessage|rvChat"
+    timeout: 60000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "etMessage"
+    commands:
+      - takeScreenshot: "ocs_before_chat"
+      - tapOn:
+          text: "Accept|ACCEPT|Allow|ALLOW|Yes|YES|Agree|AGREE|Subscribe|SUBSCRIBE|OK"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "etMessage"
+    timeout: 60000
+
+# --- The bot opened the conversation ---
+# trigger_bot asks the bot to start the conversation, so its first message is
+# already there or arrives within the thread's poll.
+- extendedWaitUntil:
+    visible:
+      id: "tvChatMessage"
+    timeout: 300000
+- takeScreenshot: "ocs_greeting"
+
+# --- Finish the task from the chat ---
+- tapOn:
+    id: "etMessage"
+- inputText: "${DONE_TEXT}"
+- assertVisible:
+    id: "imgSendMessage"
+- tapOn:
+    id: "imgSendMessage"
+# The outgoing bubble is local and optimistic; web checks the completion.
+- extendedWaitUntil:
+    visible:
+      text: ".*I.m Done.*"
+    timeout: 60000
+# Give the bot a moment to answer, for the screenshot only.
+- extendedWaitUntil:
+    visible:
+      text: ".*([Cc]omplete|[Cc]ongrat|[Tt]hank|[Ww]ell done|[Gg]reat).*"
+    timeout: 90000
+    optional: true
+- takeScreenshot: "ocs_after_done"
