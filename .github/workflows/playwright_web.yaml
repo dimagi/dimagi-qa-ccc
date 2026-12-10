@@ -671,22 +671,22 @@ jobs:
               """Pass rate per run, as on the commcare-mobile card: a red dot for a run with failures."""
               xs = list(range(len(history)))
               ys = [h["pass_rate"] for h in history]
-              ax.plot(xs, ys, color="#1f3a6e", linewidth=1.6, zorder=1)
+              ax.plot(xs, ys, color="#1f3a6e", linewidth=2, zorder=1)
               ax.scatter(xs, ys, color=["#e01e5a" if h["failed"] else "#2eb67d" for h in history],
-                         zorder=2, s=26, edgecolors="white", linewidths=0.6)
+                         zorder=2, s=45, edgecolors="white", linewidths=0.8)
               ax.set_ylim(-5, 105)
               ax.set_xlim(-0.5, len(history) - 0.5)
               ax.set_xticks([0, len(history) - 1])
-              ax.set_xticklabels([history[0]["date"][5:], history[-1]["date"][5:]], fontsize=7, color="#6b7689")
+              ax.set_xticklabels([history[0]["date"][5:], history[-1]["date"][5:]], fontsize=10, color="#6b7689")
               ax.set_yticks([0, 50, 100])
-              ax.set_yticklabels(["0%", "50%", "100%"], fontsize=7, color="#6b7689")
+              ax.set_yticklabels(["0%", "50%", "100%"], fontsize=10, color="#6b7689")
               for pct in (0, 50, 100):
-                  ax.axhline(pct, color="#dde3ee", linewidth=0.8, linestyle=(0, (2, 3)) if pct else "-", zorder=0)
+                  ax.axhline(pct, color="#dde3ee", linewidth=1, linestyle=(0, (2, 3)) if pct else "-", zorder=0)
               for spine in ax.spines.values():
                   spine.set_visible(False)
               ax.tick_params(length=0)
               ax.set_title(f"Trend - pass rate over the last {len(history)} full runs on {env_name.split(' ')[0]}",
-                           fontsize=8, loc="left")
+                           fontsize=12, fontweight="bold", loc="left", pad=10)
 
           def build_donut():
               """Render a pass/fail/skip donut PNG (Option B), with the pass-rate trend beside
@@ -699,6 +699,10 @@ jobs:
                       ("Blocked", blocked, "#e8590c")]
               if messaging_excluded:
                   segs.append(("Msg excluded", messaging_excluded, "#ecb22e"))
+              # The legend always lists Passed, Failed and Skipped (0 included), like the
+              # SureAdhere card; other buckets and the slices only when they have tests.
+              core = ("Passed", "Failed", "Skipped", "Skipped (unlabelled)")
+              legend_segs = [(lbl, val, col) for lbl, val, col in segs if val > 0 or lbl in core]
               segs = [(lbl, val, col) for lbl, val, col in segs if val > 0]
               total = sum(val for _, val, _ in segs)
               if total == 0:
@@ -706,27 +710,44 @@ jobs:
               import matplotlib
               matplotlib.use("Agg")
               import matplotlib.pyplot as plt
-              # Labels live in a legend beside the donut: labelling the wedges themselves made the
-              # small slices (Failed, Blocked, Needs data, ...) overlap each other.
+              # Same chart as dimagi-qa-commcare-mobile's render_chart_png (and so the
+              # SureAdhere card): a "Test Summary" ring with the pass rate in the middle and
+              # the legend underneath, plus the trend beside it at the same height. Same
+              # sizes, so the cards read at one scale. The slices keep this suite's buckets
+              # (not applicable / needs data / blocked) until the suite is stable.
+              donut_side = 4.3
               if len(history) >= 2:
-                  # Donut and legend keep their old size on the left; the trend fills the right.
-                  fig = plt.figure(figsize=(9.6, 2.7))
-                  ax = fig.add_axes((0.0, 0.08, 0.26, 0.84))
-                  draw_trend(fig.add_axes((0.56, 0.16, 0.43, 0.68)))
+                  # Inch-based placement, as there: the donut stays square and the trend
+                  # is a rectangle of the same height.
+                  trend_width, gap = donut_side * 2.5, 1.2
+                  left_margin, right_margin, bottom_margin, top_margin = 0.5, 0.3, 1.75, 0.7
+                  fig_w = left_margin + donut_side + gap + trend_width + right_margin
+                  fig_h = bottom_margin + donut_side + top_margin
+                  fig = plt.figure(figsize=(fig_w, fig_h), dpi=150)
+                  ax = fig.add_axes((left_margin / fig_w, bottom_margin / fig_h, donut_side / fig_w, donut_side / fig_h))
+                  draw_trend(fig.add_axes(((left_margin + donut_side + gap) / fig_w, bottom_margin / fig_h,
+                                           trend_width / fig_w, donut_side / fig_h)))
               else:
-                  fig, ax = plt.subplots(figsize=(4.4, 2.7))
+                  fig, ax = plt.subplots(figsize=(donut_side + 1.2, donut_side + 1.2), dpi=150)
+              fig.patch.set_facecolor("white")
               ax.pie([v for _, v, _ in segs],
                      colors=[c for _, _, c in segs],
                      startangle=90, counterclock=False,
-                     wedgeprops={"width": 0.42, "edgecolor": "white"})
-              ax.text(0, 0, f"{total}\ntests", ha="center", va="center",
-                      fontsize=10, fontweight="bold")
-              ax.legend(ax.patches, [f"{l} ({v})" for l, v, _ in segs],
-                        loc="center left", bbox_to_anchor=(1.0, 0.5),
-                        frameon=False, fontsize=8, handlelength=1, handleheight=1)
-              ax.set_title(f"[{env_name}] Run #{run_number} — {status}", fontsize=8)
+                     wedgeprops={"width": 0.32, "edgecolor": "white", "linewidth": 2})
+              rate = 100 * passed / (passed + failed) if passed + failed else 0
+              ax.text(0, 0.08, f"{rate:.0f}%" if rate in (0, 100) else f"{rate:.1f}%",
+                      ha="center", va="center", fontsize=26, fontweight="bold")
+              ax.text(0, -0.12, "passing", ha="center", va="center", fontsize=12, color="#6b7689")
+              ax.set_title("Test Summary", fontsize=13, fontweight="bold", pad=14)
+              # Up to 7 buckets here (3 on commcare-mobile): 2 columns beside the trend so
+              # the legend stays under the donut, else up to 4.
+              from matplotlib.patches import Patch
+              ax.legend([Patch(color=c) for _, _, c in legend_segs], [f"{l}: {v}" for l, v, _ in legend_segs],
+                        loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=2 if len(history) >= 2 else min(4, len(legend_segs)),
+                        frameon=False, fontsize=11, handlelength=1.2, handleheight=1.2)
+              ax.axis("equal")
               path = "/tmp/run-result.png"
-              fig.savefig(path, bbox_inches="tight", dpi=130)
+              fig.savefig(path, bbox_inches="tight", facecolor="white")
               plt.close(fig)
               return path
 

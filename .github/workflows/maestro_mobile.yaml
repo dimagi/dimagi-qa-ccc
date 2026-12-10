@@ -554,9 +554,13 @@ jobs:
 
           def build_donut():
               """Render a pass/fail/skip donut PNG. Best-effort."""
-              segs = [("Passed", passed, "#2eb67d"),
-                      ("Failed", failed, "#e01e5a"),
-                      ("Skipped", skipped, "#9aa0a6")]
+              segs = [("Passed", passed, "#66bb6a"),
+                      ("Failed", failed, "#ef5350"),
+                      ("Skipped", skipped, "#fad000")]
+              # The legend always lists Passed, Failed and Skipped (0 included), like the
+              # SureAdhere card; other buckets and the slices only when they have tests.
+              core = ("Passed", "Failed", "Skipped", "Skipped (unlabelled)")
+              legend_segs = [(lbl, val, col) for lbl, val, col in segs if val > 0 or lbl in core]
               segs = [(lbl, val, col) for lbl, val, col in segs if val > 0]
               total = sum(val for _, val, _ in segs)
               if total == 0:
@@ -564,21 +568,28 @@ jobs:
               import matplotlib
               matplotlib.use("Agg")
               import matplotlib.pyplot as plt
-              # Labels live in a legend beside the donut: labelling the wedges themselves made the
-              # small slices (Failed, Blocked, Needs data, ...) overlap each other.
-              fig, ax = plt.subplots(figsize=(4.4, 2.7))
+              # Same chart as dimagi-qa-commcare-mobile's render_chart_png (and so the
+              # SureAdhere card): a "Test Summary" ring with the pass rate in the middle
+              # and the legend underneath; same sizes, so the cards read at one scale.
+              donut_side = 4.3
+              fig, ax = plt.subplots(figsize=(donut_side + 1.2, donut_side + 1.2), dpi=150)
+              fig.patch.set_facecolor("white")
               ax.pie([v for _, v, _ in segs],
                      colors=[c for _, _, c in segs],
                      startangle=90, counterclock=False,
-                     wedgeprops={"width": 0.42, "edgecolor": "white"})
-              ax.text(0, 0, f"{total}\ntests", ha="center", va="center",
-                      fontsize=10, fontweight="bold")
-              ax.legend(ax.patches, [f"{l} ({v})" for l, v, _ in segs],
-                        loc="center left", bbox_to_anchor=(1.0, 0.5),
-                        frameon=False, fontsize=8, handlelength=1, handleheight=1)
-              ax.set_title(f"[{env_name}] Run #{run_number} — {status}", fontsize=8)
+                     wedgeprops={"width": 0.32, "edgecolor": "white", "linewidth": 2})
+              rate = 100 * passed / (passed + failed) if passed + failed else 0
+              ax.text(0, 0.08, f"{rate:.0f}%" if rate in (0, 100) else f"{rate:.1f}%",
+                      ha="center", va="center", fontsize=26, fontweight="bold")
+              ax.text(0, -0.12, "passing", ha="center", va="center", fontsize=12, color="#6b7689")
+              ax.set_title("Test Summary", fontsize=13, fontweight="bold", pad=14)
+              from matplotlib.patches import Patch
+              ax.legend([Patch(color=c) for _, _, c in legend_segs], [f"{l}: {v}" for l, v, _ in legend_segs],
+                        loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=len(legend_segs),
+                        frameon=False, fontsize=11, handlelength=1.2, handleheight=1.2)
+              ax.axis("equal")
               path = "/tmp/run-result.png"
-              fig.savefig(path, bbox_inches="tight", dpi=130)
+              fig.savefig(path, bbox_inches="tight", facecolor="white")
               plt.close(fig)
               return path
 
