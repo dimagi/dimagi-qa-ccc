@@ -570,9 +570,58 @@ jobs:
               import matplotlib.pyplot as plt
               # Same chart as dimagi-qa-commcare-mobile's render_chart_png (and so the
               # SureAdhere card): a "Test Summary" ring with the pass rate in the middle
-              # and the legend underneath; same sizes, so the cards read at one scale.
+              # and the legend underneath, and the pass-rate trend beside it. Same sizes and
+              # inch-based placement, so the cards read at one scale. The trend uses the
+              # history the run's HTML report already keeps (maestro_history_<env>.json,
+              # restored from the cache and appended to by this run).
+              import json
+              from datetime import datetime
+              history = []
+              try:
+                  hist_file = f"maestro_history_{os.environ.get('APP_ENV', 'stage')}.json"
+                  if os.path.exists(hist_file):
+                      history = [h for h in json.load(open(hist_file))
+                                 if isinstance(h, dict) and "pass_rate" in h][-12:]
+              except Exception as exc:  # noqa: BLE001 - a bad history only loses the trend
+                  print(f"History unreadable, no trend: {exc}")
               donut_side = 4.3
-              fig, ax = plt.subplots(figsize=(donut_side + 1.2, donut_side + 1.2), dpi=150)
+              if len(history) >= 2:
+                  trend_width, gap = donut_side * 2.5, 0.55
+                  left_margin, right_margin, bottom_margin, top_margin = 0.5, 0.3, 1.75, 0.7
+                  fig_w = left_margin + donut_side + gap + trend_width + right_margin
+                  fig_h = bottom_margin + donut_side + top_margin
+                  fig = plt.figure(figsize=(fig_w, fig_h), dpi=150)
+                  ax = fig.add_axes((left_margin / fig_w, bottom_margin / fig_h, donut_side / fig_w, donut_side / fig_h))
+                  tr = fig.add_axes(((left_margin + donut_side + gap) / fig_w, bottom_margin / fig_h,
+                                     trend_width / fig_w, donut_side / fig_h))
+
+                  def short_date(at):
+                      try:
+                          return datetime.strptime(str(at)[:10], "%Y-%m-%d").strftime("%b %d").replace(" 0", " ")
+                      except ValueError:
+                          return str(at)[:10]
+
+                  xs = list(range(len(history)))
+                  ys = [h["pass_rate"] for h in history]
+                  tr.plot(xs, ys, color="#1f3a6e", linewidth=2, zorder=1)
+                  tr.scatter(xs, ys, color=["#ef5350" if h.get("failed") else "#66bb6a" for h in history],
+                             zorder=2, s=45, edgecolors="white", linewidths=0.8)
+                  tr.set_ylim(-5, 105)
+                  tr.set_xlim(-0.5, len(history) - 0.5)
+                  tr.set_xticks([xs[0], xs[-1]])
+                  tr.set_xticklabels([short_date(history[0].get("at")), short_date(history[-1].get("at"))],
+                                     fontsize=10, color="#6b7689")
+                  tr.set_yticks([0, 50, 100])
+                  tr.set_yticklabels(["0%", "50%", "100%"], fontsize=10, color="#6b7689")
+                  for pct in (0, 50, 100):
+                      tr.axhline(pct, color="#dde3ee", linewidth=1, linestyle=(0, (2, 3)) if pct else "-", zorder=0)
+                  for spine in tr.spines.values():
+                      spine.set_visible(False)
+                  tr.tick_params(length=0)
+                  tr.set_title(f"Trend - pass rate over the last {len(history)} runs", fontsize=12,
+                               fontweight="bold", loc="left", pad=10)
+              else:
+                  fig, ax = plt.subplots(figsize=(donut_side + 1.2, donut_side + 1.2), dpi=150)
               fig.patch.set_facecolor("white")
               ax.pie([v for _, v, _ in segs],
                      colors=[c for _, _, c in segs],

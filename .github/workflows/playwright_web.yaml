@@ -667,6 +667,13 @@ jobs:
                   out.write("history_recorded=true\n")
           print(f"Trend history: {len(history)} run(s){' (this run added)' if record else ''}")
 
+          def short_date(day):
+              """"Nov 20", as on the commcare-mobile chart."""
+              try:
+                  return datetime.strptime(day[:10], "%Y-%m-%d").strftime("%b %d").replace(" 0", " ")
+              except ValueError:
+                  return day[:10]
+
           def draw_trend(ax):
               """Pass rate per run, as on the commcare-mobile card: a red dot for a run with failures."""
               xs = list(range(len(history)))
@@ -677,7 +684,7 @@ jobs:
               ax.set_ylim(-5, 105)
               ax.set_xlim(-0.5, len(history) - 0.5)
               ax.set_xticks([0, len(history) - 1])
-              ax.set_xticklabels([history[0]["date"][5:], history[-1]["date"][5:]], fontsize=10, color="#6b7689")
+              ax.set_xticklabels([short_date(history[0]["date"]), short_date(history[-1]["date"])], fontsize=10, color="#6b7689")
               ax.set_yticks([0, 50, 100])
               ax.set_yticklabels(["0%", "50%", "100%"], fontsize=10, color="#6b7689")
               for pct in (0, 50, 100):
@@ -685,7 +692,7 @@ jobs:
               for spine in ax.spines.values():
                   spine.set_visible(False)
               ax.tick_params(length=0)
-              ax.set_title(f"Trend - pass rate over the last {len(history)} full runs on {env_name.split(' ')[0]}",
+              ax.set_title(f"Trend - pass rate over the last {len(history)} runs",
                            fontsize=12, fontweight="bold", loc="left", pad=10)
 
           def build_donut():
@@ -693,15 +700,15 @@ jobs:
               it once there are two or more full runs on main. Best-effort."""
               segs = [("Passed", passed, "#2eb67d"),
                       ("Failed", failed, "#e01e5a"),
-                      ("Skipped (unlabelled)", skipped, "#9aa0a6"),
-                      ("Not applicable", not_applicable, "#c4c7cc"),
+                      ("Skipped", skipped, "#9aa0a6"),
+                      ("N/A", not_applicable, "#c4c7cc"),
                       ("Needs data", needs_data, "#f2994a"),
                       ("Blocked", blocked, "#e8590c")]
               if messaging_excluded:
-                  segs.append(("Msg excluded", messaging_excluded, "#ecb22e"))
+                  segs.append(("Msg excl.", messaging_excluded, "#ecb22e"))
               # The legend always lists Passed, Failed and Skipped (0 included), like the
               # SureAdhere card; other buckets and the slices only when they have tests.
-              core = ("Passed", "Failed", "Skipped", "Skipped (unlabelled)")
+              core = ("Passed", "Failed", "Skipped")
               legend_segs = [(lbl, val, col) for lbl, val, col in segs if val > 0 or lbl in core]
               segs = [(lbl, val, col) for lbl, val, col in segs if val > 0]
               total = sum(val for _, val, _ in segs)
@@ -719,7 +726,7 @@ jobs:
               if len(history) >= 2:
                   # Inch-based placement, as there: the donut stays square and the trend
                   # is a rectangle of the same height.
-                  trend_width, gap = donut_side * 2.5, 1.2
+                  trend_width, gap = donut_side * 2.5, 0.55
                   left_margin, right_margin, bottom_margin, top_margin = 0.5, 0.3, 1.75, 0.7
                   fig_w = left_margin + donut_side + gap + trend_width + right_margin
                   fig_h = bottom_margin + donut_side + top_margin
@@ -739,12 +746,12 @@ jobs:
                       ha="center", va="center", fontsize=26, fontweight="bold")
               ax.text(0, -0.12, "passing", ha="center", va="center", fontsize=12, color="#6b7689")
               ax.set_title("Test Summary", fontsize=13, fontweight="bold", pad=14)
-              # Up to 7 buckets here (3 on commcare-mobile): 2 columns beside the trend so
-              # the legend stays under the donut, else up to 4.
+              # Up to 7 buckets here (3 on commcare-mobile), so short labels in up to 3
+              # columns keep the legend under the donut.
               from matplotlib.patches import Patch
               ax.legend([Patch(color=c) for _, _, c in legend_segs], [f"{l}: {v}" for l, v, _ in legend_segs],
-                        loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=2 if len(history) >= 2 else min(4, len(legend_segs)),
-                        frameon=False, fontsize=11, handlelength=1.2, handleheight=1.2)
+                        loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=min(3, len(legend_segs)),
+                        frameon=False, fontsize=10, handlelength=1.2, handleheight=1.2)
               ax.axis("equal")
               path = "/tmp/run-result.png"
               fig.savefig(path, bbox_inches="tight", facecolor="white")
