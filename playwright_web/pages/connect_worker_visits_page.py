@@ -37,6 +37,7 @@ class WorkerVisitsPage(BasePage):
     REVOKE_SUSPEND_BUTTON = locators.get("worker_visits_page", "revoke_suspend_button")
     VISIT_ROW_ANY = locators.get("worker_visits_page", "visit_row_any")
     VISIT_ROW_BY_STATUS = locators.get("worker_visits_page", "visit_row_by_status")
+    VISIT_ROW_BY_ENTITY_PREFIX = locators.get("worker_visits_page", "visit_row_by_entity_prefix")
     VISIT_DETAILS_SECTION = locators.get("worker_visits_page", "visit_details_section")
     VISIT_DETAILS_FIELD_LABEL = locators.get("worker_visits_page", "visit_details_field_label")
     VISIT_DETAILS_MAP = locators.get("worker_visits_page", "visit_details_map")
@@ -298,30 +299,48 @@ class WorkerVisitsPage(BasePage):
         self._step(f"Visit image thumbnails present: {n}")
         return n > 0
 
-    def open_first_visit_with_images(self, max_rows=20):
-        """Open visit rows in turn (up to max_rows) until one shows a Media/image
-        section. Returns True when found, False if none of the scanned visits have a
-        photo. Used by VV_3, whose carousel needs an image-bearing visit.
-
-        Each row is opened with _click_row_and_wait_for_details: the panel from the previous
-        row stays rendered until the swap lands, so checking it right after the click read the
-        PREVIOUS visit's panel and never examined the later rows. The newest visits (e.g. the
-        opt-in tests' top-ups) sit above the seeded photo visits, which made that visible."""
-        self._await_table()
-        rows = self.page.locator(self.VISIT_ROW_ANY)
-        total = rows.count()
-        if total == 0:
-            return False
-        for i in range(min(total, max_rows)):
+    def _first_row_with_images(self, rows, label, limit=None):
+        """Open each row of `rows` (the first `limit`, if given) in turn until one shows a
+        Media/image section."""
+        total = rows.count() if limit is None else min(rows.count(), limit)
+        for i in range(total):
             try:
                 self._click_row_and_wait_for_details(rows.nth(i))
             except PlaywrightTimeoutError:
-                self._step(f"Visit row {i} details did not render (details endpoint erroring?) - skipping row")
+                self._step(f"{label} row {i} details did not render (details endpoint erroring?) - skipping row")
                 continue
             if self.visit_has_images():
-                self._step(f"Visit row {i} has an image attachment")
+                self._step(f"{label} row {i} has an image attachment")
                 return True
-        self._step(f"No image attachment (or no rendered details) on the first {min(total, max_rows)} visit(s)")
+        return False
+
+    def open_first_visit_with_images(self, max_rows=20, entity_prefix=None):
+        """Open a visit that shows a Media/image section. Returns True when found, False
+        otherwise. Used by VV_3, whose carousel needs an image-bearing visit.
+
+        entity_prefix: the seeded photo visits' Entity Name prefix (e.g. "test_photo_").
+        Those rows are tried first, wherever they sit in the table - the worker is shared
+        with the review tests and manual testing, so new visits keep piling up and a fixed
+        scan of the first rows stops reaching the seeded ones. Without a prefix, or if none
+        of those rows has an
+        image, the first max_rows rows are scanned instead.
+
+        Each row is opened with _click_row_and_wait_for_details: the panel from the previous
+        row stays rendered until the swap lands, so checking it right after the click read the
+        PREVIOUS visit's panel and never examined the later rows."""
+        self._await_table()
+        if self.page.locator(self.VISIT_ROW_ANY).count() == 0:
+            return False
+        if entity_prefix:
+            named = self.page.locator(self.VISIT_ROW_BY_ENTITY_PREFIX.format(prefix=entity_prefix))
+            self._step(f"Rows whose Entity Name starts with {entity_prefix!r}: {named.count()}")
+            if self._first_row_with_images(named, f"{entity_prefix}*"):
+                return True
+        rows = self.page.locator(self.VISIT_ROW_ANY)
+        scanned = min(rows.count(), max_rows)
+        if self._first_row_with_images(rows, "Visit", limit=max_rows):
+            return True
+        self._step(f"No image attachment (or no rendered details) on the first {scanned} visit(s)")
         return False
 
     def open_and_verify_image_carousel(self):
@@ -430,14 +449,18 @@ class WorkerVisitsPage(BasePage):
             self.page.wait_for_timeout(2000)
         return status
 
-    def _find_visit_with_enabled_action(self, action_locator, max_rows=15, only_status=None):
+    def _find_visit_with_enabled_action(self, action_locator, max_rows=None, only_status=None):
         """Open visits in turn until one exposes `action_locator` present and enabled.
         Returns that visit's data-visit-id, or None if none of the scanned visits
-        offer the action (e.g. all already in a terminal state, or auto-verify)."""
+        offer the action (e.g. all already in a terminal state, or auto-verify).
+
+        Scans every row on the loaded page unless max_rows caps it. The worker is shared
+        with manual testing and other suites, so any number of non-actionable visits can
+        sit above the seeded pending ones; a small fixed cap stops reaching them."""
         self._await_table()
         rows = self.page.locator(self.VISIT_ROW_ANY)
-        total = rows.count()
-        for i in range(min(total, max_rows)):
+        total = rows.count() if max_rows is None else min(rows.count(), max_rows)
+        for i in range(total):
             visit_id = rows.nth(i).get_attribute("data-visit-id")
             if only_status and rows.nth(i).get_attribute("data-visit-status") != only_status:
                 continue
@@ -455,10 +478,10 @@ class WorkerVisitsPage(BasePage):
             if btn.count() > 0 and btn.is_enabled():
                 self._step(f"Visit {visit_id} (row {i}) offers the requested review action")
                 return visit_id
-        self._step(f"No visit in the first {min(total, max_rows)} rows offers the requested action")
+        self._step(f"No visit in the {total} scanned row(s) offers the requested action")
         return None
 
-    def nm_reject_a_visit(self, reason, rejected_status, max_rows=15):
+    def nm_reject_a_visit(self, reason, rejected_status, max_rows=None):
         """VV_31 (NM): reject a rejectable visit via the Reason-for-Rejection modal,
         then confirm the visit is now rejected. Returns False (caller skips) when no
         scanned visit is rejectable."""
@@ -477,7 +500,7 @@ class WorkerVisitsPage(BasePage):
         self._step(f"NM rejected visit {visit_id} (status now rejected)")
         return True
 
-    def nm_approve_a_visit(self, justification, approved_status, max_rows=15, only_status=None):
+    def nm_approve_a_visit(self, justification, approved_status, max_rows=None, only_status=None):
         """VV_32 (NM): approve an approvable visit via the Justification-for-Approval
         modal (the justification textarea is required), then confirm it is approved.
         Returns False when no scanned visit is approvable."""
@@ -496,7 +519,7 @@ class WorkerVisitsPage(BasePage):
         self._step(f"NM approved visit {visit_id} (status now approved)")
         return True
 
-    def pm_agree_a_visit(self, max_rows=15):
+    def pm_agree_a_visit(self, max_rows=None):
         """VV_33 (PM): agree an NM-reviewed visit (the Agree button posts directly),
         then confirm Agree is now disabled (review_status == agree). Returns False
         when no scanned visit offers an enabled Agree."""
@@ -673,7 +696,7 @@ class WorkerVisitsPage(BasePage):
         self._step(f"Bulk controls present - approve_all={approve} reject_all={reject} select_all={select}")
         return approve, reject, select
 
-    def pm_disagree_a_visit(self, max_rows=15):
+    def pm_disagree_a_visit(self, max_rows=None):
         """VV_34 (PM): disagree an NM-reviewed visit pending PM review (Disagree posts
         directly), then confirm Disagree is now disabled (review no longer pending).
         Returns False when no scanned visit offers an enabled Disagree."""
@@ -712,7 +735,7 @@ class WorkerVisitsPage(BasePage):
             "data-visit-status"
         )
 
-    def nm_reject_blocked_without_reason(self, rejected_status, max_rows=15):
+    def nm_reject_blocked_without_reason(self, rejected_status, max_rows=None):
         """Open a rejectable visit, submit the Reject modal with an EMPTY reason, and
         report whether that was blocked (modal stayed open, or the visit did not
         become rejected). Returns None when no scanned visit is rejectable."""
@@ -733,7 +756,7 @@ class WorkerVisitsPage(BasePage):
         self._step(f"Reject-without-reason blocked (visit not rejected): {blocked}")
         return blocked
 
-    def nm_approve_blocked_without_justification(self, approved_status, max_rows=15):
+    def nm_approve_blocked_without_justification(self, approved_status, max_rows=None):
         """Counterpart of nm_reject_blocked_without_reason for the Approve modal's
         mandatory justification. Returns None when no scanned visit is approvable."""
         visit_id = self._find_visit_with_enabled_action(self.VISIT_ACTION_APPROVE, max_rows)
@@ -753,7 +776,7 @@ class WorkerVisitsPage(BasePage):
 
     # -- agree/disagree are mutually exclusive (VV_35) --------------------------
 
-    def pm_disagree_then_cannot_agree(self, max_rows=15):
+    def pm_disagree_then_cannot_agree(self, max_rows=None):
         """VV_35: disagree a PM-reviewable visit, then confirm Agree is no longer
         actionable on it (a disagreed visit cannot be agreed). Returns None when no
         scanned visit offers an enabled Disagree."""
@@ -769,7 +792,7 @@ class WorkerVisitsPage(BasePage):
         self._step(f"After disagree, Agree actionable on visit {visit_id}: {can_agree}")
         return not can_agree
 
-    def pm_agree_then_cannot_disagree(self, max_rows=15):
+    def pm_agree_then_cannot_disagree(self, max_rows=None):
         """VV_35 (reverse): agree a PM-reviewable visit, then confirm Disagree is no
         longer actionable on it. Returns None when no scanned visit offers an enabled
         Agree."""

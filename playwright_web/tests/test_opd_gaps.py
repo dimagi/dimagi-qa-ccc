@@ -17,6 +17,7 @@ OLP_02 skip conventions. Mutating cases (OD_36/44/46) belong with the Tier 2/3
 add-budget/send-message batch and are not here.
 """
 
+import warnings
 from datetime import datetime, timezone
 
 import pytest
@@ -24,7 +25,7 @@ import pytest
 from flows.olp_setup import PM_ORG
 from flows.opd_setup import dashboard_session
 from flows.tasking_static import env_value, login_to_connect, require_static_opp
-from pages.connect_opportunity_dashboard_page import OpportunityDashboardPage
+from pages.connect_opportunity_dashboard_page import OpportunityDashboardPage, ReactivationRefused
 from pages.connect_opportunity_list_page import ConnectOpportunityListPage
 from utils.skips import skip_needs_data, skip_not_applicable
 
@@ -344,23 +345,31 @@ def test_opd_37_add_workers_hidden_when_ended(session, test_data, config, record
     is the End Date, not the badge: 'Inactive' means the opp is deactivated or archived,
     not ended, and 'Ended' shows only for an active opp past its end date. The fixture is
     active and past its end date, so this also asserts the 'Ended' badge. Skips until the
-    fixture's end date has passed."""
+    fixture's end date has passed.
+
+    The menu check is the case itself and needs only the end date, so it runs whether or not
+    the fixture is active. The badge check needs it active: when Connect refuses to reactivate
+    it (another active opportunity reuses its app), only the badge check is left out, with a
+    warning naming the reason."""
     dash, base = session
     opp_id = _opd(test_data, "ended_opp_id", config)
     slug = _opd(test_data, "org_slug", config)
     if not opp_id:
         skip_needs_data("OPD.ended_opp_id not configured")
+    badge_skipped = None
     if config.env == "stage":
         # Self-seeding, staging only. Connect's nightly auto_deactivate_ended_opportunities
         # (opportunity/tasks.py, 00:00, migration 0118) deactivates every opportunity whose end
         # date is 30 or more days in the past, so this fixture (ended 2026-09-05) is Inactive
         # by design most mornings and is reactivated here on nearly every staging run.
         # Never on prod: adding a prod fixture later must not make every run edit a prod opportunity.
-        if dash.ensure_active(base, slug, opp_id, test_data.get("OPD")["inactive_status_label"]):
-            dash._step(f"OD_37 fixture {opp_id} was Inactive (nightly auto-deactivation) and was reactivated")
-            record_property("fixture_reactivated", opp_id)
-    else:
-        dash.goto_opp(base, slug, opp_id)
+        try:
+            if dash.ensure_active(base, slug, opp_id, test_data.get("OPD")["inactive_status_label"]):
+                dash._step(f"OD_37 fixture {opp_id} was Inactive (nightly auto-deactivation) and was reactivated")
+                record_property("fixture_reactivated", opp_id)
+        except ReactivationRefused as refused:
+            badge_skipped = refused.reason
+    dash.goto_opp(base, slug, opp_id)
     end_text = dash.end_date_text()
     assert end_text, "The fixture opp page shows no End Date, so it cannot be told whether it has ended"
     date_format = test_data.get("OPD")["end_date_format"]
@@ -373,6 +382,13 @@ def test_opd_37_add_workers_hidden_when_ended(session, test_data, config, record
     assert "Add Connect Workers" not in " | ".join(dash.hamburger_options()), (
         "'Add Connect Workers' should be hidden for an ended opportunity"
     )
+    if badge_skipped:
+        message = (f"OD_37: 'Ended' badge not checked - fixture {opp_id} stays Inactive because "
+                   f"Connect refused to reactivate it ({badge_skipped}). The menu check above passed.")
+        dash._step(message)
+        record_property("badge_check_skipped", badge_skipped)
+        warnings.warn(message)
+        return
     ended_label = test_data.get("OPD")["ended_status_label"]
     assert dash.status_badge_text() == ended_label, (
         f"An active opportunity past its end date should show '{ended_label}', "

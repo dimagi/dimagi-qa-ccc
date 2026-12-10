@@ -59,7 +59,7 @@ def _require_review_data(test_data, config):
     return resolved
 
 
-def _open_review_visits(connect_page, config, data, role):
+def _open_review_visits(connect_page, config, data, role, sort="-date_time"):
     """Open the seeded worker's Visits page as `role` ('nm' or 'pm') by direct URL.
 
     Role is derived from the org slug in the URL (the NM and PM orgs both see the
@@ -68,11 +68,12 @@ def _open_review_visits(connect_page, config, data, role):
     when the verification tab-set is present."""
     slug = data["nm_org_slug"] if role == "nm" else data["pm_org_slug"]
     base = config.get("connect_url")
-    # Newest first and a bigger page: the table is ascending by date at 20 rows/page, so
-    # without this a freshly seeded visit sits on page 2 and the finder never sees it.
+    # Newest first by default, and a bigger page: the table is ascending by date at 20
+    # rows/page, so without this a freshly seeded visit sits on page 2 and the finder
+    # never sees it. VV_3 asks for oldest first instead (see there).
     connect_page.goto(
         f"{base}/a/{slug}/opportunity/{data['opportunity_id']}/user_visits/"
-        f"?user={data['worker_user_id']}&sort=-date_time&page_size=50"
+        f"?user={data['worker_user_id']}&sort={sort}&page_size=50"
     )
     connect_page.wait_for_load_state("load")
     visits = WorkerVisitsPage(connect_page)
@@ -316,14 +317,18 @@ def test_vv_03_image_carousel(connect, test_data, config):
             "No with-photo visit is configured for this environment "
             "(WORKER_VISIT_VERIFICATION_PAGE_3.opportunity_id / opportunity_id_staging)."
         )
+    # Oldest first: the worker is shared with the review tests (which top it up every run)
+    # and with manual testing, so newest-first pushes the seeded photo visits further down
+    # with every new visit. Oldest first keeps them where they are, inside the 50-row page.
     visits = _open_review_visits(connect_page, config, {
         "nm_org_slug": env_value(data, "org_slug", config),
         "opportunity_id": opp_id,
         "worker_user_id": env_value(data, "worker_user_id", config),
-    }, "nm")
+    }, "nm", sort="date_time")
     # The photo visits are seeded on both environments, so not finding one is a failure
-    # (the seeded visits were removed, or the Media section no longer renders).
-    assert visits.open_first_visit_with_images(), (
+    # (the seeded visits were removed, or the Media section no longer renders). They are
+    # looked up by name, so their position in the table does not matter.
+    assert visits.open_first_visit_with_images(entity_prefix=data["photo_visit_prefix"]), (
         f"No image-bearing visit found for '{data['worker_name']}' in opportunity {opp_id}; "
         f"the seeded photo visits ({data['photo_visits_staging']} on staging, "
         f"{data['photo_visits']} on prod) were removed, or the Media section no longer renders."

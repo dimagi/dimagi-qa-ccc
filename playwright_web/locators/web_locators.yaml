@@ -117,6 +117,9 @@ opportunity_dashboard_page:
   # Edit Opportunity form (/opportunity/<id>/edit): the Active switch and its Submit.
   edit_active_checkbox: "id_active"
   edit_submit_button: "submit-id-submit"
+  # Validation errors the Edit form shows after a refused save (e.g. "Cannot reactivate
+  # opportunity with reused applications" under the Active switch).
+  edit_form_error: "//form//*[starts-with(@id,'error_') or contains(@class,'invalid-feedback') or contains(@class,'errorlist')]"
   # Value next to the "End Date" label in the details block.
   end_date_value: "//*[normalize-space()='End Date']/following-sibling::*[1]"
   dashboard_card: "//div[contains(@class,'rounded-lg') and .//h3[normalize-space()='{title}'] and .//p[normalize-space()='{subtitle}']]"
@@ -503,6 +506,8 @@ worker_visits_page:
   # in place. Rows are tagged data-visit-id / data-visit-status.
   visit_row_any: "(//table[contains(@class,'base-table')])[2]//tbody//tr[@data-visit-id]"
   visit_row_by_status: "(//table[contains(@class,'base-table')])[2]//tbody//tr[@data-visit-status='{status}']"
+  # A visit row by the start of its Entity Name cell (VV_3's seeded test_photo_* visits).
+  visit_row_by_entity_prefix: "(//table[contains(@class,'base-table')])[2]//tbody//tr[@data-visit-id][td[starts-with(normalize-space(),'{prefix}')]]"
   # Section headings ("Information" / "Media" / "Verification Parameters" / "Map")
   # are <p> inside #visit-details; field labels ("Payment Unit" / "Entity Name" /
   # "Entity ID" / "Form Duration") are <div class="text-brand-blue-light">.
