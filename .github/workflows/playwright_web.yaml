@@ -225,6 +225,8 @@ jobs:
         continue-on-error: true
         env:
           SLACK_TOKEN: ${{ secrets.SLACK_QA_BOT_TOKEN }}
+          RUN_USER: ${{ github.actor }}
+          RUN_BRANCH: ${{ github.head_ref || github.ref_name }}
         shell: bash
         run: |
           pip install --quiet slack_sdk
@@ -243,13 +245,21 @@ jobs:
           run_number = os.environ.get("GITHUB_RUN_NUMBER", "")
           repo = os.environ.get("GITHUB_REPOSITORY", "")
           run_url = f"https://github.com/{repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
-          actor = os.environ.get("TRIGGERED_BY", "")
+          # "Triggered by" plus the GitHub user and branch. A manual run's trigger
+          # already is the user, so it isn't repeated.
+          trigger = os.environ.get("TRIGGERED_BY", "")
+          who = [f"👤 Triggered by: {trigger}"]
+          if os.environ.get("RUN_USER") and os.environ["RUN_USER"] != trigger:
+              who.append(f"🧑‍💻 `{os.environ['RUN_USER']}`")
+          if os.environ.get("RUN_BRANCH"):
+              who.append(f"🌱 `{os.environ['RUN_BRANCH']}`")
+          who_line = " · ".join(who)
           start_epoch = int(time.time())
           # Slack renders <!date^EPOCH^{format}|fallback> in each viewer's timezone.
           started_at = f"<!date^{start_epoch}^{{date_short_pretty}} at {{time}}|started>"
           message = (
               f"⏳ 📊 [{env_name}] CommCare-Connect Playwright Web Tests — Run #{run_number}\n"
-              f"👤 Triggered by: {actor}\n"
+              f"{who_line}\n"
               f"🎯 Scope: {os.environ.get('RUN_SCOPE') or 'Full suite'}\n"
               f"🚧 Status: In progress…\n"
               f"🕒 Started: {started_at}\n"
@@ -498,10 +508,25 @@ jobs:
             </a>
           attachments: playwright_web/reports/report-playwright-web-${{ env.TEST_ENV }}.html
 
+      # The Slack chart's trend line needs earlier runs' pass rates. Kept per
+      # environment in the Actions cache, like the mobile suite's report history:
+      # stage and prod are different systems, so one shared line would mean nothing.
+      # Every run reads it; only full-suite runs on main add to it (Slack Notify).
+      - name: Restore web run history
+        if: ${{ always() && env.SEND_SLACK == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: playwright_history_${{ matrix.environment }}.json
+          key: playwright-history-${{ matrix.environment }}-${{ github.run_id }}
+          restore-keys: playwright-history-${{ matrix.environment }}-
+
       - name: Slack Notify
+        id: slack_notify
         if: ${{ always() && env.SEND_SLACK == 'true' }}
         env:
           SLACK_TOKEN: ${{ secrets.SLACK_QA_BOT_TOKEN }}
+          HISTORY_FILE: playwright_history_${{ matrix.environment }}.json
           STATUS: ${{ steps.aggregate.outputs.status }}
           PASSED: ${{ steps.aggregate.outputs.passed }}
           FAILED: ${{ steps.aggregate.outputs.failed }}
@@ -517,6 +542,8 @@ jobs:
           START_CHANNEL: ${{ steps.slack_start.outputs.channel }}
           START_EPOCH: ${{ steps.slack_start.outputs.start_epoch }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RUN_USER: ${{ github.actor }}
+          RUN_BRANCH: ${{ github.head_ref || github.ref_name }}
         shell: bash
         run: |
           # matplotlib is only needed for the donut chart; the run still reports if
@@ -542,7 +569,15 @@ jobs:
           run_url = f"https://github.com/{repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
 
           artifact_url = os.environ.get("ARTIFACT_URL") or run_url
-          actor = os.environ.get("TRIGGERED_BY", "")
+          # "Triggered by" plus the GitHub user and branch. A manual run's trigger
+          # already is the user, so it isn't repeated.
+          trigger = os.environ.get("TRIGGERED_BY", "")
+          who = [f"👤 Triggered by: {trigger}"]
+          if os.environ.get("RUN_USER") and os.environ["RUN_USER"] != trigger:
+              who.append(f"🧑‍💻 `{os.environ['RUN_USER']}`")
+          if os.environ.get("RUN_BRANCH"):
+              who.append(f"🌱 `{os.environ['RUN_BRANCH']}`")
+          who_line = " · ".join(who)
           passed = int(os.environ.get("PASSED", "0") or "0")
           failed = int(os.environ.get("FAILED", "0") or "0")
           skipped = int(os.environ.get("SKIPPED", "0") or "0")
@@ -578,7 +613,7 @@ jobs:
               # Skip the counts and donut; just say so plus the timing.
               summary = (
                   f"{header}\n"
-                  f"👤 Triggered by: {actor}\n"
+                  f"{who_line}\n"
                   f"🎯 Scope: {os.environ.get('RUN_SCOPE') or 'Full suite'}\n"
                   f"🚫 Status: Cancelled (superseded by a newer run)"
                   f"{timing_line}\n"
@@ -589,7 +624,7 @@ jobs:
               # The top-line summary that replaces the "in progress" kickoff message.
               summary = (
                   f"{header}\n"
-                  f"👤 Triggered by: {actor}\n"
+                  f"{who_line}\n"
                   f"🎯 Scope: {os.environ.get('RUN_SCOPE') or 'Full suite'}\n"
                   f"🌐 Web → ✅ {passed} | ❌ {failed} | ⏭ {total_skipped}"
                   f"{messaging_line}"
@@ -605,16 +640,76 @@ jobs:
                   f"📎 Report: <{artifact_url}|Download here>"
               )
 
+          # Trend history (restored from the cache by the step before). Pass rate is
+          # passed / (passed + failed): most skips here are by design (not applicable,
+          # needs data), so counting them would sink the line for no reason. Only a
+          # full-suite run on main is added, so PR and targeted runs don't skew it;
+          # they still show the line. The save step after this one stores the file.
+          import json
+          from datetime import datetime, timezone
+          history_file = os.environ.get("HISTORY_FILE", "")
+          history = []
+          try:
+              if history_file and os.path.exists(history_file):
+                  history = [h for h in json.load(open(history_file)) if isinstance(h, dict) and "pass_rate" in h]
+          except Exception as exc:  # noqa: BLE001 - a bad history only loses the trend
+              print(f"History unreadable, starting over: {exc}")
+          record = (not cancelled and os.environ.get("RUN_BRANCH") == "main"
+                    and (os.environ.get("RUN_SCOPE") or "Full suite") == "Full suite"
+                    and passed + failed > 0)
+          if record:
+              history = (history + [{"date": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "run": run_number,
+                                     "passed": passed, "failed": failed,
+                                     "pass_rate": round(100 * passed / (passed + failed), 1)}])[-30:]
+              with open(history_file, "w") as fh:
+                  json.dump(history, fh)
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  out.write("history_recorded=true\n")
+          print(f"Trend history: {len(history)} run(s){' (this run added)' if record else ''}")
+
+          def short_date(day):
+              """"Nov 20", as on the commcare-mobile chart."""
+              try:
+                  return datetime.strptime(day[:10], "%Y-%m-%d").strftime("%b %d").replace(" 0", " ")
+              except ValueError:
+                  return day[:10]
+
+          def draw_trend(ax):
+              """Pass rate per run, as on the commcare-mobile card: a red dot for a run with failures."""
+              xs = list(range(len(history)))
+              ys = [h["pass_rate"] for h in history]
+              ax.plot(xs, ys, color="#1f3a6e", linewidth=2, zorder=1)
+              ax.scatter(xs, ys, color=["#e01e5a" if h["failed"] else "#2eb67d" for h in history],
+                         zorder=2, s=45, edgecolors="white", linewidths=0.8)
+              ax.set_ylim(-5, 105)
+              ax.set_xlim(-0.5, len(history) - 0.5)
+              ax.set_xticks([0, len(history) - 1])
+              ax.set_xticklabels([short_date(history[0]["date"]), short_date(history[-1]["date"])], fontsize=10, color="#6b7689")
+              ax.set_yticks([0, 50, 100])
+              ax.set_yticklabels(["0%", "50%", "100%"], fontsize=10, color="#6b7689")
+              for pct in (0, 50, 100):
+                  ax.axhline(pct, color="#dde3ee", linewidth=1, linestyle=(0, (2, 3)) if pct else "-", zorder=0)
+              for spine in ax.spines.values():
+                  spine.set_visible(False)
+              ax.tick_params(length=0)
+              ax.set_title(f"Trend - pass rate over the last {len(history)} runs",
+                           fontsize=12, fontweight="bold", loc="left", pad=10)
+
           def build_donut():
-              """Render a pass/fail/skip donut PNG (Option B). Best-effort."""
+              """Render a pass/fail/skip donut PNG (Option B), with the pass-rate trend beside
+              it once there are two or more full runs on main. Best-effort."""
               segs = [("Passed", passed, "#2eb67d"),
                       ("Failed", failed, "#e01e5a"),
-                      ("Skipped (unlabelled)", skipped, "#9aa0a6"),
-                      ("Not applicable", not_applicable, "#c4c7cc"),
+                      ("Skipped", skipped, "#9aa0a6"),
+                      ("N/A", not_applicable, "#c4c7cc"),
                       ("Needs data", needs_data, "#f2994a"),
                       ("Blocked", blocked, "#e8590c")]
               if messaging_excluded:
-                  segs.append(("Msg excluded", messaging_excluded, "#ecb22e"))
+                  segs.append(("Msg excl.", messaging_excluded, "#ecb22e"))
+              # The legend always lists Passed, Failed and Skipped (0 included), like the
+              # SureAdhere card; other buckets and the slices only when they have tests.
+              core = ("Passed", "Failed", "Skipped")
+              legend_segs = [(lbl, val, col) for lbl, val, col in segs if val > 0 or lbl in core]
               segs = [(lbl, val, col) for lbl, val, col in segs if val > 0]
               total = sum(val for _, val, _ in segs)
               if total == 0:
@@ -622,21 +717,44 @@ jobs:
               import matplotlib
               matplotlib.use("Agg")
               import matplotlib.pyplot as plt
-              # Labels live in a legend beside the donut: labelling the wedges themselves made the
-              # small slices (Failed, Blocked, Needs data, ...) overlap each other.
-              fig, ax = plt.subplots(figsize=(4.4, 2.7))
+              # Same chart as dimagi-qa-commcare-mobile's render_chart_png (and so the
+              # SureAdhere card): a "Test Summary" ring with the pass rate in the middle and
+              # the legend underneath, plus the trend beside it at the same height. Same
+              # sizes, so the cards read at one scale. The slices keep this suite's buckets
+              # (not applicable / needs data / blocked) until the suite is stable.
+              donut_side = 4.3
+              if len(history) >= 2:
+                  # Inch-based placement, as there: the donut stays square and the trend
+                  # is a rectangle of the same height.
+                  trend_width, gap = donut_side * 2.5, 0.55
+                  left_margin, right_margin, bottom_margin, top_margin = 0.5, 0.3, 1.75, 0.7
+                  fig_w = left_margin + donut_side + gap + trend_width + right_margin
+                  fig_h = bottom_margin + donut_side + top_margin
+                  fig = plt.figure(figsize=(fig_w, fig_h), dpi=150)
+                  ax = fig.add_axes((left_margin / fig_w, bottom_margin / fig_h, donut_side / fig_w, donut_side / fig_h))
+                  draw_trend(fig.add_axes(((left_margin + donut_side + gap) / fig_w, bottom_margin / fig_h,
+                                           trend_width / fig_w, donut_side / fig_h)))
+              else:
+                  fig, ax = plt.subplots(figsize=(donut_side + 1.2, donut_side + 1.2), dpi=150)
+              fig.patch.set_facecolor("white")
               ax.pie([v for _, v, _ in segs],
                      colors=[c for _, _, c in segs],
                      startangle=90, counterclock=False,
-                     wedgeprops={"width": 0.42, "edgecolor": "white"})
-              ax.text(0, 0, f"{total}\ntests", ha="center", va="center",
-                      fontsize=10, fontweight="bold")
-              ax.legend(ax.patches, [f"{l} ({v})" for l, v, _ in segs],
-                        loc="center left", bbox_to_anchor=(1.0, 0.5),
-                        frameon=False, fontsize=8, handlelength=1, handleheight=1)
-              ax.set_title(f"[{env_name}] Run #{run_number} — {status}", fontsize=8)
+                     wedgeprops={"width": 0.32, "edgecolor": "white", "linewidth": 2})
+              rate = 100 * passed / (passed + failed) if passed + failed else 0
+              ax.text(0, 0.08, f"{rate:.0f}%" if rate in (0, 100) else f"{rate:.1f}%",
+                      ha="center", va="center", fontsize=26, fontweight="bold")
+              ax.text(0, -0.12, "passing", ha="center", va="center", fontsize=12, color="#6b7689")
+              ax.set_title("Test Summary", fontsize=13, fontweight="bold", pad=14)
+              # Up to 7 buckets here (3 on commcare-mobile), so short labels in up to 3
+              # columns keep the legend under the donut.
+              from matplotlib.patches import Patch
+              ax.legend([Patch(color=c) for _, _, c in legend_segs], [f"{l}: {v}" for l, v, _ in legend_segs],
+                        loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=min(3, len(legend_segs)),
+                        frameon=False, fontsize=10, handlelength=1.2, handleheight=1.2)
+              ax.axis("equal")
               path = "/tmp/run-result.png"
-              fig.savefig(path, bbox_inches="tight", dpi=130)
+              fig.savefig(path, bbox_inches="tight", facecolor="white")
               plt.close(fig)
               return path
 
@@ -759,6 +877,16 @@ jobs:
           except Exception as exc:  # noqa: BLE001
               print(f"AI failure analysis skipped: {exc}")
           PY
+
+      # Store the trend history only when Slack Notify added this run to it (a full
+      # suite on main), so PR and targeted runs never change the line.
+      - name: Save web run history
+        if: ${{ always() && steps.slack_notify.outputs.history_recorded == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: playwright_history_${{ matrix.environment }}.json
+          key: playwright-history-${{ matrix.environment }}-${{ github.run_id }}
 
       # ai_failure_report.md is written by the Slack Notify step (utils/ai_failure_analyst.py);
       # upload it so the thread's analysis has a downloadable copy. Absent when there
