@@ -24,7 +24,19 @@ class ConnectHomePage(BasePage):
     POST_LOGIN_ORG_OPTIONS = locators.get("connect_home_page", "post_login_org_options_pr1899")
 
     def click_organizations_in_sidebar(self):
-        self.click(self.OPPORTUNITIES_NAVBAR_LINK)
+        try:
+            self.click(self.OPPORTUNITIES_NAVBAR_LINK)
+        except Exception as exc:
+            # Say where the sign-in actually ended up: a bare locator timeout hides whether this was
+            # an unhandled post-login screen, an error page or a login that never completed.
+            try:
+                shown = " ".join(self.page.locator("body").inner_text(timeout=3000).split())[:400]
+            except Exception:
+                shown = "<page text unavailable>"
+            raise AssertionError(
+                f"No Opportunities link after Connect sign-in. URL: {self.page.url}; page title: "
+                f"{self.page.title()!r}; page text: {shown!r}"
+            ) from exc
         self.page.wait_for_url("**/opportunity/**")
 
     def click_programs_in_sidebar(self):
