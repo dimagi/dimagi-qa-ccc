@@ -98,14 +98,21 @@ class InvoiceFormPage(BasePage):
     def status_field_value(self):
         return self.page.locator(self.STATUS_FIELD).first.input_value().strip()
 
+    @staticmethod
+    def _locked(field):
+        """A field the user cannot edit: Connect marks review-page fields `disabled`
+        (since its "make read-only invoice fields look disabled" change) and some, like
+        the date, `readonly`. Either one counts."""
+        return field.get_attribute("disabled") is not None or field.get_attribute("readonly") is not None
+
     def is_read_only(self):
-        """Every field on the review page carries the readonly attribute except
-        the one carve-out (service-delivery description while pending_nm_review
-        and viewed by NM, see forms.py prepare_fields)."""
-        return self.page.locator(self.AMOUNT).first.get_attribute("readonly") is not None
+        """Every field on the review page is locked except the carve-outs (the
+        service-delivery description while pending_nm_review and viewed by NM, and the
+        currency toggle; see forms/invoices.py prepare_fields)."""
+        return self._locked(self.page.locator(self.AMOUNT).first)
 
     def is_field_editable(self, field_selector):
-        return self.page.locator(field_selector).first.get_attribute("readonly") is None
+        return not self._locked(self.page.locator(field_selector).first)
 
     def read_only_badge_present(self):
         return self.page.locator(self.READ_ONLY_BADGE).count() > 0
