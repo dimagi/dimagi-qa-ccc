@@ -283,9 +283,18 @@ class OpportunityDashboardPage(BasePage):
         self.page.locator(self.EDIT_ACTIVE_CHECKBOX).check()
         with self.page.expect_navigation(wait_until="load", timeout=90000):
             self.page.locator(self.EDIT_SUBMIT_BUTTON).first.click(no_wait_after=True)
+        # Connect refuses to reactivate an opportunity whose app another ACTIVE opportunity uses
+        # ("Cannot reactivate opportunity with reused applications"); the form re-renders with
+        # that error and no navigation failure, so read it before leaving the Edit page.
+        form_errors = " | ".join(
+            t.strip()
+            for t in self.page.locator(".invalid-feedback, .errorlist li, .alert-danger, .text-danger").all_inner_texts()
+            if t.strip()
+        )
         self.goto_opp(base_url, slug, opp_id)
         assert self.status_badge_text() != inactive_label, (
-            f"Reactivating {opp_id} from its Edit page did not take effect (badge still '{inactive_label}')"
+            f"Reactivating {opp_id} from its Edit page did not take effect (badge still '{inactive_label}'). "
+            f"Edit form errors: {form_errors or 'none shown'}"
         )
         # Saving posts the whole Edit form, so check the save changed nothing but Active.
         self.page.goto(edit_url)
