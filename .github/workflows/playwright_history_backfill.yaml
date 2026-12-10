@@ -1,0 +1,53 @@
+name: Backfill web trend history
+
+# One-off (safe to re-run): builds the web Slack chart's trend history from past
+# full-suite runs on main, so the chart shows a trend straight away instead of
+# waiting for new runs. Run it on main: caches saved from main are the ones every
+# branch's Slack Notify step can restore. The result goes into the same cache key
+# family the Slack Notify step reads (playwright-history-<env>-), and merges with
+# any entries already there.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  backfill:
+    name: Backfill (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [stage, prod]
+    concurrency:
+      # Never alongside a web run's own history save for the same environment.
+      group: playwright-history-backfill-${{ matrix.environment }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Restore current history
+        uses: actions/cache/restore@v4
+        with:
+          path: playwright_history_${{ matrix.environment }}.json
+          key: playwright-history-${{ matrix.environment }}-${{ github.run_id }}
+          restore-keys: playwright-history-${{ matrix.environment }}-
+
+      - name: Rebuild from past full-suite runs on main
+        run: python .github/scripts/backfill_web_history.py --env "${{ matrix.environment }}" --out "playwright_history_${{ matrix.environment }}.json"
+
+      - name: Save history
+        uses: actions/cache/save@v4
+        with:
+          path: playwright_history_${{ matrix.environment }}.json
+          key: playwright-history-${{ matrix.environment }}-${{ github.run_id }}
