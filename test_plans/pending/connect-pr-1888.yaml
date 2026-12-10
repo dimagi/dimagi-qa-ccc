@@ -14,13 +14,13 @@ qa_plan_from_pr: |
   3. Repeat both through `PATCH` on the work area bulk update API.
 
 # Scenario A: nothing in the Playwright suite exercises the changed behaviour.
-# The impact check flagged worker_visits_page.revoke_suspend_button (anchor "content")
-# as disappearing in commcare_connect/microplanning/tests/test_views.py - a false
-# positive: that is a Connect-side unit-test file, "content" is a generic word, and
-# the PR changes no .html/JS template (its body says so and the file list has none),
-# so no locator anchor moves. The existing microplanning tests enter assignment mode
-# and read the dropdowns but never save an assignment (test_microplanning_17 explicitly
-# does not submit), so the new save_assignment checks break none of them.
+# The impact check finds no locator anchors disappearing across the 28 changed Connect
+# files, and the PR changes no .html/JS template (its body says so and the file list
+# has none), so no locator anchor moves. The existing microplanning page object can
+# enter assignment mode and read the group/assignee dropdowns but has no method to
+# click Assign or read the result toast; the tests that use it never save an assignment
+# (test_microplanning_17 explicitly does not submit), so the new save_assignment and
+# bulk-update checks break none of them.
 updated_scripts: []
 
 # Scenario B: new user-facing behaviour no existing script covers. None is automatable
@@ -100,4 +100,8 @@ skipped:
   - API locks every requested area up front in id order and re-reads status under the lock (deadlock/race safety)
   - A failed HQ chunk keeps that area's old worker and status and notifies nobody (needs an HQ outage to trigger)
   - Assigning an area to the worker it already has skips the HQ resync and the push (same-worker no-op)
-  - docs/audit-history.md wording and the PR's own test files, no product change
+  - API locks every requested area up front and holds the lock across HQ calls; a form that edits the
+    same areas can deadlock and Postgres aborts one side, HQ retrying the losing form (DB-level race safety)
+  - data_export/views.py split into a data_export/views/ package (26 files, ~1000 lines moved); pure
+    refactor, the API routes and responses are unchanged, so no new web/mobile case
+  - docs/audit-history.md and docs/security-logging.md wording and the PR's own test files, no product change
