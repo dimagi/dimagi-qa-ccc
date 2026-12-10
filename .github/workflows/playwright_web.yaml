@@ -250,9 +250,9 @@ jobs:
           trigger = os.environ.get("TRIGGERED_BY", "")
           who = [f"👤 Triggered by: {trigger}"]
           if os.environ.get("RUN_USER") and os.environ["RUN_USER"] != trigger:
-              who.append(f"🧑‍💻 *{os.environ['RUN_USER']}*")
+              who.append(f"🧑‍💻 `{os.environ['RUN_USER']}`")
           if os.environ.get("RUN_BRANCH"):
-              who.append(f"🌱 *{os.environ['RUN_BRANCH']}*")
+              who.append(f"🌱 `{os.environ['RUN_BRANCH']}`")
           who_line = " · ".join(who)
           start_epoch = int(time.time())
           # Slack renders <!date^EPOCH^{format}|fallback> in each viewer's timezone.
@@ -574,9 +574,9 @@ jobs:
           trigger = os.environ.get("TRIGGERED_BY", "")
           who = [f"👤 Triggered by: {trigger}"]
           if os.environ.get("RUN_USER") and os.environ["RUN_USER"] != trigger:
-              who.append(f"🧑‍💻 *{os.environ['RUN_USER']}*")
+              who.append(f"🧑‍💻 `{os.environ['RUN_USER']}`")
           if os.environ.get("RUN_BRANCH"):
-              who.append(f"🌱 *{os.environ['RUN_BRANCH']}*")
+              who.append(f"🌱 `{os.environ['RUN_BRANCH']}`")
           who_line = " · ".join(who)
           passed = int(os.environ.get("PASSED", "0") or "0")
           failed = int(os.environ.get("FAILED", "0") or "0")

@@ -215,9 +215,9 @@ jobs:
           trigger = os.environ.get("TRIGGERED_BY", "")
           who = [f"👤 Triggered by: {trigger}"]
           if os.environ.get("RUN_USER") and os.environ["RUN_USER"] != trigger:
-              who.append(f"🧑‍💻 *{os.environ['RUN_USER']}*")
+              who.append(f"🧑‍💻 `{os.environ['RUN_USER']}`")
           if os.environ.get("RUN_BRANCH"):
-              who.append(f"🌱 *{os.environ['RUN_BRANCH']}*")
+              who.append(f"🌱 `{os.environ['RUN_BRANCH']}`")
           who_line = " · ".join(who)
 
           env_name = os.environ.get("APP_ENV", "stage").upper()
@@ -481,9 +481,9 @@ jobs:
           trigger = os.environ.get("TRIGGERED_BY", "")
           who = [f"👤 Triggered by: {trigger}"]
           if os.environ.get("RUN_USER") and os.environ["RUN_USER"] != trigger:
-              who.append(f"🧑‍💻 *{os.environ['RUN_USER']}*")
+              who.append(f"🧑‍💻 `{os.environ['RUN_USER']}`")
           if os.environ.get("RUN_BRANCH"):
-              who.append(f"🌱 *{os.environ['RUN_BRANCH']}*")
+              who.append(f"🌱 `{os.environ['RUN_BRANCH']}`")
           who_line = " · ".join(who)
 
           # The APK the run uploaded (the runner logs "APK check passed: <file> is
