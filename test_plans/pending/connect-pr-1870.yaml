@@ -1,0 +1,225 @@
+connect_pr: 1870
+title: Read pay rates from the pay rate history (CCCT-3015)
+jira: [CCCT-3015]
+epic: CCCT-2883            # Add the ability to change the payment amount associated with a given form
+feature_plan: null        # no features/CCCT-2883.yaml kickoff plan exists
+classification: feature    # a refactor of the money path; behaviour is meant to stay the same, but it is user-visible
+
+qa_plan_from_pr: |
+  QA passed.
+
+# Not internal-only: this is a High Risk change to the money path. Pay, budgets, invoices,
+# accrual, the payment unit pages and the mobile, export and automation APIs now read worker
+# and org pay from the pay rate history (the unit's Active Pay Rate) instead of
+# PaymentUnit.amount/org_amount. The values are meant to be identical (writers keep the
+# fields in step with the Active Pay Rate), so a regression here silently changes the money a
+# user sees. Dev's safety tests assert each reader fails if it still reads the old fields; the
+# cases below re-verify the same surfaces from the UI/API. CCCT-3015's Jira QA ran ~12 of these
+# scenarios by hand and passed.
+
+# Scenario A: nothing existing breaks. The impact check found no locator anchors disappearing,
+# and the diff changes only where pay is read from, not the values shown or any route, default,
+# field name or asserted message. The one additive change (a new budget_per_visit field on the
+# data export) can't break an existing test; it is covered by TC-PAY-NEW-9 below.
+updated_scripts: []
+
+# Scenario B: behaviour to re-verify after the source of truth for pay moved to the pay rate history.
+new_cases:
+  - id: TC-PAY-NEW-1
+    plan_tab: Opportunity creation
+    feature_case: null
+    description: Verify a payment unit's worker and org pay are read from and written to its Active Pay Rate
+    steps:
+      - Navigate to opp creation >> add a payment unit with worker pay and org pay set
+      - Open the opportunity's payment units table and note Worker pay per delivery and Org pay per delivery
+      - Edit the same payment unit and observe the pre-filled Worker pay / Org pay values
+      - Change the pay, save, and reopen the table and the edit form
+    expected:
+      - The payment units table shows exactly the worker and org pay that was entered
+      - The edit form pre-fills from the current pay (the Active Pay Rate), not a stale value
+      - After an edit the table and the re-opened form both show the new pay, and an older unit created before this change behaves the same as a new one
+    automation: automatable    # payment unit create/edit page objects exist (connect_opportunities_page); no script covers the edit-prefill/round-trip yet
+    automation_note: Add a test that creates a unit, edits its pay, and asserts the table and the edit form both reflect the new pay.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-2
+    plan_tab: Opportunity dashboard
+    feature_case: null
+    description: Verify budget figures are computed from the current worker + org pay, and a zero-pay unit places no budget limit
+    steps:
+      - Navigate to opp creation >> set up a budget; note the auto-calculated total budget and Max Connect Workers
+      - Navigate to opp dashboard >> open the Delivery Allocation card and note the per-unit limits and budget per worker
+      - Repeat on an existing opportunity carried over from before this change
+      - Add a payment unit whose worker pay and org pay are both 0 and reload the dashboard pages
+    expected:
+      - Total budget, Max Connect Workers, budget per worker and the Delivery Allocation limits all match the current worker + org pay (worker pay + org pay per delivery)
+      - A new opportunity and an existing one give the same figures
+      - A zero-pay unit puts no budget limit on claims, and the dashboard and delivery allocation pages load without errors
+    automation: automatable    # budget setup + dashboard page objects exist (connect_opportunities_page, connect_opportunity_dashboard_page); the zero-pay-no-limit and current-pay assertions are not scripted
+    automation_note: Extend the OLP/OPD budget tests to assert the computed figures against worker + org pay and to add a zero-pay unit.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-3
+    plan_tab: Opportunity creation
+    feature_case: null
+    description: Verify editing a unit's pay is budget-checked against workers who have already claimed
+    steps:
+      - Navigate to opp dashboard >> use an opportunity with workers who have already claimed and a budget with little room
+      - Edit a payment unit and raise the pay above what the remaining budget can cover for the claimants
+      - Retry at the exact pay the budget can cover
+    expected:
+      - The save is refused with the "increase it to at least …" budget message naming the shortfall
+      - Saving the edit is allowed exactly at the limit the budget can cover
+    automation: blocked
+    automation_note: Needs an opportunity with workers who have already claimed (seeded claims) so the budget check has claimants to price; no fixture provides this.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-4
+    plan_tab: Opportunity dashboard
+    feature_case: null
+    description: Verify Add Budget prices visits at the current pay for existing and new workers
+    steps:
+      - Navigate to opp dashboard >> Add Budget >> existing workers; add visits and note the per-visit cost used
+      - Add Budget >> new workers; add workers and note the budget required
+      - Attempt an increase the total budget cannot cover
+    expected:
+      - The per-visit cost for existing and new workers equals the current worker + org pay per delivery
+      - An increase the budget cannot cover is refused
+    automation: automatable    # Add Budget mutation flows exist (test_opd_budget_mutations); the current-pay pricing assertion is not scripted
+    automation_note: Extend the Add Budget mutation tests to assert the per-visit cost equals current worker + org pay.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-5
+    plan_tab: Integration Tests (Connect)
+    feature_case: null
+    description: Verify raising pay after a claim reduces remaining room and blocks a new worker's claim, which succeeds once pay is set back
+    steps:
+      - Navigate to opp dashboard >> raise a payment unit's pay after some workers have already claimed
+      - On the phone, have a new worker try to claim the opportunity
+      - Set the pay back down and have the same worker retry the claim
+    expected:
+      - After the raise the remaining budget leaves less room, and the new worker's claim is refused on the phone
+      - With the pay set back, the same worker's claim succeeds
+    automation: blocked
+    automation_note: Needs a Connect worker on a device (or the mobile claim API with a worker access token) to drive the claim; not available to the web suite.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-6
+    plan_tab: Connect workers page
+    feature_case: null
+    description: Verify approved work accrues pay at the current rate and is re-priced after a pay edit, and a payment upload does not change accrued pay
+    steps:
+      - Navigate to opp dashboard >> approve delivered work and note each worker's Accrued amount (worker and org pay)
+      - Edit the payment unit's pay, then trigger the next recalculation of the approved work
+      - Upload a payment for a worker and re-check the Accrued amount
+    expected:
+      - Accrued worker and org pay equal approved count × the current worker/org pay
+      - After a pay edit, accrued pay is re-priced at the current rate on the next recalculation
+      - Uploading a payment records the payment without changing the accrued amount
+    automation: blocked
+    automation_note: Needs approved delivered work (seeded visits/approvals) and a way to trigger recalculation; the payment-upload sub-check is automatable on its own (make_payment_for_worker exists) but the accrual re-pricing needs the seeded data.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-7
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify service delivery invoice line items use the current worker + org pay, and the next invoice after a pay edit bills only new work at the new pay
+    steps:
+      - Navigate to opp dashboard >> generate a service delivery invoice for approved work and open its line items
+      - Edit the payment unit's pay, approve further work, and generate the next invoice
+    expected:
+      - Each invoice line prices billed_count × current worker pay and billed_count × current org pay
+      - The next invoice after a pay edit bills only the new (unbilled) work, at the new pay
+    automation: blocked
+    automation_note: Needs approved delivered work across two billing periods plus a pay edit between them; invoice generation is scripted but the seeded approved work is not available.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-8
+    plan_tab: Opportunity dashboard
+    feature_case: null
+    description: Verify the Worker Payments card shows the org pay line when any unit has org pay and hides it when all units are zero
+    steps:
+      - Navigate to opp dashboard >> Worker Payments card on an opportunity whose units have org pay
+      - Set all units' org pay to 0 and reload the card
+      - Set org pay back on one unit and reload
+    expected:
+      - The org pay line is shown while any unit has org pay (or any org pay has accrued) and hidden when all units' org pay is 0
+    automation: automatable    # dashboard page objects exist; the org-pay-line toggle driven by editing a unit's org pay is not scripted
+    automation_note: Add a test that toggles a unit's org pay and asserts the Worker Payments card org-pay line appears/disappears.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-9
+    plan_tab: Opportunity dashboard
+    feature_case: null
+    description: Verify the data export returns the current pay and the new budget_per_visit, and follows a pay edit
+    steps:
+      - Call the single-opportunity data export and the program data export for an opportunity with payment units
+      - Note each payment unit's pay and the opportunity's budget_per_user and budget_per_visit
+      - Edit a unit's pay and re-run the exports
+    expected:
+      - The export returns each unit's current pay and an opportunity-level budget_per_visit (the sum of units' current worker pay)
+      - budget_per_user and budget_per_visit follow a pay edit
+    automation: blocked
+    automation_note: Needs data export API credentials (export OAuth/credentials) to call the export endpoints; the web suite has no export-API client.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-10
+    plan_tab: Integration Tests (Connect)
+    feature_case: null
+    description: Verify the mobile opportunity API returns worker pay and budget_per_visit from the Active Pay Rate
+    steps:
+      - Call GET /api/opportunity/ as a Connect worker assigned to an opportunity with payment units
+      - Note each payment unit's amount, and the opportunity's budget_per_visit and budget_per_user
+      - Edit a unit's pay and call the endpoint again
+    expected:
+      - Each payment unit's amount equals its current worker pay (Active Pay Rate), and budget_per_visit / budget_per_user reflect the current pay
+      - The values follow a pay edit
+    automation: blocked
+    automation_note: Needs a Connect worker access token to call the mobile API (this is the TC-API-001 blocker raised in CCCT-3015's QA).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-11
+    plan_tab: Opportunity creation
+    feature_case: null
+    description: Verify the automation API creates a payment unit at the pay sent, runs the budget check, and returns the pay
+    steps:
+      - Call the automation API to create a payment unit, sending worker pay and org pay
+      - Send a payment unit whose pay the opportunity budget cannot cover
+    expected:
+      - The unit is created at the pay sent and the response returns amount and org_amount matching it
+      - A unit whose pay the budget cannot cover is rejected by the budget check
+    automation: blocked
+    automation_note: Needs an automation API key / OAuth token to call the automation endpoints; not configured for the web suite.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PAY-NEW-12
+    plan_tab: Opportunity creation
+    feature_case: null
+    description: Verify backfill_pay_rates gives units created during the deploy a pay rate and syncs any Active Pay Rate left stale by old code
+    steps:
+      - After the deploy, run ./manage.py backfill_pay_rates --dry-run, then without --dry-run
+      - Include a unit created during the deploy (no pay rate row) and a unit whose amount/org_amount were edited by old code during the deploy
+    expected:
+      - The command reports and creates a pay rate row for units with none, and syncs each Active Pay Rate whose amounts differ from its unit's, leaving in-step units untouched
+      - A second run is a no-op
+    automation: blocked
+    automation_note: Needs server shell access to run the management command; one-off deploy step.
+    regression: false        # deploy-time backfill, not a lasting master-plan case
+    test: null
+    status: ""
+
+skipped:
+  - Dev's own Django unit tests added in this PR (test_models, test_forms, test_views, test_tables, test_invoice_billable, test_cw_status_updates, test_worker_progress, test_pay_rates, test_api_views, test_automation_api, test_views in data_export) — they already assert each reader uses the Active Pay Rate
+  - PAYMENTS.md / README.md doc updates — no user-facing change
+  - Scheduling pay rate changes (CCCT-3018) and pricing pay at the work's approval date (CCCT-3016) — out of scope for this PR; pay is still read at today's Active Pay Rate only (see the TODO(CCCT-3018) markers in the diff)
