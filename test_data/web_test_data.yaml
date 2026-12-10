@@ -703,8 +703,9 @@ MICROPLANNING_REVIEW:
   # seeded KOTA0004/6/8/10/11/12/14/15/16/17 (spare: 12/14/15/16/17; keep KOTA0001/2 -
   # details test reads them). Work-area status can't be reset - each
   # reseed needs a new inaccessible request submitted from the mobile app.
-  deny_work_area_slug_staging: "KOTA0010"
-  approve_work_area_slug_staging: "KOTA0011"
+  # KOTA0010/11 were consumed proving 10/11 on 9 Dec 2026; on 10 Dec 2026 Anshu seeded KOTA0018/19.
+  deny_work_area_slug_staging: "KOTA0018"
+  approve_work_area_slug_staging: "KOTA0019"
 
 # Microplanning page text/URL expectations (Microplanning_01-40).
 # Opp with plenty of visit/coverage data (Anshu, 26 Nov 2026) - used by
