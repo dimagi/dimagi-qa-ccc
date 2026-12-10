@@ -581,7 +581,7 @@ jobs:
                   hist_file = f"maestro_history_{os.environ.get('APP_ENV', 'stage')}.json"
                   if os.path.exists(hist_file):
                       history = [h for h in json.load(open(hist_file))
-                                 if isinstance(h, dict) and "pass_rate" in h][-12:]
+                                 if isinstance(h, dict) and "pass_rate" in h][-30:]
               except Exception as exc:  # noqa: BLE001 - a bad history only loses the trend
                   print(f"History unreadable, no trend: {exc}")
               donut_side = 4.3

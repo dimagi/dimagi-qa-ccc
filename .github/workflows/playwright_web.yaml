@@ -660,7 +660,7 @@ jobs:
           if record:
               history = (history + [{"date": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "run": run_number,
                                      "passed": passed, "failed": failed,
-                                     "pass_rate": round(100 * passed / (passed + failed), 1)}])[-12:]
+                                     "pass_rate": round(100 * passed / (passed + failed), 1)}])[-30:]
               with open(history_file, "w") as fh:
                   json.dump(history, fh)
               with open(os.environ["GITHUB_OUTPUT"], "a") as out:
