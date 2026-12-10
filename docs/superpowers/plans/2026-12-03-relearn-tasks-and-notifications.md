@@ -112,8 +112,7 @@ changing its title or content description, so Maestro cannot observe it. It move
     `title`, `body` (may contain `{opp}`), `data` (dict), and `lands_on` (one of `dashboard`,
     `deliver_app`, `jobs_list`, `none`).
     - Titles, bodies and `data` keys are verbatim from spec §4.
-    - N13 strings come from connect-id `payments/views.py`. Copy N13b's `confirmation_status` as
-      the server sends it (`approved`, the suspected bug), so the injected row matches production.
+    - N13 strings come from connect-id `payments/views.py`. N13b was later dropped (see spec §9).
     - N14 uses title "New credential", with a credential title of `"QA Automation Credential"`.
     - N15 uses domain `connectqa-automation`.
   - `build_messages(payloads: dict, username: str, opp_name: str, opp_uuid: str) -> list[dict]`:

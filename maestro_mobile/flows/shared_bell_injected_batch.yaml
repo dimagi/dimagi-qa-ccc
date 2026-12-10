@@ -8,7 +8,6 @@ env:
   INJ_N9_TEXT: ".*You have been assigned new work areas.*"
   INJ_N10_TEXT: ".*Your request to mark a work area inaccessible has been declined.*"
   INJ_N13a_TEXT: ".*Your payment phone number is approved.*"
-  INJ_N13b_TEXT: ".*Your payment number did not work.*"
   INJ_N13c_TEXT: ".*Your payment phone number is pending review.*"
   INJ_N14_TEXT: ".*You have been given credential.*"
   INJ_N15_TEXT: ".*You are invited to join the CommCare project.*"
@@ -55,11 +54,6 @@ env:
 - scrollUntilVisible:
     element:
       text: ${INJ_N13a_TEXT}
-    direction: DOWN
-    timeout: 20000
-- scrollUntilVisible:
-    element:
-      text: ${INJ_N13b_TEXT}
     direction: DOWN
     timeout: 20000
 - scrollUntilVisible:

@@ -113,7 +113,7 @@ read 2026-12-03.
 
 **Decided with Nitin**
 - Real-trigger checks inside existing sessions for N4-N12 (the in-workflow principle).
-- Injection for the leftovers: N1, N2, N3, N13a/b/c, N14, N15.
+- Injection for the leftovers: N1, N2, N3, N13a/c, N14, N15.
   - These go through connect-id `POST /messaging/send/` (bulk: `/messaging/send_bulk/`) with the
     exact production `data` payloads, authenticated with Connect's OAuth client credentials.
   - Inject them for the re-learn worker just before session 1, and check them all in that session's
@@ -152,7 +152,7 @@ read 2026-12-03.
 
 | Session (env) | New web steps before it | Bell / screen checks added |
 |---|---|---|
-| Re-learn S1 `worker_blocked_visit.yaml` (stage + prod) | existing assign; send N11 with a run stamp; inject N1-N3, N9, N10, N13a-c, N14, N15 | N11 (tap → no navigation); each injected entry, plus taps for the distinct destinations: Dashboard (N1), jobs list (N14), no navigation (N10) - the deliver app destination is N6's tap in S2; R1. Drains leftover N6 rows without asserting them |
+| Re-learn S1 `worker_blocked_visit.yaml` (stage + prod) | existing assign; send N11 with a run stamp; inject N1-N3, N9, N10, N13a, N13c, N14, N15 | N11 (tap → no navigation); each injected entry, plus taps for the distinct destinations: Dashboard (N1), jobs list (N14), no navigation (N10) - the deliver app destination is N6's tap in S2; R1. Drains leftover N6 rows without asserting them |
 | Re-learn S2 `worker_relearn_task.yaml` (stage + prod) | **new:** between S1 and S2, delete the pending task and re-assign the same type (R4; the task stays pending, so S2's flow is unchanged) | N6 + tap → deliver app (R3, R4), before the task form; after the form is submitted, N7 replaces the optional shade wait (checked from the opportunity Dashboard: after a form, Back from 2.66's opportunity screen closes the app); R2 |
 | LDVP `ldvp_assess_fail` / `ldvp_assess_pass` / `ldvp_deliver` (#80 follow-up) | none | N8 for the fail score and for the pass score. Check in the submitting session if the entry has already arrived, else in the next sign-in, mirroring `CHECK_PAYMENT_PUSH` in `ldvp_payment.yaml`. Tap → Dashboard |
 | `messaging_channel_created.yaml` (prod only; messaging is off on stage) | none | N12 on the bell list + tap → messaging, in addition to the shade check. Checked after TC-CHN-002, with the list opened from the drawer's "Notifications" entry (the home screen has no bell) |
@@ -209,8 +209,9 @@ them. Their real triggers are recorded in §9.
 - N13 and N15 are injected rather than sent by their real endpoints. N13's real path is a connect-id
   API that could replace the injection later. N15's real path is an HQ project invite to a
   PersonalID user; it may be triggerable from HQ's web UI on `connectqa-automation` (unverified).
-- Possible product bug, unverified on a device: connect-id sends a **rejected** payment phone with
-  `confirmation_status=approved`. Raise it after N13b has run.
+- N13b (rejected payment phone) is not checked: the app treats it exactly like N13a/N13c, and no
+  UI can trigger it. Its payload carries `confirmation_status=approved` in connect-id's code, a
+  server-side finding for connect-id to confirm, not something this suite can observe.
 - N9/N10 real triggers (microplanning assign / Deny) are not exercised on a device. They could run
   on demand next to `test_microplanning.py`'s seed-consuming tests, in a session signed in as the
   work-area assignee.

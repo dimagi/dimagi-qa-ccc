@@ -6,7 +6,7 @@ import pytest
 from flows import notification_injection as ni
 
 OPP = "Demo Opportunity_31-Jul-2026 : 18:39"
-SPEC_IDS = {"N1", "N2", "N3", "N9", "N10", "N13a", "N13b", "N13c", "N14", "N15"}
+SPEC_IDS = {"N1", "N2", "N3", "N9", "N10", "N13a", "N13c", "N14", "N15"}
 
 
 def test_every_spec_id_present():
