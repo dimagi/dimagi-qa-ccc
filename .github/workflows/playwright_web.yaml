@@ -225,6 +225,8 @@ jobs:
         continue-on-error: true
         env:
           SLACK_TOKEN: ${{ secrets.SLACK_QA_BOT_TOKEN }}
+          RUN_USER: ${{ github.actor }}
+          RUN_BRANCH: ${{ github.head_ref || github.ref_name }}
         shell: bash
         run: |
           pip install --quiet slack_sdk
@@ -243,13 +245,21 @@ jobs:
           run_number = os.environ.get("GITHUB_RUN_NUMBER", "")
           repo = os.environ.get("GITHUB_REPOSITORY", "")
           run_url = f"https://github.com/{repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
-          actor = os.environ.get("TRIGGERED_BY", "")
+          # "Triggered by" plus the GitHub user and branch. A manual run's trigger
+          # already is the user, so it isn't repeated.
+          trigger = os.environ.get("TRIGGERED_BY", "")
+          who = [f"👤 Triggered by: {trigger}"]
+          if os.environ.get("RUN_USER") and os.environ["RUN_USER"] != trigger:
+              who.append(f"🧑‍💻 *{os.environ['RUN_USER']}*")
+          if os.environ.get("RUN_BRANCH"):
+              who.append(f"🌱 *{os.environ['RUN_BRANCH']}*")
+          who_line = " · ".join(who)
           start_epoch = int(time.time())
           # Slack renders <!date^EPOCH^{format}|fallback> in each viewer's timezone.
           started_at = f"<!date^{start_epoch}^{{date_short_pretty}} at {{time}}|started>"
           message = (
               f"⏳ 📊 [{env_name}] CommCare-Connect Playwright Web Tests — Run #{run_number}\n"
-              f"👤 Triggered by: {actor}\n"
+              f"{who_line}\n"
               f"🎯 Scope: {os.environ.get('RUN_SCOPE') or 'Full suite'}\n"
               f"🚧 Status: In progress…\n"
               f"🕒 Started: {started_at}\n"
@@ -517,6 +527,8 @@ jobs:
           START_CHANNEL: ${{ steps.slack_start.outputs.channel }}
           START_EPOCH: ${{ steps.slack_start.outputs.start_epoch }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RUN_USER: ${{ github.actor }}
+          RUN_BRANCH: ${{ github.head_ref || github.ref_name }}
         shell: bash
         run: |
           # matplotlib is only needed for the donut chart; the run still reports if
@@ -542,7 +554,15 @@ jobs:
           run_url = f"https://github.com/{repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
 
           artifact_url = os.environ.get("ARTIFACT_URL") or run_url
-          actor = os.environ.get("TRIGGERED_BY", "")
+          # "Triggered by" plus the GitHub user and branch. A manual run's trigger
+          # already is the user, so it isn't repeated.
+          trigger = os.environ.get("TRIGGERED_BY", "")
+          who = [f"👤 Triggered by: {trigger}"]
+          if os.environ.get("RUN_USER") and os.environ["RUN_USER"] != trigger:
+              who.append(f"🧑‍💻 *{os.environ['RUN_USER']}*")
+          if os.environ.get("RUN_BRANCH"):
+              who.append(f"🌱 *{os.environ['RUN_BRANCH']}*")
+          who_line = " · ".join(who)
           passed = int(os.environ.get("PASSED", "0") or "0")
           failed = int(os.environ.get("FAILED", "0") or "0")
           skipped = int(os.environ.get("SKIPPED", "0") or "0")
@@ -578,7 +598,7 @@ jobs:
               # Skip the counts and donut; just say so plus the timing.
               summary = (
                   f"{header}\n"
-                  f"👤 Triggered by: {actor}\n"
+                  f"{who_line}\n"
                   f"🎯 Scope: {os.environ.get('RUN_SCOPE') or 'Full suite'}\n"
                   f"🚫 Status: Cancelled (superseded by a newer run)"
                   f"{timing_line}\n"
@@ -589,7 +609,7 @@ jobs:
               # The top-line summary that replaces the "in progress" kickoff message.
               summary = (
                   f"{header}\n"
-                  f"👤 Triggered by: {actor}\n"
+                  f"{who_line}\n"
                   f"🎯 Scope: {os.environ.get('RUN_SCOPE') or 'Full suite'}\n"
                   f"🌐 Web → ✅ {passed} | ❌ {failed} | ⏭ {total_skipped}"
                   f"{messaging_line}"
