@@ -46,7 +46,7 @@ def test_multi_org_user_picks_organization_after_login(page, test_data, config, 
     )
 
     connect_home_page.choose_post_login_organization(picker["org_to_pick"])
-    assert connect_home_page.is_org_selected(picker["org_to_pick"]), (
+    assert connect_home_page.is_org_selected(picker["org_to_pick_display_name"]), (
         f"Picking '{picker['org_to_pick']}' did not open its opportunity list"
     )
 
