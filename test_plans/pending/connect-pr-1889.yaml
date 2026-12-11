@@ -1,0 +1,104 @@
+connect_pr: 1889
+title: feat(opportunity) phone API supports learn-less opportunities
+jira: [CCCT-3099]
+epic: CCCT-2988            # Make Learn Apps Optional on Web (parent of CCCT-3099)
+feature_plan: null         # no features/CCCT-2988.yaml kickoff plan in the repo
+classification: feature    # phone API now lists and claims opportunities with no Learn app
+qa_plan_from_pr: |
+  Needs a phone build that supports learn-less opportunities. With the flag on for a test program:
+
+  - invite a worker to a learn-less opportunity
+  - confirm it appears with no Learn app
+  - claim it and check the worker shows as accepted and claimed on the Connect Workers page
+
+  Also confirm that a Learn opportunity in the same program behaves as before.
+
+# Scenario A: nothing to update. Every change here is in the mobile/phone REST API
+# (opportunity list + claim in opportunity/api/views/mobile.py, the learn_progress
+# serializer, OpportunityAccess.accept_invite, start_learn_app and NO_LEARN_APP).
+# The PR states there are no web UI changes; the impact check finds no locator anchors
+# removed, and the web Connect Workers page renders accepted/claimed exactly as before
+# (only the phone claim that produces that state is new), so no existing script breaks.
+updated_scripts: []
+
+# Scenario B: phone-facing behaviour no script covers. The Playwright web suite has no
+# phone/API harness and every case needs a phone build that supports learn-less
+# opportunities and the learn_less_opportunities flag on, so these are manual for now.
+# They sit in the mobile master plan's "Integration Tests (Connect)" tab because the
+# flow starts on the phone and is confirmed on the web Connect Workers page.
+new_cases:
+  - id: TC-INT-NEW-1
+    plan_tab: Integration Tests (Connect)
+    description: Phone opportunity list includes a learn-less opportunity with no Learn app
+    steps:
+      - With learn_less_opportunities on for the test program, create a learn-less opportunity
+        (no Learn app, Deliver app set up) and invite the worker to it.
+      - On the phone (a build that supports learn-less opportunities), open the worker's
+        opportunity list / sync.
+    expected: >-
+      The learn-less opportunity is listed with no Learn app and no learning step shown; its
+      Deliver app details are present. A Learn opportunity in the same program still lists its
+      Learn app and learning progress. Behaviour is the same on every supported app version.
+    automation: manual        # needs a phone build and the learn_less_opportunities flag
+    test: null
+    status: ""
+  - id: TC-INT-NEW-2
+    plan_tab: Integration Tests (Connect)
+    description: Claiming a learn-less opportunity from the phone also accepts the invite
+    steps:
+      - From the setup in TC-INT-NEW-1, claim the learn-less opportunity on the phone
+        (there is no learning step first).
+      - On the web, open the opportunity's Connect Workers page.
+    expected: >-
+      The claim succeeds and the worker goes straight to delivery with no learning step. On the
+      Connect Workers page the worker shows as both accepted and claimed. No learning credential
+      is issued for the learn-less opportunity.
+    automation: manual        # web check is automatable, but the phone claim that sets the state is not
+    test: null
+    status: ""
+  - id: TC-INT-NEW-3
+    plan_tab: Integration Tests (Connect)
+    description: '"Start learning" on a learn-less opportunity fails cleanly instead of crashing'
+    steps:
+      - For a learn-less opportunity the worker has been invited to, trigger a "Start learning"
+        request (e.g. an older phone build or a retry).
+    expected: >-
+      The request is rejected with a clear NO_LEARN_APP error (not a 500), the worker is not
+      marked accepted, no HQ user is created, and the invite stays in the invited state.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-INT-NEW-4
+    plan_tab: Integration Tests (Connect)
+    description: A Learn opportunity in the same program is unchanged
+    steps:
+      - In the same program (flag on), use an opportunity that has a Learn app.
+      - On the phone, complete learning, then claim it.
+    expected: >-
+      The opportunity lists its Learn app and learning progress, learning is required before the
+      claim, and claiming does not accept the invite early - acceptance happens at "Start learning"
+      as it does today.
+    automation: manual
+    test: null
+    status: ""
+  - id: TC-INT-NEW-5
+    plan_tab: Integration Tests (Connect)
+    description: Re-claiming a learn-less opportunity retries HQ user creation after a failure
+    steps:
+      - Claim a learn-less opportunity in a state where creating the worker's CommCare HQ user
+        fails (e.g. HQ unreachable), so the claim is recorded but the HQ user is not made.
+      - Once HQ is reachable, claim the same learn-less opportunity again from the phone.
+    expected: >-
+      The retry does not just answer "already claimed" - it tries HQ again and the worker's HQ
+      user is created (or a FAILED_USER_CREATE error is returned if it still fails). A Learn
+      opportunity in the same situation keeps today's "already claimed" behaviour.
+    automation: manual        # needs HQ failure injection; also covered by the PR's backend tests
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/opportunity/tests/test_api_views.py, test_models.py, users/tests/test_views.py,
+    simulation/tests/test_scenarios.py - the PR's own backend unit tests, no user-facing surface of their own.
+  - commcare_connect/simulation/scenarios/opp_setup.py - simulation seed data (adds a claimed learn-less worker).
+  - commcare_connect/opportunity/README.md, docs/core-flows.md - developer docs for the phone contract.
+  - commcare_connect/utils/error_codes.py - adds the NO_LEARN_APP code, exercised by TC-INT-NEW-3.
