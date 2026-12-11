@@ -1,0 +1,134 @@
+connect_pr: 1915
+title: "feat(opportunity): refuse claims until learning requirements are met"
+jira: [CI-960]
+epic: null                 # CI-960 is a standalone Task; jira.md shows no parent epic
+feature_plan: null
+classification: feature    # server-side rule: claim API refuses until learning is complete
+qa_plan_from_pr: |
+  To be QAed
+
+# Scenario A: no existing script breaks.
+# The impact check finds no locator anchor removed, and the diff touches no template or
+# route. The only behaviour change is in ClaimOpportunityView (POST /api/opportunity/<id>/claim):
+# after the "already claimed" check it now returns 400 {"error_code": "LEARNING_INCOMPLETE"}
+# unless OpportunityAccess.is_learning_requirements_met (every learn module completed and, when
+# the learn app has a passing score, a Passed assessment).
+# Every suite path that claims already learns and passes first, so all still pass the new check:
+# - playwright_web/tests/test_e2e_ldvp.py and test_e2e_ldvp_manual.py wait for Assessment "Passed"
+#   on the Learn tab before ldvp_deliver.yaml claims the job.
+# - maestro_mobile/flows/ldvp_deliver.yaml claims from the learn-complete view (passed, unclaimed).
+# - tests/mobile_tests/test_tc_05.py (CONNECT_9) claims "after completing the learning".
+# - test_opd_budget*.py, test_opd_mobile_hybrid.py and od_visit_count.yaml use workers that
+#   claimed before this change; a worker with an existing claim still gets 200.
+# - test_landing_fixtures.py "learning" fixture deliberately never takes the assessment and never
+#   claims, so it is unaffected (and is now also refused server-side, as intended).
+# No test or test data asserts the claim API's error codes or the app's claim-failure message.
+updated_scripts: []
+
+# Scenario B: behaviour no script covers. The refusal is server-side on the mobile claim API;
+# the app already hides the claim button until learning is done, so the refusal is reached only
+# through the API directly or when the server lacks learn results the device has.
+new_cases:
+  - id: TC-INTEGRATION-NEW-1
+    plan_tab: Integration Tests (Connect)
+    description: Verify a worker who completes every learn module and passes the assessment (after an earlier fail) can claim the job
+    steps:
+      - Login to Connect app as PID user invited to an opportunity whose learn app has modules and a passing score
+      - Accept the invite >> download the learn app >> complete every learn module
+      - Take the assessment and score below the passing score, then retake it and pass
+      - Navigate to opp dashboard >> Connect Workers >> Learn tab and wait for Modules completed to be full and Assessment "Passed"
+      - Back on the device, open the job >> tap Download App to claim it
+    expected: |
+      - The claim succeeds and the deliver app downloads and opens
+      - The worker appears with a claim on the opportunity's Connect Workers / Deliver tab
+      - An earlier failed assessment does not block the claim once a later one is passed
+    automation: automatable
+    automation_note: "Already exercised end to end by test_e2e_ldvp.py (fail, then pass, then claim via ldvp_deliver.yaml); no new script needed"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INTEGRATION-NEW-2
+    plan_tab: Integration Tests (Connect)
+    description: Verify the claim API refuses a worker who has not finished learning or not passed the assessment
+    steps:
+      - Prepare three PID users invited to the same opportunity (learn app with modules and a passing score) - user A has completed only some learn modules, user B has completed every module but only failed the assessment, user C has completed every module and taken no assessment
+      - For each user, call POST /api/opportunity/<opportunity id>/claim with the user's Connect token
+      - Navigate to opp dashboard >> Connect Workers >> Deliver tab
+    expected: |
+      - Each call returns HTTP 400 with body {"error_code": "LEARNING_INCOMPLETE"}
+      - No claim is created: none of the three users appears as claimed, and no visit limits are allocated or budget used
+      - On the device, the job card for each user still shows learning in progress and no claim button
+    automation: blocked
+    automation_note: "Needs a ConnectID OAuth token per worker to call the mobile claim API, plus three seeded workers at each learning stage on one opportunity"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INTEGRATION-NEW-3
+    plan_tab: Integration Tests (Connect)
+    description: Verify the app shows the generic claim-failure message when the server has not yet received the worker's learn results
+    steps:
+      - Login to Connect app as PID user who has completed every learn module except the last
+      - Turn on airplane mode, complete the last learn module and pass the assessment so the device shows learning complete
+      - Before the forms reach Connect (still queued on the device or not yet forwarded from HQ), tap Download App to claim
+      - Turn airplane mode off, let the forms sync, wait for the Learn tab on web to show Assessment "Passed", and tap Download App again
+    expected: |
+      - First attempt: the app shows "Unable to claim the opportunity. Please try again or contact support." and no claim is created
+      - The app does not crash and does not show a "forbidden" message
+      - Second attempt after sync: the claim succeeds and the deliver app downloads
+    automation: manual
+    automation_note: "Needs airplane mode on a real device to hold back learn forms; timing of HQ-to-Connect forwarding can't be controlled on BrowserStack"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INTEGRATION-NEW-4
+    plan_tab: Integration Tests (Connect)
+    description: Verify a worker can claim when the learn app has no passing score or no learn modules
+    steps:
+      - Use an opportunity whose learn app has learn modules but no passing score (no assessment); invite a PID user, complete every module and claim
+      - Use an opportunity whose learn app has no learn modules but has a passing score; invite a PID user, pass the assessment and claim
+    expected: |
+      - Both claims succeed: there is nothing else to finish, so the server does not return LEARNING_INCOMPLETE
+      - Each worker appears as claimed on the opp dashboard >> Connect Workers >> Deliver tab
+    automation: blocked
+    automation_note: "Needs seeded opportunities with a learn app lacking a passing score / lacking modules, and a Maestro flow for each"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INTEGRATION-NEW-5
+    plan_tab: Integration Tests (Connect)
+    description: Verify the full-budget and ended-opportunity refusals still apply to a worker who has finished learning
+    steps:
+      - Use a PID user who has completed every learn module and passed the assessment on an opportunity whose remaining budget can't cover the worker's visit limit, and claim
+      - Repeat on an opportunity whose end date has passed
+    expected: |
+      - The full-budget claim is refused with error_code OPPORTUNITY_FULL and the ended one with OPPORTUNITY_ENDED (not LEARNING_INCOMPLETE)
+      - The app shows its claim-failure message and no claim is created
+    automation: blocked
+    automation_note: "Needs seeded opportunities with exhausted budget / past end date and learned workers on each, plus a ConnectID token to read the error_code"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INTEGRATION-NEW-6
+    plan_tab: Integration Tests (Connect)
+    description: Verify workers who claimed before the deploy keep delivering
+    steps:
+      - After deploy, use a worker who claimed a job before the deploy (ideally one whose Learn tab shows incomplete modules or no passed assessment, e.g. claimed via an older app or the API)
+      - Open the job on the device >> Download App / resume delivery >> submit a visit
+      - Call the claim API again for that worker
+    expected: |
+      - Delivery continues normally; the existing claim and visit limits are unchanged
+      - A repeat claim call returns 200 "Opportunity is already claimed", not LEARNING_INCOMPLETE
+    automation: manual
+    automation_note: "One-off post-deploy check on real pre-existing claims"
+    regression: false
+    test: null
+    status: ""
+
+skipped:
+  - "commcare_connect/opportunity/README.md - docs only (claiming section now names the learning rule and the three refusal codes)."
+  - "commcare_connect/utils/error_codes.py - adds the LEARNING_INCOMPLETE enum value; covered by TC-INTEGRATION-NEW-2."
+  - "ClaimOpportunityView select_related('opportunity__learn_app') - query optimisation, no behaviour change."
+  - "opportunity/tests/factories.py, test_api_views.py, test_models.py, simulation/tests/test_workers.py - the PR's own Django unit tests."
+  - "Web dashboard pages (Opportunity dashboard, Connect workers Learn/Deliver tabs, Add Budget) - no template, view or query change; only the set of workers who can reach a claim shrinks."
+  - "Re-learn tasks - assigned after a claim exists; the already-claimed check runs before the new learning check, so they are unaffected."
+  - "No waffle flag, role or org-type gate - the rule applies to every opportunity with a learn app, so there is no gate-off case."
