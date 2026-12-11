@@ -884,6 +884,13 @@ SOLICITATIONS:
     columns: ["Title", "Type", "Your role", "Status", "Deadline"]
     roles: ["Reviewer", "Observer"]
     empty_text: "You are not on the review team of any of this organization's solicitations."
+    # Reviewer's applications list (Connect PR #1911: /solicitations/reviews/<solicitation>/).
+    # Observers don't get the "Your review" / "Your score (/100)" columns.
+    applications_columns_reviewer_pr1911: ["Organization", "Submitted", "Status", "Your review", "Your score (/100)"]
+    applications_columns_observer_pr1911: ["Organization", "Submitted", "Status"]
+    my_review_values_pr1911: ["Not started", "Draft", "Submitted"]
+    reviewer_hint_pr1911: "Pick up a submitted application to start scoring it."
+    observer_hint_pr1911: "You are an observer: you can read the applications and the submitted reviews."
 
 # --- LLO Directory (LLODir_01-28) ---
 # Mutating tests (create/edit/archive/export) run on staging only; prod gets the read-only

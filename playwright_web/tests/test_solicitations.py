@@ -810,3 +810,50 @@ def test_solicitations_17_my_reviews_page(ctx, data):
         assert row["Your role"] in rev["roles"], f"Unexpected 'Your role' value: {row}"
         assert row["Status"] != "Cancelled", f"Cancelled solicitation must not be listed: {row}"
     assert rp.my_reviews_sidebar_present(), "With assignments the 'My reviews' sidebar item must show"
+
+
+# -- Reviewer's applications list (Connect PR #1911, CCCT-2625) ---------------------------------------
+
+
+@pytest.mark.pending_prod(pr=1911)
+def test_solicitations_18_review_applications_list(ctx, data):
+    """CCCT-2625 (Connect PR #1911): a solicitation title on 'My reviews' opens that solicitation's
+    applications list for the review team. Reviewers see 'Your review' and 'Your score (/100)' columns
+    and the pick-up hint; observers see only Organization/Submitted/Status and the observer hint. A
+    solicitation (or application) the user doesn't review is 404.
+
+    Read-only: it checks whichever assignment the PM-org admin already has. Picking up, scoring and
+    team-review visibility need seeded submitted applications and reviewer/observer logins (see the
+    pending file's blocked cases)."""
+    rp = SolicitationReviewsPage(ctx["page"])
+    rev = data["reviews"]
+    rp.open_reviews()
+
+    ghost = str(uuid.uuid4())
+    for url in (rp.review_applications_url(ghost), rp.review_applications_url(ghost, str(uuid.uuid4()))):
+        status = rp.status_of(url)
+        assert status == 404, f"{url} for a solicitation the user doesn't review returned {status}, expected 404"
+
+    if rp.is_reviews_empty():
+        skip_needs_data("The PM-org admin is on no review team, so there is no applications list to open")
+
+    row = rp.review_row_values()[0]
+    title, role = row["Title"], row["Your role"]
+    href = rp.open_review_applications_from_my_reviews(title)
+    assert href and "/solicitations/reviews/" in href, f"My reviews title must link to the review page: {href}"
+    assert "/solicitations/reviews/" in rp.page.url and rp.page.url.rstrip("/") != rp.reviews_url().rstrip("/"), \
+        f"Title did not open the applications list: {rp.page.url}"
+    assert rp.page_heading() == title, f"Heading '{rp.page_heading()}' must be the solicitation title '{title}'"
+
+    observer = role == "Observer"
+    columns_key = "applications_columns_observer_pr1911" if observer else "applications_columns_reviewer_pr1911"
+    expected_columns = rev[columns_key]
+    headers = rp.list_headers()
+    assert headers == expected_columns, f"{role} columns {headers}, expected {expected_columns}"
+    hint = rev["observer_hint_pr1911" if observer else "reviewer_hint_pr1911"]
+    assert hint in rp.review_applications_hint(), f"{role} hint missing: {rp.review_applications_hint()}"
+
+    if observer or rp.review_applications_empty():
+        return
+    for values in rp.review_row_values():
+        assert values["Your review"] in rev["my_review_values_pr1911"], f"Unexpected 'Your review': {values}"
