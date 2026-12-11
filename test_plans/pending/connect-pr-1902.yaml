@@ -1,0 +1,206 @@
+connect_pr: 1902
+title: "fix(opportunity): require a reason when rejecting visits by import (CI-1070)"
+jira: [CI-1070]
+epic: null                 # CI-1070 (Bug) has no parent epic in the fetched ticket
+feature_plan: null
+classification: bug_fix     # reason required for new rejections by import, plus clearer import results
+qa_plan_from_pr: |
+  Formal QA will not be performed for this change as it was tested locally and is covered by automated tests.
+
+# Scenario A: no existing script changes.
+# - The impact check's hits are all false positives. dashboard_card, resource_modal*,
+#   count_breakdown_popup and connect_solicitations_page.sidebar_items match on
+#   `rounded-lg` / `fixed`, which the PR removes only from the import/export status modal in
+#   upload_progress_bar.html. Those locators target dashboard cards, the resource modal, the
+#   worker count menu and the sidebar, which this PR doesn't touch.
+#   cchq_web_apps_page.form_submitted_message matches CommCare HQ's "successfully" banner, not
+#   the removed "Visit status updated successfully" text.
+# - test_opd_46_visit_import_rejects_bad_file uploads a .txt file, which the view rejects
+#   ("Invalid file format") before the import task runs. The PR doesn't change that path.
+# - No script runs a visit import that reaches the task, or asserts the old result text,
+#   so nothing asserts on the changed messages.
+updated_scripts: []
+
+# Scenario B
+new_cases:
+  - id: TC-OD-NEW-1
+    plan_tab: Opportunity dashboard
+    description: Verify a visit import that rejects a pending visit without a reason fails and changes nothing
+    steps:
+      - Login as PM org admin and open a manual-verification opportunity with at least two pending visits
+      - Navigate to opp dashboard >> Connect Workers >> Deliver tab >> Export the User Visits sheet
+      - In the file, set one pending visit to "rejected" with an empty "Rejected Reason", and another to "approved"
+      - Deliver tab >> Import >> upload the file >> wait for the status link and open it
+    expected: |
+      - A red "Failed. View details." link is shown
+      - The modal says "Visit status import failed: Rejected reason is required for rejected visit: <visit id>"
+      - Both visits are still pending (the approved row is not written either)
+    automation: automatable
+    automation_note: >-
+      Needs a pending visit on the manual-verification opp (the visit-verification seeding flow)
+      and a step that resets the visit to pending if a regression lets the rejection through.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-2
+    plan_tab: Opportunity dashboard
+    description: Verify a visit import that rejects a pending visit with a reason succeeds and shows the counts
+    steps:
+      - Login as PM org admin and open a manual-verification opportunity with pending visits
+      - Export the User Visits sheet; set one visit to "rejected" with a reason, one to "approved"
+      - Deliver tab >> Import >> upload the file >> open "All done! View status."
+      - Open the rejected visit on the visit verification page
+    expected: |
+      - The modal shows "Visit status import complete." and "1 visit approved, 1 visit rejected."
+      - The rejected visit shows the reason from the file
+    automation: automatable
+    automation_note: >-
+      Changes shared visit data. Needs seeded pending visits and a cleanup that sets them back
+      to pending (another import with status "pending").
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-3
+    plan_tab: Opportunity dashboard
+    description: Verify an export containing visits the system rejected without a reason can be imported again unchanged
+    steps:
+      - Login as PM org admin and open an opportunity that has a visit rejected automatically (e.g. suspended worker or flagged auto-verification) with no reason
+      - Export the User Visits sheet and import it again without edits
+    expected: |
+      - The import completes ("All done! View status.")
+      - The already-rejected visit keeps its status and empty reason; no "Rejected reason is required" error
+    automation: blocked
+    automation_note: >-
+      Needs seed data with a system-rejected visit that has no reason; no fixture provides one.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-4
+    plan_tab: Opportunity dashboard
+    description: Verify the visit import uses the last row for a repeated visit id and counts rejections only on a status change
+    steps:
+      - Login as PM org admin and open a manual-verification opportunity
+      - Import a file where a pending visit appears twice, first "rejected" with no reason, then "approved"
+      - Import a second file that changes only the "Rejected Reason" of an already-rejected visit
+    expected: |
+      - First import completes; the visit is approved (the earlier empty-reason row is ignored)
+      - Second import completes with "0 visits rejected."; the visit shows the new reason
+    automation: automatable
+    automation_note: "Same seeded pending/rejected visits and cleanup as TC-OD-NEW-2"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-5
+    plan_tab: Opportunity dashboard
+    description: Verify an unreadable visit import file fails with a clear message and a red status link
+    steps:
+      - Login as PM org admin and open the manual-verification opportunity
+      - Navigate to opp dashboard >> Connect Workers >> Deliver tab >> Import
+      - Upload a .csv whose rows have more cells than the header, and submit
+      - Open the status link
+    expected: |
+      - A red "Failed. View details." link replaces "All done! View status."
+      - The modal says "The file could not be read. Check that it is a CSV (UTF-8) or XLSX file with the same columns in every row."
+      - No "Export Failed" error is shown
+    automation: automated
+    automation_note: ""
+    regression: true
+    test: playwright_web/tests/test_opd_exports.py::test_opd_visit_import_unreadable_file_shows_failure_pr1902
+    status: ""
+  - id: TC-OD-NEW-6
+    plan_tab: Opportunity dashboard
+    description: Verify an .xlsx that is not a spreadsheet fails the visit import with the unreadable-file message
+    steps:
+      - Login as PM org admin and open the manual-verification opportunity
+      - Deliver tab >> Import >> upload a .docx renamed to .xlsx, then a plain-text file renamed to .xlsx
+    expected: |
+      - Each import shows the red "Failed. View details." link
+      - The modal says "The file could not be read..."; no crash or "Export Failed"
+    automation: automatable
+    automation_note: "Needs an in-memory zip payload without a workbook; the TC-OD-NEW-5 page methods already drive the rest"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-7
+    plan_tab: Opportunity dashboard
+    description: Verify an invalid or blank status in the visit import file names the rows and lists the allowed statuses
+    steps:
+      - Login as PM org admin and open the manual-verification opportunity
+      - Deliver tab >> Import >> upload a CSV with a row whose Status is misspelled (e.g. "aproved")
+      - Open the status link
+    expected: |
+      - A red "Failed. View details." link is shown
+      - The modal says "1 row has an invalid status: <visit id>. Status must be one of: pending, approved, rejected, over_limit, duplicate, trial."
+    automation: automated
+    automation_note: ""
+    regression: true
+    test: playwright_web/tests/test_opd_exports.py::test_opd_visit_import_invalid_status_named_pr1902
+    status: ""
+  - id: TC-OD-NEW-8
+    plan_tab: Opportunity dashboard
+    description: Verify the visit import result shows approved/rejected counts and lists at most 10 visit ids per problem
+    steps:
+      - Login as PM org admin and open the manual-verification opportunity
+      - Deliver tab >> Import >> upload a CSV with 12 visit ids that don't exist, status "approved"
+      - Open "All done! View status."
+    expected: |
+      - The modal shows "Visit status import complete." and "0 visits approved, 0 visits rejected."
+      - "12 visits were not found:" lists the first 10 ids followed by "and 2 more"
+      - No "<br>" shows as text
+    automation: automated
+    automation_note: ""
+    regression: true
+    test: playwright_web/tests/test_opd_exports.py::test_opd_visit_import_summary_and_id_cap_pr1902
+    status: ""
+  - id: TC-OD-NEW-9
+    plan_tab: Opportunity dashboard
+    description: Verify the import status modal dims the page and scrolls for a long result
+    steps:
+      - Login as PM org admin and open the manual-verification opportunity
+      - Import a large file (e.g. thousands of rows, some with unknown ids) and open the status link
+    expected: |
+      - The page behind the modal is dimmed, not solid black
+      - The modal stays within the screen; a long message scrolls inside it
+    automation: manual
+    automation_note: "Visual judgement of the backdrop and layout"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-10
+    plan_tab: Opportunity dashboard
+    description: Verify a missing justification on a flagged visit in a managed opportunity still fails the import and names all visits
+    steps:
+      - Login as NM admin and open a managed opportunity with flagged pending visits
+      - Import a file approving more than one flagged visit with an empty "Justification"
+    expected: |
+      - A red "Failed. View details." link is shown
+      - The modal says "Justification is required for flagged visits: <ids>" (at most 10, then "and N more")
+      - No visit is changed
+    automation: blocked
+    automation_note: "Needs a managed opportunity with flagged pending visits; no seeded data provides one"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-11
+    plan_tab: Opportunity dashboard
+    description: Verify the payment import and Deliver export still work with the changed status widget
+    steps:
+      - Login as PM org admin; Navigate to opp dashboard >> Connect Workers >> Payments tab >> Import an unreadable .csv (uneven rows)
+      - Deliver tab >> Export the User Visits sheet and wait for it to finish
+    expected: |
+      - The payment import fails with "The file could not be read..." and no crash
+      - The export finishes and shows its download button, not a "Failed" link
+    automation: automatable
+    automation_note: "The payment-import half fits upload_and_import; the export half needs the export to finish on staging"
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - "The PR's own unit tests (test_visit_import.py, test_tasks.py, test_views.py): parsing, message wording, id escaping, upload deletion."
+  - "Upload file name fix (isoformat()) and deleting the visit-import upload after the task: storage-only, nothing a user sees."
+  - "GA events visit_import_approved / visit_import_rejected: the rejected count now goes up only on a status change (analytics only)."
+  - "\"Visit Verification Import is in progress.\" typo fix: the in-progress message is shown only briefly while the task runs."
+  - "ImportException now passes its message to Exception and drops `rows`: internal."
+  - "The single-visit Reject modal reason (Connect PR #1896) is covered by test_plans/pending/connect-pr-1896.yaml.
+    That file's skipped note that import 'still accepts an empty reason by design' is out of date once this PR is deployed."

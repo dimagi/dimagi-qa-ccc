@@ -245,6 +245,9 @@ opportunity_dashboard_page:
   # Payments tab import (payments.html).
   payment_import_btn: "//button[contains(@class,'button-icon')][.//i[contains(@class,'fa-upload')]]"
   payment_import_file: "//input[@type='file' and @name='payments']"
+  # Import result widget (upload_progress_bar.html): status link by text, and the modal body.
+  import_status_link_pr1902: "//div[@id='exportStatus']//a[normalize-space()='{text}']"
+  import_status_modal_body_pr1902: "//div[@id='exportStatus']//div[contains(@class,'content') and contains(@class,'overflow-y-auto')]"
 
 connect_programs_page:
   add_program_btn: "//button[.//p[contains(text(), 'Add Programs')]]"
