@@ -565,3 +565,26 @@ class SolicitationReviewsPage(SolicitationsPage):
     def my_reviews_sidebar_present(self):
         # Visible only: the sidebar also carries hidden copies of its links.
         return self.page.locator(f"{_loc('my_reviews_sidebar_item')} >> visible=true").count() > 0
+
+    # -- reviewer's applications list (Connect PR #1911) -------------------------------
+
+    def review_applications_url(self, solicitation_id, application_id=None):
+        tail = f"{application_id}/" if application_id else ""
+        return f"{self.org_base()}/solicitations/reviews/{solicitation_id}/{tail}"
+
+    def open_review_applications_from_my_reviews(self, title):
+        """Click a solicitation title on My reviews; returns the href it followed."""
+        href = self.title_link_href(title)
+        self._step(f"open review applications of '{title}'")
+        with self.page.expect_navigation(wait_until="load", timeout=self.NAV_TIMEOUT_MS):
+            self.row(title).locator(_loc("row_title_link")).first.click()
+        return href
+
+    def review_applications_hint(self):
+        return self.page.locator(_loc("review_applications_hint_pr1911")).first.inner_text().strip()
+
+    def review_applications_empty(self):
+        return self.page.locator(_loc("review_applications_empty_pr1911")).count() > 0
+
+    def page_heading(self):
+        return self.page.locator(_loc("page_title")).first.inner_text().strip()

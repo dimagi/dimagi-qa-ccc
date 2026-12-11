@@ -969,6 +969,9 @@ connect_solicitations_page:
   # the sidebar: other links on the page (e.g. the organization switcher) can also point at a
   # /solicitations/reviews/ URL, which made the bare href match even when the item is hidden.
   my_reviews_sidebar_item: "//a[contains(@href,'/solicitations/reviews/')][.//i[contains(@class,'fa-clipboard-check')]]"
+  # --- Reviewer's applications list (Connect PR #1911: /a/<org>/solicitations/reviews/<solicitation>/) ---
+  review_applications_hint_pr1911: "//h1[contains(@class,'title')]/following-sibling::p[contains(@class,'hint')]"
+  review_applications_empty_pr1911: "(//table)[1]//tbody//td[normalize-space()='No applications yet.']"
 
 # --- LLO Directory (LLODir_01-28) ---
 # Source: commcare_connect/organization (views/forms/filters/tables) + templates/organization/directory/*.

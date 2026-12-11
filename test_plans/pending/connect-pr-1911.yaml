@@ -1,0 +1,236 @@
+connect_pr: 1911
+title: Add scoring and review of solicitation applications
+jira: [CCCT-2625]
+epic: CCCT-2731            # Review solicitation applications
+feature_plan: null        # no features/CCCT-2731.yaml kickoff plan exists
+classification: feature
+qa_plan_from_pr: |
+  No QA ticket needed yet; tested manually on local. QA will be raised once the full feature is in.
+
+# Scenario A: nothing existing breaks. The impact check found no locator anchors disappearing.
+# The diff is additive: new routes under the `solicitation_reviews` namespace
+# (/solicitations/reviews/<solicitation>/, .../<application>/, .../pick-up/, .../answers/<id>/).
+# Titles on My reviews become links, but test_solicitations_17 reads cell text only (columns, role,
+# status), so it is unaffected. The reviewer assignment email's link and text change
+# ("See your reviews" -> "Review the applications"), but no script asserts on the email.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: everything sits behind the SOLICITATIONS waffle switch and the solicitation's review team
+# (Reviewer vs Observer role). There is no migration. Entry points: web UI only (no API, no mobile).
+new_cases:
+  - id: TC-SOLICITATIONS-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the review team can open a solicitation's applications list from My reviews, with role-specific columns
+    steps:
+      - Log in as a reviewer on a solicitation of a PM org
+      - Navigate to My reviews >> click the solicitation title
+      - Repeat as an observer on the same solicitation
+      - Open the review URL of a solicitation the user is not on the review team of
+    expected: |
+      - The title opens the solicitation's applications list; heading is the solicitation title, breadcrumb is My reviews >> <title>
+      - Reviewer sees columns Organization, Submitted, Status, Your review, Your score (/100) and the hint "Pick up a submitted application to start scoring it..."
+      - Observer sees only Organization, Submitted, Status and the hint "You are an observer: you can read the applications and the submitted reviews."
+      - Only submitted / under review / awarded applications are listed (no drafts or withdrawn), under review first; with none, "No applications yet."
+      - A solicitation the user doesn't review, or a cancelled one, returns 404
+    automation: automated
+    automation_note: >-
+      The test checks whichever assignment the PM-org admin already has, plus the 404 for an unknown id.
+      To check both roles and the ordering every run, the suite needs seeded reviewer and observer assignments
+      and applications.
+    regression: true
+    test: playwright_web/tests/test_solicitations.py::test_solicitations_18_review_applications_list
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify a reviewer can pick up a submitted application, which moves it to Under review and emails the applicant once
+    steps:
+      - Log in as a reviewer on a solicitation that has a Submitted application
+      - Navigate to My reviews >> solicitation >> click the applicant organization
+      - Check the review panel before picking up
+      - Click "Pick up for review"
+      - Log in as a second reviewer on the same solicitation and open the same application
+      - Check the applicant's submitter inbox
+    expected: |
+      - Before pick-up the panel reads "Pick up the application to start scoring it." and no score form is shown
+      - After pick-up: "The application is now under review." message, status badge Under review, info tooltip on the badge, score form shown
+      - The second reviewer sees no "Pick up for review" button and can score straight away
+      - The submitter gets exactly one "Your application to <title> is under review" email naming the reviewing org, applicant org, solicitation title and contact email
+      - Applications list shows the application first (under review first)
+    automation: blocked
+    automation_note: >-
+      Needs a seeded Submitted application on a solicitation where the test login is a Reviewer (no applicant-side
+      UI to create one in the suite), and inbox access for the email check. Each run uses up one Submitted application.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify a reviewer can score criteria, save a draft and resume it
+    steps:
+      - Log in as a reviewer and open an Under review application
+      - Pick scores for some (not all) criteria, add a comment on one, pick a recommendation, enter notes and two tags
+      - Click "Save draft"
+      - Reload the page and go back to the applications list
+    expected: |
+      - "Review saved as a draft." message; the panel shows a Draft badge
+      - Scores, comment, recommendation, notes and tags are restored after reload
+      - The live Overall score matches sum(score x weight / 10) of the scored criteria, rounded, out of 100
+      - Applications list shows "Your review" = Draft and "Your score (/100)" = the saved overall score
+      - Each criterion shows its label, weight % and guidance text; scores are 1-10 only
+    automation: blocked
+    automation_note: Needs a seeded Under review application with criteria on a solicitation where the test login is a Reviewer.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-4
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify score form validation (unscored criteria on submit, comment without score, clearing a score)
+    steps:
+      - Open an Under review application as a reviewer
+      - Leave one criterion unscored, click Submit and confirm
+      - Add a comment to an unscored criterion and click Save draft
+      - Score all criteria, save draft, then clear one score with Remove comment / unselect and save draft again
+      - Enter tags with blank lines or separated by commas
+    expected: |
+      - Submit with an unscored criterion shows "Score every criterion before submitting." on that criterion; nothing is submitted
+      - A comment on an unscored criterion shows "Score this criterion to keep its comment."
+      - A draft can be saved with unscored criteria; the overall score counts only scored criteria
+      - Blank tags are dropped
+    automation: blocked
+    automation_note: Needs a seeded Under review application where the test login is a Reviewer.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-5
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify submitting a review asks for confirmation and locks it
+    steps:
+      - Open an Under review application as a reviewer and score every criterion
+      - Click Submit, then Cancel in the confirm dialog
+      - Click Submit again and confirm
+      - Try to post the review form again (e.g. resubmit from a second tab opened before submitting)
+    expected: |
+      - Confirm dialog "Submit review" with "You won't be able to change your review after submitting it."; Cancel submits nothing
+      - After confirming: "Review submitted." message, Submitted badge, read-only summary (scores /10, recommendation badge, notes, tags, overall /100)
+      - Applications list shows "Your review" = Submitted
+      - The stale second-tab post shows "You already submitted your review, so it can't change." and changes nothing
+      - Submitting doesn't change the application status (stays Under review)
+    automation: blocked
+    automation_note: Needs a seeded Under review application where the test login is a Reviewer; uses up that reviewer's review.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-6
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify team reviews are hidden until the reviewer submits when "Hide scores until submit" is on, and shown when it is off
+    steps:
+      - On a solicitation with "Hide scores until submit" ON, have reviewer A submit a review and reviewer B save only a draft
+      - Log in as reviewer C (no review yet) and open the application
+      - Submit reviewer C's review
+      - Log in as an observer and open the application
+      - Repeat steps 2 on a solicitation with "Hide scores until submit" OFF
+    expected: |
+      - Hide ON, C before submitting: no "Team reviews" section
+      - Hide ON, C after submitting: "Team reviews" shows A's submitted review (name, date, scores, recommendation); B's draft is never shown
+      - Observer always sees Team reviews with submitted reviews only
+      - Hide OFF: C sees A's submitted review before submitting their own
+      - With no other submitted reviews: "No other submitted reviews yet."
+    automation: blocked
+    automation_note: Needs three reviewer logins plus an observer login on one solicitation, and seeded Under review applications on two solicitations (hide on / off).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-7
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify observers can read applications but cannot pick up or score, including by direct POST
+    steps:
+      - Log in as an observer and open a Submitted and an Under review application
+      - POST to the application's review URL and to its pick-up URL from the observer's session
+    expected: |
+      - No "Pick up for review" button and no "Your review" panel; answers and Team reviews are visible
+      - Both POSTs return 403 and create no review / no status change
+    automation: blocked
+    automation_note: Needs an observer login on a solicitation with seeded applications (the page object's post_form can do the POSTs).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-8
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify scoring is closed once an application leaves Under review
+    steps:
+      - As reviewer A, save a draft review on an Under review application
+      - As the PM, award the application
+      - As reviewer A, open the application again; also try posting the old form
+      - Open the Awarded application as a reviewer with no review
+      - Repeat with a rejected application
+    expected: |
+      - A's panel reads "This application is no longer under review, so your draft can't change." with the draft summary and no form
+      - Posting the old form shows "This application isn't under review, so its reviews can't change."
+      - Reviewer with no review sees "This application is no longer under review."; no pick-up button
+      - Rejected application: confirm whether it stays readable to reviewers or is dropped from the list and returns 404 (the review pages only load the solicitation's "responses", which may exclude rejected ones); either way no review can change
+    automation: blocked
+    automation_note: Needs a seeded Under review application, a Reviewer login and the PM reject/award action on the same application (uses it up).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-9
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the review page shows the applicant's answers, including file downloads
+    steps:
+      - Open an application whose answers include free text, an unanswered optional question and a file upload
+      - Click "Download file"
+      - Open the file URL with a solicitation id the user doesn't review
+    expected: |
+      - Questions listed in order, numbered; free text with line breaks; "Not answered" for blanks; "This solicitation has no questions." when none
+      - Header shows "Submitted by <name> on <date>"
+      - The file downloads with its original name; the foreign URL returns 404
+    automation: blocked
+    automation_note: Needs a seeded application with a file-upload answer on a solicitation the test login reviews.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-10
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the reviewer assignment email links to the solicitation's applications list
+    steps:
+      - Add a user as Reviewer (and another as Observer) on an active solicitation
+      - Open the assignment email (HTML and text versions) and follow the link
+    expected: |
+      - The email reads "Review the applications" (no longer "See your reviews")
+      - The link opens that solicitation's applications list, not the My reviews list
+    automation: blocked
+    automation_note: Needs inbox access for the assigned user.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-11
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify review pages are hidden when the SOLICITATIONS switch is off
+    steps:
+      - With the SOLICITATIONS switch off, open a solicitation's applications list and application review URL as a reviewer
+    expected: |
+      - Both return 404; no My reviews entry point is shown
+    automation: blocked
+    automation_note: The SOLICITATIONS switch can only be changed in Django admin (prod has it off, but no reviewer assignment exists there to reach).
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/solicitation/tests/*, the PR's own Django unit tests
+  - "tailwind.css (.choice-pill) and webpack entry for application_review.js: build/styling only, exercised through the score form cases"
+  - "components/confirm_modal.html: non-red confirm button class swapped to primary-dark (visual only); invitation removal uses the red variant, so test_solicitations_13 is unaffected"
+  - "Concurrent pick-up by two reviewers (row lock, single email): covered by Connect unit tests; not reproducible reliably from the UI"
+  - "Applicant-side view of the application (CCCT-2622): the under-review email has no link yet (TODO in tasks.py)"
