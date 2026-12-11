@@ -20,7 +20,8 @@ Needs outside data (skip until seeded - see the asks in the PR):
     (set SOLICITATIONS.counts_* in the test data once seeded).
   - Solicitations_15: needs the marketplace "Invited" section (not in the repo / not found on staging)
     plus invited and non-invited org member logins.
-Solicitations_02 covers the non-PM-org admin half only (PM-org member login not configured).
+Solicitations_02: the non-PM-org admin half, plus the PM-org non-admin member half (needs the sol_member_username /
+sol_member_password secrets; skips while they are unset).
 Solicitations_05 / 16 verify a solicitation seeded by 16 itself (closing at the next whole hour); they
 pass on the first run after that deadline. Cancelled has no UI/view to set it, so it is checked only if present.
 
@@ -37,6 +38,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from flows.olp_setup import PM_ORG
 from flows.tasking_static import env_value, login_to_connect
+from pages.connect_home_page import ConnectHomePage
 from pages.connect_solicitations_page import (
     SolicitationInvitationsPage,
     SolicitationReviewsPage,
@@ -214,6 +216,34 @@ def test_solicitations_02_users_without_access(ctx, sp, data):
     finally:
         page.goto(pm_base + "/opportunity/")
         page.wait_for_load_state("load")
+
+
+def test_solicitations_02_pm_org_member_without_access(browser, config, settings, sp, data):
+    """Solicitations_02 (PM-org member half): a non-admin member of the Program Manager org has no
+    Solicitations item and both the list and /new/ URLs are 404 (org_pm_required). Uses a
+    Connect-native login (direct email/password), like the viewer in OD_21."""
+    mu = settings.get(section="sol_member", key="username", env_var="sol_member_username")
+    mp = settings.get(section="sol_member", key="password", env_var="sol_member_password")
+    if not mu or not mp:
+        skip_needs_data("Solicitations member creds not configured (secrets sol_member_username / sol_member_password)")
+    pm_base = sp.org_base()
+    context = browser.new_context(ignore_https_errors=True)
+    page = context.new_page()
+    try:
+        ConnectHomePage(page).sign_in_with_connect_account(config.get("connect_url"), mu, mp)
+        member_sp = SolicitationsPage(page)
+        page.goto(pm_base + "/opportunity/")
+        page.wait_for_load_state("load")
+        assert "/accounts/login" not in page.url, f"Member session was not kept: landed on {page.url}"
+        assert not member_sp.sidebar_has_solicitations(), "PM-org member must not see a Solicitations item"
+        for path in ("/solicitations/", "/solicitations/new/"):
+            response = page.goto(pm_base + path)
+            status = response.status if response else None
+            assert status == 404, (
+                f"{pm_base + path} returned {status} for a non-admin member (landed on {page.url}), expected 404"
+            )
+    finally:
+        context.close()
 
 
 def test_solicitations_03_other_org_solicitation_not_found(ctx, sp):

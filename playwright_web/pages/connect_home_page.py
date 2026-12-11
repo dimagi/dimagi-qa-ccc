@@ -14,6 +14,10 @@ class ConnectHomePage(BasePage):
     AUTHORIZE_SELECT_ALL = locators.get("connect_home_page", "authorize_select_all")
     OPPORTUNITIES_NAVBAR_LINK = locators.get("connect_home_page", "opportunities_navbar_item")
     PROGRAMS_NAVBAR_LINK = locators.get("connect_home_page", "programs_navbar_item")
+    NATIVE_LOGIN_EMAIL = locators.get("connect_home_page", "native_login_email")
+    NATIVE_LOGIN_PASSWORD = locators.get("connect_home_page", "native_login_password")
+    NATIVE_LOGIN_SUBMIT = locators.get("connect_home_page", "native_login_submit")
+    NATIVE_LOGIN_ERROR = locators.get("connect_home_page", "native_login_error")
     THIRD_PARTY_LOGIN_FAILURE = locators.get("connect_home_page", "third_party_login_failure")
     ORGANIZATION_CONTAINER = locators.get("connect_home_page", "organization_container")
     ORGANIZATION_DROPDOWN = locators.get("connect_home_page", "organization_dropdown")
@@ -23,8 +27,36 @@ class ConnectHomePage(BasePage):
     POST_LOGIN_ORG_CONTINUE = locators.get("connect_home_page", "post_login_org_continue_pr1899")
     POST_LOGIN_ORG_OPTIONS = locators.get("connect_home_page", "post_login_org_options_pr1899")
 
+    def sign_in_with_connect_account(self, base_url, username, password):
+        """Sign in with a Connect-native account (email + password at /accounts/login/), as the
+        viewer and org-member fixtures do, not through CommCareHQ. Raises with the login page's own
+        error (wrong credentials, locked, unverified ...) if the sign-in does not complete."""
+        self.page.goto(f"{base_url}/accounts/login/")
+        self.page.wait_for_load_state("load")
+        self.page.locator(self.NATIVE_LOGIN_EMAIL).fill(username)
+        self.page.locator(self.NATIVE_LOGIN_PASSWORD).fill(password)
+        self.page.locator(self.NATIVE_LOGIN_SUBMIT).first.click()
+        self.page.wait_for_load_state("load")
+        if "/accounts/login" in self.page.url:
+            shown = [t.strip() for t in self.page.locator(self.NATIVE_LOGIN_ERROR).all_inner_texts() if t.strip()]
+            raise AssertionError(
+                f"Connect login did not complete (still on {self.page.url}); page said: {shown or 'no visible error'}"
+            )
+
     def click_organizations_in_sidebar(self):
-        self.click(self.OPPORTUNITIES_NAVBAR_LINK)
+        try:
+            self.click(self.OPPORTUNITIES_NAVBAR_LINK)
+        except Exception as exc:
+            # Say where the sign-in actually ended up: a bare locator timeout hides whether this was
+            # an unhandled post-login screen, an error page or a login that never completed.
+            try:
+                shown = " ".join(self.page.locator("body").inner_text(timeout=3000).split())[:400]
+            except Exception:
+                shown = "<page text unavailable>"
+            raise AssertionError(
+                f"No Opportunities link after Connect sign-in. URL: {self.page.url}; page title: "
+                f"{self.page.title()!r}; page text: {shown!r}"
+            ) from exc
         self.page.wait_for_url("**/opportunity/**")
 
     def click_programs_in_sidebar(self):
