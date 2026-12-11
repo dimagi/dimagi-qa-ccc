@@ -1,0 +1,83 @@
+connect_pr: 1895
+title: "fix(opportunity): make read-only invoice fields look disabled"
+jira: []                   # no Jira key in the PR title, body or branch
+epic: null
+feature_plan: null
+classification: bug_fix    # UI fix: read-only invoice fields looked editable
+qa_plan_from_pr: |
+  None
+
+# Scenario A: existing scripts this PR changes.
+# The invoice review page (invoice_detail.html) switches its locked fields from the
+# `readonly` attribute to Django-`disabled` (its form is never POSTed; readonly also
+# did nothing on checkboxes). The create page keeps `readonly` on the generation date
+# and amounts (disabled fields are left out of the POST) - unchanged behaviour, just a
+# CSS rule that now gives `readonly` inputs the greyed-out disabled look.
+# Impact check: the only hits are the `table` anchor "disappearing" inside Connect's own
+# commcare_connect/opportunity/tests/test_views.py - a false positive (the diff touches
+# only that file's assert_readonly_form helper and removes no table).
+# Real break: InvoiceFormPage.is_read_only() checks the `readonly` attribute, which the
+# review page no longer sets, so the two tests that assert it fail once the PR deploys.
+# Added page-object helpers is_disabled() / is_field_disabled() (additive; the originals
+# keep is_read_only()). No locator or test_data string changes - selectors are unchanged.
+updated_scripts:
+  - original: playwright_web/tests/test_invoice_list_page.py::test_invoice_13_nm_cannot_edit_custom_invoice
+    copy: playwright_web/tests/test_invoice_list_page.py::test_invoice_13_nm_cannot_edit_custom_invoice_pr1895
+    reason: NM custom-invoice review page now renders locked fields `disabled`, not `readonly`
+    locators_added: []
+    master_plan_row: TC-INVOICE-013    # Invoice_13, Invoices List page tab; steps/expected unchanged, only the attribute asserted
+  - original: playwright_web/tests/test_invoice_list_page.py::test_invoice_14_list37_pm_readonly_review
+    copy: playwright_web/tests/test_invoice_list_page.py::test_invoice_14_list37_pm_readonly_review_pr1895
+    reason: PM review page now renders locked fields `disabled`, not `readonly`
+    locators_added: []
+    master_plan_row: TC-INVOICE-014    # Invoice_14 / List_37, Invoices List page tab; same read-only intent, disabled attribute
+
+# Scenario B: behaviour no existing script covered - the review page's "Specify in USD"
+# toggle is deliberately left enabled while every other field is disabled, so a user can
+# still switch which amounts they see on a read-only invoice.
+new_cases:
+  - id: TC-INVOICE-NEW-1
+    plan_tab: Invoices List page
+    description: Read-only invoice review keeps the "Specify in USD" toggle enabled while every other field is disabled
+    steps:
+      - Open a read-only invoice's review page (e.g. a submitted custom invoice).
+      - Check the amount/date/notes fields and the "Specify in USD" checkbox.
+    expected: >-
+      Every field is greyed out and disabled except "Specify in USD", which stays
+      enabled and still switches the displayed amounts between local currency and USD.
+    automation: automated
+    test: playwright_web/tests/test_invoice_list_page.py::test_invoice_usd_toggle_enabled_on_readonly_review_pr1895
+    status: ""
+  - id: TC-INVOICE-NEW-2
+    plan_tab: Invoices List page
+    description: Read-only invoice fields are greyed out (look disabled), not plain-looking editable fields
+    steps:
+      - Open a read-only invoice's review page and, separately, the create page.
+      - Review page - inspect every field; create page - inspect Invoice ID, Generation date and the service-delivery amounts.
+    expected: >-
+      On the review page all fields are greyed out (opacity reduced, grey background) and
+      cannot be clicked into. On the create page the Invoice ID, Generation date and
+      service-delivery amount fields look disabled the same way but the invoice still saves
+      with the right ID, date and amounts.
+    automation: manual        # purely visual (CSS opacity/background); no reliable automated assertion
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-3
+    plan_tab: Invoices List page
+    description: Network manager can still edit Service Delivery Notes while the invoice is pending NM review
+    steps:
+      - As the network manager, open a service-delivery invoice that is pending NM review.
+      - Edit the Service Delivery Notes (description), then submit to the program manager.
+    expected: >-
+      The Service Delivery Notes field is editable (not disabled) for the NM at pending-NM-review;
+      once submitted / viewed by the PM it is disabled like the other fields. The edited notes are saved.
+    automation: blocked
+    automation_note: Needs a seeded service-delivery invoice pending NM review (same data gate as Invoice_18/19/20/29).
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/opportunity/tests/test_forms.py and test_views.py - the PR's own backend
+    unit tests (assert review fields are disabled); run by the Connect repo's CI, not this suite.
+  - tailwind/tailwind.css - the CSS rule that gives `readonly` inputs the disabled look; its
+    visual effect is covered by the manual case TC-INVOICE-NEW-2.

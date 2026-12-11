@@ -287,12 +287,40 @@ def test_invoice_08_status_pending_nm_review_on_create(ctx, test_data):
 
 
 @non_prod_only
+@pytest.mark.replaced_by_pr(1895)
 def test_invoice_13_nm_cannot_edit_custom_invoice(ctx, test_data):
     _require_invoice(ctx, "approve_and_pay")
     actions = test_data.get("INVOICE_LIST")["actions"]
     form = _form(ctx)
     assert form.is_read_only(), "Custom-invoice review page should render every field read-only"
     assert set(form.available_actions()) == {actions["cancel"], actions["submit_to_pm"]}
+
+
+@non_prod_only
+@pytest.mark.pending_prod(pr=1895)
+def test_invoice_13_nm_cannot_edit_custom_invoice_pr1895(ctx, test_data):
+    # PR #1895: locked review fields are now Django-`disabled` (greyed out)
+    # instead of `readonly`, so the "cannot edit" check is on the disabled attr.
+    _require_invoice(ctx, "approve_and_pay")
+    actions = test_data.get("INVOICE_LIST")["actions"]
+    form = _form(ctx)
+    assert form.is_disabled(), "Custom-invoice review page should render every locked field disabled"
+    assert set(form.available_actions()) == {actions["cancel"], actions["submit_to_pm"]}
+
+
+@non_prod_only
+@pytest.mark.pending_prod(pr=1895)
+def test_invoice_usd_toggle_enabled_on_readonly_review_pr1895(ctx):
+    """PR #1895: every review field is disabled except the "Specify in USD"
+    toggle, which stays enabled so the user can still switch which amounts they
+    see on a read-only invoice (forms.py: field.disabled = name != "usd_currency").
+    Runs on the custom invoice from test_05, still open on its NM review page."""
+    _require_invoice(ctx, "approve_and_pay")
+    form = _form(ctx)
+    assert form.is_field_disabled(form.AMOUNT), "Amount should be disabled on the read-only review page"
+    assert not form.is_field_disabled(form.USD_CURRENCY_CHECKBOX), (
+        "The 'Specify in USD' toggle should stay enabled on the read-only review page"
+    )
 
 
 @non_prod_only
@@ -325,6 +353,7 @@ def test_invoice_09_12_list31_submit_to_program_manager(ctx, test_data):
 
 
 @non_prod_only
+@pytest.mark.replaced_by_pr(1895)
 def test_invoice_14_list37_pm_readonly_review(ctx, test_data):
     number = _require_invoice(ctx, "approve_and_pay")
     actions = test_data.get("INVOICE_LIST")["actions"]
@@ -335,6 +364,23 @@ def test_invoice_14_list37_pm_readonly_review(ctx, test_data):
     form = _form(ctx)
     form.verify_review_loaded()
     assert form.is_read_only()
+    assert form.read_only_badge_present()
+    assert form.available_actions() == [actions["reject"], actions["approve"]]
+
+
+@non_prod_only
+@pytest.mark.pending_prod(pr=1895)
+def test_invoice_14_list37_pm_readonly_review_pr1895(ctx, test_data):
+    # PR #1895: locked review fields are Django-`disabled` now, not `readonly`.
+    number = _require_invoice(ctx, "approve_and_pay")
+    actions = test_data.get("INVOICE_LIST")["actions"]
+    _as_pm(ctx)
+    invoices = InvoiceListPage(ctx["connect_page"])
+    invoices.verify_loaded()
+    invoices.open_review(number)
+    form = _form(ctx)
+    form.verify_review_loaded()
+    assert form.is_disabled()
     assert form.read_only_badge_present()
     assert form.available_actions() == [actions["reject"], actions["approve"]]
 
