@@ -71,7 +71,8 @@ new_cases:
     expected: >-
       The Service Delivery Notes field is editable (not disabled) for the NM at pending-NM-review;
       once submitted / viewed by the PM it is disabled like the other fields. The edited notes are saved.
-    automation: candidate     # needs a seeded service-delivery invoice (same data gate as Invoice_18/19/20/29)
+    automation: blocked
+    automation_note: Needs a seeded service-delivery invoice pending NM review (same data gate as Invoice_18/19/20/29).
     test: null
     status: ""
 
