@@ -38,6 +38,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from flows.olp_setup import PM_ORG
 from flows.tasking_static import env_value, login_to_connect
+from pages.connect_home_page import ConnectHomePage
 from pages.connect_solicitations_page import (
     SolicitationInvitationsPage,
     SolicitationReviewsPage,
@@ -229,19 +230,8 @@ def test_solicitations_02_pm_org_member_without_access(browser, config, settings
     context = browser.new_context(ignore_https_errors=True)
     page = context.new_page()
     try:
-        page.goto(f"{config.get('connect_url')}/accounts/login/")
-        page.wait_for_load_state("load")
-        page.locator("#id_login").fill(mu)
-        page.locator("#id_password").fill(mp)
-        page.locator("xpath=//button[@type='submit'][.//span[normalize-space()='Login']]").first.click()
-        page.wait_for_load_state("load")
+        ConnectHomePage(page).sign_in_with_connect_account(config.get("connect_url"), mu, mp)
         member_sp = SolicitationsPage(page)
-        if "/accounts/login" in page.url:
-            # Say what the login page itself complained about (wrong credentials, locked, unverified ...).
-            shown = [t.strip() for t in page.locator("[role=alert], .alert, .errorlist, .invalid-feedback, .text-red-600").all_inner_texts() if t.strip()]
-            raise AssertionError(
-                f"Member login did not complete (still on {page.url}); page said: {shown or 'no visible error'}"
-            )
         page.goto(pm_base + "/opportunity/")
         page.wait_for_load_state("load")
         assert "/accounts/login" not in page.url, f"Member session was not kept: landed on {page.url}"
