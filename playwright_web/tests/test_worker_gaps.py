@@ -18,6 +18,7 @@ from flows.workers_setup import (
     open_opportunity_dashboard,
     open_payments_tab,
 )
+from pages.connect_home_page import ConnectHomePage
 from pages.connect_opportunity_list_page import ConnectOpportunityListPage
 from pages.connect_workers_page import ConnectWorkersPage
 from utils.skips import skip_needs_data, skip_not_applicable
@@ -134,12 +135,7 @@ def test_src_w_47_viewer_read_only_gating(browser, config, settings):
     page = context.new_page()
     try:
         base = config.get("connect_url")
-        page.goto(f"{base}/accounts/login/")
-        page.wait_for_load_state("load")
-        page.locator("#id_login").fill(vu)
-        page.locator("#id_password").fill(vp)
-        page.locator("xpath=//button[@type='submit'][.//span[normalize-space()='Login']]").first.click()
-        page.wait_for_load_state("load")
+        ConnectHomePage(page).sign_in_with_connect_account(base, vu, vp)
 
         olp = ConnectOpportunityListPage(page)
         olp.verify_loaded()

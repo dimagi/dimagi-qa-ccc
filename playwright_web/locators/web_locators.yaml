@@ -57,6 +57,11 @@ connect_home_page:
   # the Authorize button enables; "Select all" grants them all in one click.
   authorize_select_all: "//a[normalize-space()='Select all'] | //button[normalize-space()='Select all']"
   # Connect's page after a failed OAuth round trip with CommCare HQ (staging flake).
+  # Connect-native sign-in (direct email/password at /accounts/login/), not the CommCareHQ OAuth button.
+  native_login_email: "#id_login"
+  native_login_password: "#id_password"
+  native_login_submit: "xpath=//button[@type='submit'][.//span[normalize-space()='Login']]"
+  native_login_error: "[role=alert], .alert, .errorlist, .invalid-feedback, .text-red-600"
   third_party_login_failure: "//h1[normalize-space()='Third-Party Login Failure']"
   opportunities_navbar_item: "//a[contains(@href, '/opportunity/')]"
   programs_navbar_item: "//a[contains(@href, '/program/')]"
