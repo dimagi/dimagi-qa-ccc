@@ -40,7 +40,7 @@ new_cases:
       The save succeeds. Each area now shows worker B as its assignee and keeps the status it had
       under worker A (a VISITED area stays VISITED, not reset). An unassigned area in the group
       becomes "not visited".
-    automation: candidate    # needs a disposable opp with a group of visited areas + a page-object assign/save method
+    automation: automatable  # needs a disposable opp with a group of visited areas + a page-object assign/save method
     test: null
     status: ""
   - id: TC-MICRO-NEW-2
@@ -58,7 +58,7 @@ new_cases:
       work areas can't be assigned: <slug>"); with more than 10 blocked areas it lists the first 10 slugs, then "...".
       No area in the request changes assignee or status. An area is refused only if its worker actually
       changes. A REQUEST_FOR_INACCESSIBLE area can still be reassigned, so that group saves normally.
-    automation: candidate    # safe to run (a refused save changes nothing). test_microplanning_11 already leaves an INACCESSIBLE area, and fetch_all_work_areas / wait_for_work_area_status exist; needs a page-object assign/save/toast method, and the test should skip if the area is no longer INACCESSIBLE
+    automation: automatable  # safe to run (a refused save changes nothing). test_microplanning_11 already leaves an INACCESSIBLE area, and fetch_all_work_areas / wait_for_work_area_status exist; needs a page-object assign/save/toast method, and the test should skip if the area is no longer INACCESSIBLE
     test: null
     status: ""
   - id: TC-NOTIF-NEW-1
