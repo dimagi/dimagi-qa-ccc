@@ -112,6 +112,13 @@ class ConnectHomePage(BasePage):
         self.click(self.POST_LOGIN_ORG_CONTINUE)
         self.page.wait_for_url("**/opportunity/**")
 
+    def continue_post_login_picker_without_choice(self):
+        """Click Continue on the post-login picker with its empty prompt selected. The select is
+        required, so the browser may block the submit itself instead of the server re-showing the form."""
+        self._locator(self.POST_LOGIN_ORG_SELECT).select_option(index=0)
+        self.click(self.POST_LOGIN_ORG_CONTINUE)
+        self.page.wait_for_load_state("load")
+
     def _authorize_if_prompted(self):
         """Clear CommCare HQ's OAuth consent screen if it appears.
 

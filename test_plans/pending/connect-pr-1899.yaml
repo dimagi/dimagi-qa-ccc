@@ -1,7 +1,7 @@
 connect_pr: 1899
 title: "feat: remember the organization a user is working in"
-jira: [CCCT-2620]
-epic: CCCT-2730            # Solicitation application (parent of CCCT-2620); PR body says "Part of CCCT-2620"
+jira: [CCCT-3171, CCCT-2620]
+epic: CCCT-2730            # PR closes CCCT-3171 (sub-task of CCCT-2620, solicitation Apply flow, under CCCT-2730)
 feature_plan: null         # no test_plans/features/CCCT-2730.yaml exists
 classification: feature
 qa_plan_from_pr: |
@@ -50,12 +50,12 @@ new_cases:
       - In a fresh browser session (no organization remembered), log into Connect via CommCare HQ as the
         multi-organization QA account.
       - On the "Choose the organization you want to work in" page, check the dropdown lists the account's
-        organizations (PM_Automation_01, Network Manager, ...).
+        organizations (PM_Automation_01, Network Manager, ...) in alphabetical order.
       - Pick PM_Automation_01 and click Continue.
     expected: >-
       After login the post-login picker is shown (not an opportunity list). It lists every organization the
-      user belongs to. Choosing one opens that organization's opportunity list and the header shows it as the
-      current organization.
+      user belongs to, and only those, sorted by name. Choosing one opens that organization's opportunity list
+      and the header shows it as the current organization.
     automation: automated
     test: playwright_web/tests/test_login_org_picker.py::test_multi_org_user_picks_organization_after_login
     status: ""
@@ -64,11 +64,13 @@ new_cases:
     feature_case: null
     description: A page whose URL names no organization uses the one the user last opened
     steps:
-      - Log in and open organization A (any page under /a/<A>/...), so it becomes the remembered org.
-      - Visit a page whose URL names no organization (e.g. the marketplace / a top-level page).
+      - Log in and open organization A by each route in turn - the post-login picker, the header switcher,
+        and typing /a/<A>/... into the address bar - so it becomes the remembered org.
+      - After each, visit a page whose URL names no organization (the solicitations marketplace and the
+        directory).
     expected: >-
-      The no-org page resolves to organization A (request.org is the remembered one), not the user's first
-      membership by id.
+      The no-org page resolves to organization A, not the user's first membership: the header shows A, and
+      the role shown and the side menu are A's.
     automation: candidate    # needs a no-org page object; the remembered org is read from the server session
     test: null
     status: ""
@@ -145,9 +147,51 @@ new_cases:
       - On the picker, submit (e.g. by editing ?organization=<slug>) a slug for an organization the user is
         not a member of.
     expected: >-
-      The organization is not opened; the picker is re-shown listing only the user's own organizations
-      (no access to an org through a guessed slug).
+      The organization is not opened; the picker is re-shown with an error, listing only the user's own
+      organizations (no access to an org through a guessed slug).
     automation: candidate    # a raw request like the gap tests, but needs a known non-member org slug
+    test: null
+    status: ""
+  - id: TC-LOGIN-NEW-9
+    plan_tab: Login page
+    feature_case: null
+    description: The picker does not continue without an organization chosen
+    steps:
+      - In a fresh browser session, log in as the multi-organization QA account so the picker is shown.
+      - Leave "Select an organization" selected and click Continue.
+    expected: >-
+      No organization is opened; the user stays on the picker (the browser's required-field prompt or a
+      "This field is required" error).
+    automation: automated
+    test: playwright_web/tests/test_login_org_picker.py::test_org_picker_blocks_continue_without_choice
+    status: ""
+  - id: TC-LOGIN-NEW-10
+    plan_tab: Login page
+    feature_case: null
+    description: Logging in from a direct link with no organization in it is not lost to the picker
+    steps:
+      - Logged out, in a fresh browser, open a direct link to a page whose URL names no organization
+        (e.g. a solicitation on the marketplace) as the multi-organization account.
+      - Log in when asked.
+    expected: >-
+      Record where the user lands: the linked page (using an organization they belong to) or the picker.
+      Either way they can reach the linked page and work in an organization they belong to; no error page.
+    automation: manual       # the landing is not specified in the PR; QA to confirm the intended behaviour
+    test: null
+    status: ""
+  - id: TC-SOL-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Creating an organization from the solicitation flow makes the new organization the current one
+    steps:
+      - As a user already in one or more organizations, start creating a new organization from a link
+        that carries a next URL (e.g. "create an organization" while applying to a solicitation).
+      - Submit the new organization's name.
+      - On the page you return to, check which organization is current; then open the marketplace again.
+    expected: >-
+      You return to the page you came from (not the new org's opportunity list), and the new organization is
+      the current one there and on later no-org pages, not your earlier organization.
+    automation: candidate    # creates an organization on the shared environment that can't be deleted from the UI
     test: null
     status: ""
 
