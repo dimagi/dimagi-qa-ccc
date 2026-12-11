@@ -667,7 +667,7 @@ class OpportunityDashboardPage(BasePage):
         """Wait for the import widget to finish polling; return (link text, link class)."""
         done = self.IMPORT_STATUS_LINK.format(text=done_text)
         failed = self.IMPORT_STATUS_LINK.format(text=failed_text)
-        link = self.page.locator(f"{done} | {failed}").first
+        link = self.page.locator(done).or_(self.page.locator(failed)).first
         link.wait_for(state="visible", timeout=timeout)
         text, classes = link.inner_text().strip(), link.get_attribute("class") or ""
         self._step(f"Import status link: {text!r} (class={classes!r})")
