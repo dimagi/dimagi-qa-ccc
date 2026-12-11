@@ -7,10 +7,8 @@ classification: feature
 qa_plan_from_pr: |
   On an opportunity with the microplanning flag and HQ set up:
 
-  1. Reassign a group with visited areas from worker A to worker B. The areas keep
-     their statuses; B gets "New Work Areas Assigned" and A gets "Work areas reassigned".
-  2. Reassign a group containing an excluded or inaccessible area. The save is refused,
-     the toast names the area, and nothing changes.
+  1. Reassign a group with visited areas from worker A to worker B. The areas keep their statuses; B gets "New Work Areas Assigned" and A gets "Work areas reassigned".
+  2. Reassign a group containing an excluded or inaccessible area. The save is refused, the toast names the area, and nothing changes.
   3. Repeat both through `PATCH` on the work area bulk update API.
 
 # Scenario A: nothing in the Playwright suite exercises the changed behaviour.
@@ -23,10 +21,10 @@ qa_plan_from_pr: |
 # bulk-update checks break none of them.
 updated_scripts: []
 
-# Scenario B: new user-facing behaviour no existing script covers. None is automatable
-# without new setup: the microplanning page object has no method to pick a group +
-# assignee, click Assign and read the result/error toast, and these cases need a
-# disposable opportunity with assigned/excluded/inaccessible work areas to act on.
+# Scenario B: new user-facing behaviour no existing script covers. The microplanning page object has
+# no method to pick a group + assignee, click Assign / Save and Confirm and read the result/error toast.
+# TC-MICRO-NEW-1 also needs a disposable opportunity with visited areas; TC-MICRO-NEW-2 is the closest
+# to automatable (see its note).
 new_cases:
   - id: TC-MICRO-NEW-1
     plan_tab: Microplanning
@@ -34,8 +32,10 @@ new_cases:
     steps:
       - Open Microplanning for an opportunity (microplanning flag, HQ set up) whose group of
         work areas is assigned to worker A and has visits recorded (VISITED / EXPECTED_VISIT_REACHED)
-      - Enter assignment mode, select that group, pick worker B as the new assignee and Assign
-      - On the Connect Workers "Work Area Assignments" tab, check the areas' assignee and status
+      - Enter assignment mode, select that group, pick worker B as the new assignee and Assign (this only queues the change)
+      - Click "Save and Confirm", then confirm in the modal
+      - On the map, open each area's Select Work Area panel and check its assignee and status
+      - On the Connect Workers "Work Area Assignments" tab, check that worker A's and worker B's counts (Assigned Buildings, Work Areas, Visits) moved
     expected: >-
       The save succeeds. Each area now shows worker B as its assignee and keeps the status it had
       under worker A (a VISITED area stays VISITED, not reset). An unassigned area in the group
@@ -48,13 +48,17 @@ new_cases:
     description: Reassigning a group that contains an excluded or inaccessible area is refused and saves nothing
     steps:
       - Open Microplanning for an opportunity whose group has one excluded or inaccessible area
-        alongside assignable ones
-      - Enter assignment mode, select that group, pick a new assignee and Assign
+        alongside assignable ones, and whose new assignee differs from the current one
+      - Enter assignment mode, select that group, pick the new assignee and Assign (this only queues the change)
+      - Click "Save and Confirm", then confirm in the modal
       - Re-check the areas' assignee and status afterwards
+      - Repeat with a REQUEST_FOR_INACCESSIBLE area in the group
     expected: >-
       The save is refused with an error toast that names the blocked area ("Excluded or inaccessible
-      work areas can't be assigned: <slug>"). No area in the request changes assignee or status.
-    automation: candidate    # safe to run (nothing is saved on refusal) but needs an opp with an excluded/inaccessible area in a group + a page-object assign/toast method
+      work areas can't be assigned: <slug>"); with more than 10 blocked areas it lists the first 10 slugs, then "...".
+      No area in the request changes assignee or status. An area is refused only if its worker actually
+      changes. A REQUEST_FOR_INACCESSIBLE area can still be reassigned, so that group saves normally.
+    automation: candidate    # safe to run (a refused save changes nothing). test_microplanning_11 already leaves an INACCESSIBLE area, and fetch_all_work_areas / wait_for_work_area_status exist; needs a page-object assign/save/toast method, and the test should skip if the area is no longer INACCESSIBLE
     test: null
     status: ""
   - id: TC-NOTIF-NEW-1
@@ -79,17 +83,31 @@ new_cases:
       - Re-read every area in the payload afterwards
     expected: >-
       Response is 400 with body {"error": ..., "blocked_work_areas": [{"id","slug","status"}]} naming
-      the blocked area. Nothing in the request is saved - the other areas' field edits are rolled back too.
+      the blocked area (an area is refused only if its worker actually changes). Nothing in the request is
+      saved - the other areas' field edits are rolled back too.
     automation: manual       # work area bulk update API, not driven by the web UI suite
     test: null
     status: ""
   - id: TC-MICRO-NEW-4
     plan_tab: Microplanning
+    description: Work area bulk update API reassigns a visited area, keeping its status and notifying both workers
+    steps:
+      - PATCH the work area bulk update API for the opportunity with a payload that assigns worker B to a VISITED area currently held by worker A
+      - Re-read the area, and watch both workers' push notifications
+    expected: >-
+      Response succeeds. The area now belongs to worker B and stays VISITED (status is recalculated by
+      recalculated_status() in data_export/serializer.py, not reset). Worker B gets "New Work Areas Assigned"
+      and worker A gets "Work areas reassigned"; both pushes are sent.
+    automation: manual       # work area bulk update API, not driven by the web UI suite
+    test: null
+    status: ""
+  - id: TC-MICRO-NEW-5
+    plan_tab: Microplanning
     description: Work area bulk update API rejects duplicate work area IDs in one request
     steps:
       - PATCH the work area bulk update API with two items that reference the same work area id
     expected: >-
-      Response is 400 ("Duplicate work area IDs in request: [<id>]") and nothing is saved.
+      Response is 400 {"non_field_errors": ["Duplicate work area IDs in request: [<id>]"]} and nothing is saved.
     automation: manual       # API-level validation, not driven by the web UI suite
     test: null
     status: ""
@@ -99,7 +117,8 @@ skipped:
   # tests (microplanning/tests/test_services.py, test_views.py, data_export/tests/test_views.py).
   - API locks every requested area up front in id order and re-reads status under the lock (deadlock/race safety)
   - A failed HQ chunk keeps that area's old worker and status and notifies nobody (needs an HQ outage to trigger)
-  - Assigning an area to the worker it already has skips the HQ resync and the push (same-worker no-op)
+  - Assigning an area to the worker it already has skips the HQ resync and the push (same-worker no-op).
+    A tester can see this on the map (no push is sent, nothing re-syncs), but it is low value, so no case
   - API locks every requested area up front and holds the lock across HQ calls; a form that edits the
     same areas can deadlock and Postgres aborts one side, HQ retrying the losing form (DB-level race safety)
   - data_export/views.py split into a data_export/views/ package (26 files, ~1000 lines moved); pure
