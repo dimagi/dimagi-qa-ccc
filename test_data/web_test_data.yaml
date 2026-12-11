@@ -643,6 +643,28 @@ OPD:
   # the org revert to auto-approval).
   manual_verify_opp_id_staging: "a1db58e2-3fc5-4ab1-bb14-a4cb1b26b11e"
   manual_verify_org_slug_staging: "pm_automation_02"
+  # Visit-status import results (Connect PR #1902). The files name only visit ids that
+  # don't exist, so no visit is changed.
+  visit_import_pr1902:
+    done_link: "All done! View status."
+    failed_link: "Failed. View details."
+    failed_link_class: "text-red-700"
+    file_name: "qa-visit-import.csv"
+    header: "visit id,status,rejected reason"
+    # Rows with more cells than the header -> the file can't be read.
+    unreadable_csv: "visit id,status\na,b,c\n"
+    unreadable_message: "The file could not be read"
+    invalid_status_visit_id: "qa-agent-missing-visit"
+    invalid_status_value: "aproved"
+    invalid_status_message: "1 row has an invalid status: qa-agent-missing-visit."
+    allowed_status_hint: "Status must be one of:"
+    missing_visit_prefix: "qa-agent-missing-visit-"
+    missing_visit_count: 12
+    complete_message: "Visit status import complete."
+    summary_message: "0 visits approved, 0 visits rejected."
+    missing_message: "12 visits were not found:"
+    more_suffix: "and 2 more"
+    listed_visits_cap: 10
 
 # Opportunity Dashboard OD_8 / OD_15 device halves (CCCT-2797), run by
 # playwright_web/tests/test_opd_mobile_hybrid.py. Web sends a message / raises the

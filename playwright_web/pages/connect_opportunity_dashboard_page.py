@@ -550,6 +550,8 @@ class OpportunityDashboardPage(BasePage):
     DELIVER_IMPORT_FILE = locators.get("opportunity_dashboard_page", "deliver_import_file")
     PAYMENT_IMPORT_BTN = locators.get("opportunity_dashboard_page", "payment_import_btn")
     PAYMENT_IMPORT_FILE = locators.get("opportunity_dashboard_page", "payment_import_file")
+    IMPORT_STATUS_LINK = locators.get("opportunity_dashboard_page", "import_status_link_pr1902")
+    IMPORT_STATUS_MODAL_BODY = locators.get("opportunity_dashboard_page", "import_status_modal_body_pr1902")
 
     # Known server rejection strings (the import validation surfaces).
     IMPORT_ERROR_STRINGS = (
@@ -652,6 +654,33 @@ class OpportunityDashboardPage(BasePage):
         # hidden when automatic_visit_verification is on).
         self.is_displayed(self.DELIVER_EXPORT_BTN, timeout=15000)
         return self.page.locator(self.DELIVER_IMPORT_BTN).count() > 0
+
+    def import_visit_file(self, payload):
+        """Upload `payload` through the Deliver visit-status import and submit it."""
+        self.open_deliver_import_modal()
+        self.page.locator(self.DELIVER_IMPORT_FILE).first.set_input_files(payload)
+        self._step(f"Import visit file {payload['name']!r}")
+        with self.page.expect_navigation(wait_until="load"):
+            self.click(self.MODAL_IMPORT_SUBMIT)
+
+    def wait_for_import_status_link(self, done_text, failed_text, timeout=60000):
+        """Wait for the import widget to finish polling; return (link text, link class)."""
+        done = self.IMPORT_STATUS_LINK.format(text=done_text)
+        failed = self.IMPORT_STATUS_LINK.format(text=failed_text)
+        link = self.page.locator(f"{done} | {failed}").first
+        link.wait_for(state="visible", timeout=timeout)
+        text, classes = link.inner_text().strip(), link.get_attribute("class") or ""
+        self._step(f"Import status link: {text!r} (class={classes!r})")
+        return text, classes
+
+    def open_import_status(self, link_text):
+        """Open the import result modal from its status link; return the modal text."""
+        self.click(self.IMPORT_STATUS_LINK.format(text=link_text))
+        body = self.page.locator(self.IMPORT_STATUS_MODAL_BODY).first
+        body.wait_for(state="visible", timeout=8000)
+        text = body.inner_text()
+        self._step(f"Import result: {text!r}")
+        return text
 
     def open_payment_import_modal(self):
         self.click(self.PAYMENT_IMPORT_BTN)
