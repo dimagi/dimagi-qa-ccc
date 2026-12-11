@@ -58,6 +58,9 @@ TEST_FLOWS = [
     # cleared app, so they change no other flow's starting state.
     "signup_email_add.yaml",
     "signup_email_verify.yaml",
+    # CCCT-2548 - Opportunity Home's sync dialog (2.66+), developer-written. Its PR
+    # stays a draft until 2.66 ships, so the suite only runs it on a release that has it.
+    "connect_sync_dialog.yaml",
 ]
 # The quick PersonalID check run after each PersonalID deploy (--suite core), about
 # 10 minutes. Agreed with Shubham on CI-1069 (3 Dec 2026): deploys may become
@@ -118,6 +121,8 @@ WORKER_BY_FLOW = {
     # flow and inherited by the shared_map_open subflow via runFlow.
     "map_10_toggle_panel_visible.yaml": "MAESTRO_MAP_CASE_LIST",
     "map_11_toggle_switches.yaml": "MAESTRO_MAP_CASE_LIST",
+    # CCCT-2548 (developer-written).
+    "connect_sync_dialog.yaml": "MAESTRO_MAP_CASE_LIST",
     # CCCT-2784. One worker per flow rather than one shared entry: each registers
     # its own account, and distinct names and codes keep a failed run's account
     # identifiable. The sub-flows they call (shared_registration.yaml,

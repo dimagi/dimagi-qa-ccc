@@ -1,0 +1,45 @@
+# CCCT-2548: syncing a deliver app from Opportunity Home shows the redesign's sync
+# dialog (commcare-android #4058, first in 2.66; 2.65 has none of these screens).
+#
+# A sync with nothing to send ends on the "Everything up to date." banner above
+# the CTA bar. The offline half ("Sync Failed!") is connect_sync_dialog_offline.yaml:
+# BrowserStack skips setAirplaneMode, so it runs locally only.
+#
+# Ids and strings are read from commcare-android master (452eceeedd):
+#   dialog_connect_sync_progress.xml - dialog_title_text ("Waiting…" /
+#     "Sync in Progress"), progress_dialog_message, sync_progress_cancel
+#   dialog_connect_sync_result.xml - sync_result_title, sync_result_message,
+#     sync_result_details (hidden until Details), sync_result_details_button,
+#     sync_result_dismiss
+#   connect_sync_up_to_date        "Everything up to date."
+#   connect_sync_dialog_failed_title "Sync Failed!"
+#
+# Uses the Case_list worker and its long-lived "Case List Opportunity"
+# (MAESTRO_MAP_CASE_LIST). Nothing is sent or changed on the server, so there is
+# nothing to restore.
+appId: org.commcare.dalvik
+# The tags the Maestro doc agreed on: new-feature flow, and the screen it covers.
+tags:
+  - feature
+  - screen:opportunity_home
+# The account (COUNTRY_CODE, PHONE_NUMBER, USERNAME, BACKUP_CODE) comes from
+# MAESTRO_MAP_CASE_LIST in test_data/mobile_workers.yaml: run_on_browserstack.py
+# bakes it in, and run_tests.py passes it with -e. OPPORTUNITY and MODULE are
+# app-structure labels, the same on every environment.
+env:
+  OPPORTUNITY: "Case List Opportunity"
+  MODULE: "Case List"
+---
+- runFlow: shared_connect_sync_card.yaml
+
+# --- Nothing to send: the up-to-date banner ---
+- tapOn:
+    id: "delivery_sync_card"
+    label: "Sync with nothing to send"
+- extendedWaitUntil:
+    visible:
+      text: "Everything up to date."
+    timeout: 180000
+    label: "Everything is up to date"
+- assertNotVisible:
+    id: "sync_result_title"

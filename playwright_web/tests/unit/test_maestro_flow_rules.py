@@ -172,6 +172,9 @@ NOT_RUN = {
     # Answered its experiment (see its header) and is "kept as a regression test",
     # but no suite runs it. Owner to decide: add it to TEST_FLOWS or delete it.
     "messaging_consent_history.yaml",
+    # CCCT-2548's offline half: BrowserStack skips setAirplaneMode, so the device
+    # stays online and "Sync Failed!" never shows. Run locally for the demo video.
+    "connect_sync_dialog_offline.yaml",
 }
 
 

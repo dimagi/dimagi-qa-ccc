@@ -1,0 +1,61 @@
+# CCCT-2548: syncing a deliver app from Opportunity Home while offline ends on the
+# redesign's "Sync Failed!" dialog, whose Details button shows the real error
+# (commcare-android #4058, first in 2.66). The online half is
+# connect_sync_dialog.yaml.
+#
+# Local only, for the demo video: BrowserStack skips setAirplaneMode ("Skipping
+# setAirplaneMode" in its log), so the device stays online there and the dialog
+# never shows. Listed in NOT_RUN in playwright_web/tests/unit/test_maestro_flow_rules.py.
+#
+# Ids and strings, from commcare-android master (452eceeedd):
+#   dialog_connect_sync_result.xml - sync_result_title, sync_result_message,
+#     sync_result_details (hidden until Details), sync_result_details_button,
+#     sync_result_dismiss
+#   connect_sync_dialog_failed_title "Sync Failed!"
+#
+# Uses the Case_list worker and its long-lived "Case List Opportunity"
+# (MAESTRO_MAP_CASE_LIST in test_data/mobile_workers.yaml): pass COUNTRY_CODE,
+# PHONE_NUMBER, USERNAME and BACKUP_CODE with -e. Nothing is sent or changed on
+# the server, and airplane mode is turned off again at the end.
+appId: org.commcare.dalvik
+# The tags the Maestro doc agreed on: new-feature flow, and the screen it covers.
+tags:
+  - feature
+  - screen:opportunity_home
+# OPPORTUNITY and MODULE are app-structure labels, the same on every environment.
+env:
+  OPPORTUNITY: "Case List Opportunity"
+  MODULE: "Case List"
+---
+- runFlow: shared_connect_sync_card.yaml
+
+# --- Offline: the failed dialog and its details ---
+- setAirplaneMode:
+    value: enabled
+    label: "Go offline"
+- tapOn:
+    id: "delivery_sync_card"
+    label: "Sync while offline"
+- extendedWaitUntil:
+    visible:
+      id: "sync_result_title"
+    timeout: 60000
+- assertVisible:
+    id: "sync_result_title"
+    text: "Sync Failed!"
+    label: "The sync fails with a clear message"
+- assertNotVisible:
+    id: "sync_result_details"
+- tapOn:
+    id: "sync_result_details_button"
+    label: "Show the details"
+- assertVisible:
+    id: "sync_result_details"
+- tapOn:
+    id: "sync_result_dismiss"
+    label: "Dismiss"
+- assertNotVisible:
+    id: "sync_result_title"
+- setAirplaneMode: disabled
+- assertVisible:
+    id: "delivery_sync_card"
