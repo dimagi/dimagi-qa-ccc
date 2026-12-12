@@ -1005,3 +1005,11 @@ ORG_PICKER_PR1899:
   expected_orgs: ["pm_automation_01", "network-manager"]
   org_to_pick: "pm_automation_01"
   org_to_pick_display_name: "PM_Automation_01"
+
+# PR 1920: program URLs whose id is not a valid UUID (or an unknown UUID) are 404, not 500.
+PROGRAM_GATE_PR1920:
+  invalid_program_ids:
+    integer: "518"
+    garbage: "not-a-uuid"
+    unknown_uuid: "00000000-0000-0000-0000-000000000000"
+  expected_status: 404
