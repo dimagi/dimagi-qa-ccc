@@ -190,6 +190,14 @@ class ConnectProgramsPage(BasePage):
         self.click(self.VIEW_OPPORTUNITIES_LINK_BY_PROGRAM.format(program=program_name))
         self.page.wait_for_load_state("load")
 
+    def program_edit_status(self, config, program_id):
+        """HTTP status of GET /a/<current org>/program/<program_id>/edit (same-origin fetch)."""
+        slug = self.page.url.split("/a/")[1].split("/")[0]
+        url = f"{config.get('connect_url')}/a/{slug}/program/{program_id}/edit"
+        status = self.page.evaluate("async url => (await fetch(url, {credentials: 'same-origin'})).status", url)
+        self._step(f"Program edit probe for org '{slug}', program '{program_id}' -> HTTP {status}")
+        return status
+
     # -- Recent Activities right panel (PLP_12/14/15) --------------------------
 
     def recent_activity_titles(self):
