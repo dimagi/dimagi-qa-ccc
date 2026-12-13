@@ -179,6 +179,8 @@ def test_keyword_triggered_from_channel_returns_a_message(page, test_data, confi
             app_env=config.env,
         )
         print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
+        # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
+        login_page.resume_session(config, settings)
         assert summary["status"] == "SUCCESS", (
             f"Keyword did not return its reply: {summary['passed']} passed / {summary['failed']} failed - "
             f"see {summary['build_url']}"
@@ -244,6 +246,8 @@ def test_keyword_returns_a_survey_that_is_answerable(page, config, settings, mes
             app_env=config.env,
         )
         print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
+        # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
+        login_page.resume_session(config, settings)
         assert summary["status"] == "SUCCESS", (
             f"The keyword survey was not delivered or could not be answered: {summary['passed']} passed / "
             f"{summary['failed']} failed - see {summary['build_url']}"
@@ -344,6 +348,8 @@ def test_broadcast_connect_survey_is_answerable(page, test_data, config, setting
         app_env=config.env,
     )
     print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
+    # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
+    login_page.resume_session(config, settings)
     assert summary["status"] == "SUCCESS", (
         f"Survey was not delivered or could not be answered: {summary['passed']} passed / "
         f"{summary['failed']} failed - see {summary['build_url']}"
@@ -429,6 +435,8 @@ def test_conditional_alert_reaches_the_channel(page, config, settings, messaging
             app_env=config.env,
         )
         print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
+        # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
+        login_page.resume_session(config, settings)
         assert summary["status"] == "SUCCESS", (
             f"The alert did not reach the channel: {summary['passed']} passed / "
             f"{summary['failed']} failed - see {summary['build_url']}"
@@ -505,6 +513,8 @@ def test_conditional_alert_survey_is_answerable(page, config, settings, messagin
             app_env=config.env,
         )
         print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
+        # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
+        login_page.resume_session(config, settings)
         assert summary["status"] == "SUCCESS", (
             f"The alert survey was not delivered or could not be answered: {summary['passed']} passed / "
             f"{summary['failed']} failed - see {summary['build_url']}"

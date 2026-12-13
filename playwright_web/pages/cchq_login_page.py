@@ -85,6 +85,13 @@ class LoginPage(BasePage):
             settings.get(section="creds", key="hq_password", env_var="hq_password"),
         )
 
+    def resume_session(self, config, settings):
+        """Get a usable HQ session back after a long wait away from the page (a device flow on
+        BrowserStack). HQ's idle timeout fires meanwhile: an inactivity modal, or a "please log in"
+        iframe, covers the page and every click then times out, and HQ answers the API with its login
+        page instead of JSON. Re-uses the session if it is still valid, else logs in again."""
+        self.valid_login_cchq(config, settings)
+
     def navigate_to_connect_page(self, config):
         connect_url = config.get("connect_url")
         new_page = self.page.context.new_page()
