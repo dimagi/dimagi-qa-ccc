@@ -453,6 +453,39 @@ class SolicitationsPage(BasePage):
             "async url => (await fetch(url, {credentials: 'same-origin'})).status", url
         )
 
+    # -- public marketplace and Apply page (Connect PR #1918) ----------------------------
+
+    def marketplace_url(self, solicitation_id, *segments):
+        """The public marketplace page of a solicitation (not org-scoped: /solicitations/<id>/...)."""
+        parts = urlsplit(self.page.url)
+        tail = "".join(f"{s.strip('/')}/" for s in segments if s)
+        return f"{parts.scheme}://{parts.netloc}/solicitations/{solicitation_id}/{tail}"
+
+    def apply_url(self, solicitation_id):
+        return self.marketplace_url(solicitation_id, "apply")
+
+    def marketplace_apply_link_count(self, solicitation_id):
+        return self.page.locator(_loc("marketplace_apply_link_pr1918").format(solicitation_id=solicitation_id)).count()
+
+    def apply_heading(self):
+        return " ".join(self.page.locator(_loc("apply_heading_pr1918")).first.inner_text().split())
+
+    def apply_applying_as(self):
+        locator = self.page.locator(_loc("apply_applying_as_pr1918"))
+        return locator.first.inner_text().strip() if locator.count() else None
+
+    def apply_cannot_apply_shown(self):
+        return self.page.locator(_loc("apply_cannot_apply_heading_pr1918")).count() > 0
+
+    def apply_cannot_apply_reason(self):
+        return " ".join(self.page.locator(_loc("apply_cannot_apply_reason_pr1918")).first.inner_text().split())
+
+    def apply_form_shown(self):
+        return any(
+            self.page.locator(_loc(name)).count() > 0
+            for name in ("apply_submit_button_pr1918", "apply_save_draft_button_pr1918")
+        )
+
 
 class SolicitationInvitationsPage(SolicitationsPage):
     """.../solicitations/<id>/invitations/ - table + 'Invite organizations' modal."""

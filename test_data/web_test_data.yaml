@@ -891,6 +891,13 @@ SOLICITATIONS:
     my_review_values_pr1911: ["Not started", "Draft", "Submitted"]
     reviewer_hint_pr1911: "Pick up a submitted application to start scoring it."
     observer_hint_pr1911: "You are an observer: you can read the applications and the submitted reviews."
+  # Applying from the marketplace (Connect PR #1918: /solicitations/<id>/apply/).
+  apply_pr1918:
+    heading: "Apply to {title}"
+    cannot_apply_heading: "This organization can't apply"
+    poster_reason: "{name} posted this solicitation, so it can't apply to it."
+    # The detail page's disabled Apply button and its note, removed by PR 1918.
+    coming_soon: "Online applications coming soon"
 
 # --- LLO Directory (LLODir_01-28) ---
 # Mutating tests (create/edit/archive/export) run on staging only; prod gets the read-only
@@ -1020,3 +1027,6 @@ ORG_PICKER_PR1899:
   expected_orgs: ["pm_automation_01", "network-manager"]
   org_to_pick: "pm_automation_01"
   org_to_pick_display_name: "PM_Automation_01"
+  # Connect PR 1918: the picker lists organization names instead of slugs.
+  expected_orgs_pr1918: ["PM_Automation_01", "Network Manager"]
+  org_to_pick_pr1918: "PM_Automation_01"
