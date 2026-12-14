@@ -66,6 +66,29 @@ ENV_SPECIFIC_KEYS = (
 )
 
 
+def _run_device_flows(login_page, config, settings, **run_kwargs):
+    """run_flows(), then get HQ's web session back whether or not the device run raised.
+
+    The device wait (BrowserStack polling) outlasts HQ's idle timeout, so afterwards an
+    inactivity modal or a "please log in" iframe covers the page: every web step and the
+    `finally` cleanup would time out, and that timeout would replace the real device error.
+    Restoring the session in a `finally` here means cleanup always starts on a live page,
+    including when run_flows raises (poll_build's RuntimeError, an aborted build).
+
+    A failed restore never masks the device result: it is only reported. The caller asserts
+    on the build summary first; a genuinely dead session then fails its own next web step.
+    """
+    from flows.mobile_runner import run_flows
+
+    try:
+        return run_flows(**run_kwargs)
+    finally:
+        try:
+            login_page.resume_session(config, settings)
+        except Exception as exc:  # noqa: BLE001 - must not replace the device outcome
+            print(f"WARNING [Hybrid] Could not restore the HQ session after the device wait: {exc}")
+
+
 @pytest.fixture
 def messaging_data(test_data, config):
     data = dict(test_data.get("MESSAGING"))
@@ -165,9 +188,9 @@ def test_keyword_triggered_from_channel_returns_a_message(page, test_data, confi
         print(f"STEP [Hybrid] Keyword {keyword!r} configured to reply {reply!r}")
 
         # --- MOBILE: send that keyword from the channel and await the reply ---
-        from flows.mobile_runner import run_flows
 
-        summary = run_flows(
+        summary = _run_device_flows(
+        login_page, config, settings,
             flows=[flow],
             env={
                 **worker,
@@ -179,8 +202,6 @@ def test_keyword_triggered_from_channel_returns_a_message(page, test_data, confi
             app_env=config.env,
         )
         print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
-        # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
-        login_page.resume_session(config, settings)
         assert summary["status"] == "SUCCESS", (
             f"Keyword did not return its reply: {summary['passed']} passed / {summary['failed']} failed - "
             f"see {summary['build_url']}"
@@ -206,7 +227,7 @@ def test_keyword_returns_a_survey_that_is_answerable(page, config, settings, mes
     """
     flow = messaging_data["keyword_survey_flow"]
 
-    from flows.mobile_runner import env_by_flow, run_flows
+    from flows.mobile_runner import env_by_flow
 
     worker = env_by_flow([flow], config.env)[flow]
     stamp = str(int(time.time()))[-6:]
@@ -227,7 +248,8 @@ def test_keyword_returns_a_survey_that_is_answerable(page, config, settings, mes
         print(f"STEP [Hybrid] Keyword {keyword!r} configured to reply with a Connect Survey")
 
         # --- MOBILE: send the keyword, then answer every question ---
-        summary = run_flows(
+        summary = _run_device_flows(
+        login_page, config, settings,
             flows=[flow],
             env={
                 **worker,
@@ -246,8 +268,6 @@ def test_keyword_returns_a_survey_that_is_answerable(page, config, settings, mes
             app_env=config.env,
         )
         print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
-        # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
-        login_page.resume_session(config, settings)
         assert summary["status"] == "SUCCESS", (
             f"The keyword survey was not delivered or could not be answered: {summary['passed']} passed / "
             f"{summary['failed']} failed - see {summary['build_url']}"
@@ -328,9 +348,9 @@ def test_broadcast_connect_survey_is_answerable(page, test_data, config, setting
     print(f"STEP [Hybrid] Survey broadcast sent, first answer will be {first_answer!r}")
 
     # --- MOBILE: the worker answers it question by question ---
-    from flows.mobile_runner import run_flows
 
-    summary = run_flows(
+    summary = _run_device_flows(
+        login_page, config, settings,
         flows=[flow],
         env={
             **worker,
@@ -348,8 +368,6 @@ def test_broadcast_connect_survey_is_answerable(page, test_data, config, setting
         app_env=config.env,
     )
     print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
-    # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
-    login_page.resume_session(config, settings)
     assert summary["status"] == "SUCCESS", (
         f"Survey was not delivered or could not be answered: {summary['passed']} passed / "
         f"{summary['failed']} failed - see {summary['build_url']}"
@@ -398,7 +416,7 @@ def test_conditional_alert_reaches_the_channel(page, config, settings, messaging
     """
     flow = messaging_data["conditional_alert_flow"]
 
-    from flows.mobile_runner import env_by_flow, run_flows
+    from flows.mobile_runner import env_by_flow
 
     worker = env_by_flow([flow], config.env)[flow]
 
@@ -422,7 +440,8 @@ def test_conditional_alert_reaches_the_channel(page, config, settings, messaging
         print(f"STEP [Hybrid] Alert created on entity_id={entity_id}, body {message!r}")
 
         # --- MOBILE: submit the form carrying that entity id, then read the channel ---
-        summary = run_flows(
+        summary = _run_device_flows(
+        login_page, config, settings,
             flows=[flow],
             env={
                 **worker,
@@ -435,8 +454,6 @@ def test_conditional_alert_reaches_the_channel(page, config, settings, messaging
             app_env=config.env,
         )
         print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
-        # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
-        login_page.resume_session(config, settings)
         assert summary["status"] == "SUCCESS", (
             f"The alert did not reach the channel: {summary['passed']} passed / "
             f"{summary['failed']} failed - see {summary['build_url']}"
@@ -469,7 +486,7 @@ def test_conditional_alert_survey_is_answerable(page, config, settings, messagin
     """
     flow = messaging_data["conditional_alert_survey_flow"]
 
-    from flows.mobile_runner import env_by_flow, run_flows
+    from flows.mobile_runner import env_by_flow
 
     worker = env_by_flow([flow], config.env)[flow]
     entity_id = str(int(time.time() * 1000) % 1_000_000)
@@ -493,7 +510,8 @@ def test_conditional_alert_survey_is_answerable(page, config, settings, messagin
         )
         print(f"STEP [Hybrid] Survey alert created on entity_id={entity_id}")
 
-        summary = run_flows(
+        summary = _run_device_flows(
+        login_page, config, settings,
             flows=[flow],
             env={
                 **worker,
@@ -513,8 +531,6 @@ def test_conditional_alert_survey_is_answerable(page, config, settings, messagin
             app_env=config.env,
         )
         print(f"STEP [Hybrid] Maestro build {summary['build_id']} -> {summary['status']} ({summary['build_url']})")
-        # The device wait outlasts HQ's idle timeout; get a live HQ session back before any web step or cleanup.
-        login_page.resume_session(config, settings)
         assert summary["status"] == "SUCCESS", (
             f"The alert survey was not delivered or could not be answered: {summary['passed']} passed / "
             f"{summary['failed']} failed - see {summary['build_url']}"
