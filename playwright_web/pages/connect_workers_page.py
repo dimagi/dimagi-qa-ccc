@@ -1083,7 +1083,15 @@ class ConnectWorkersPage(BasePage):
         self._step(f"Delete invite {phone}")
         self.click(self.DELETE_WORKERS_BTN)
         self.page.locator(self.DELETE_INVITES_CONFIRM_BTN).first.wait_for(state="visible", timeout=10000)
-        self.click(self.DELETE_INVITES_CONFIRM_BTN)
+        # Read the delete request's own answer. Connect deletes synchronously, so a row that is still
+        # listed afterwards means the request did not go through (not a slow delete): without the status
+        # the only symptom was a 120s poll timing out.
+        with self.page.expect_response(lambda r: "/delete_invites/" in r.url, timeout=15000) as sent:
+            self.click(self.DELETE_INVITES_CONFIRM_BTN)
+        status = sent.value.status
+        self._step(f"delete_invites answered {status}")
+        if status != 200:
+            raise AssertionError(f"Connect refused the invite delete for {phone}: HTTP {status}")
         self.page.wait_for_load_state("load")
 
     def verify_last_paid_empty(self, worker, timeout_seconds=60):
