@@ -43,6 +43,21 @@ def pytest_addoption(parser):
 def pytest_collection_modifyitems(config, items):
     """Skip each PR's pending_prod copies or replaced_by_pr originals per the deployed build."""
     pr_gating.select_tests(config, items)
+    _deselect_feature_pending(config, items)
+
+
+def _deselect_feature_pending(config, items):
+    """Drop feature_pending tests (written ahead of an unbuilt Connect feature) from every run.
+
+    Done here, not only in CI's -m expression, so a local run or any other runner does not
+    collect them and report blocked / needs-data skips. Set INCLUDE_FEATURE_PENDING=1 to opt in.
+    """
+    if os.getenv("INCLUDE_FEATURE_PENDING") == "1":
+        return
+    pending = [item for item in items if item.get_closest_marker("feature_pending")]
+    if pending:
+        items[:] = [item for item in items if item not in pending]
+        config.hook.pytest_deselected(items=pending)
 
 
 def pytest_report_header(config):
