@@ -1,3 +1,5 @@
+import time
+
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages.base_page import BasePage
@@ -13,6 +15,7 @@ class LoginPage(BasePage):
     IFRAME_GUIDE_POPUP = locators.get("cchq_login_page", "iframe_guide_popup")
     GUIDE_POPUP = locators.get("cchq_login_page", "guide_popup")
     SKIP_ONBOARDING = locators.get("cchq_home_page", "skip_onboarding")
+    HOME_TITLE_ELE = locators.get("cchq_home_page", "welcome_title")
 
     def enter_username_and_password(self, username, password):
         try:
@@ -84,6 +87,41 @@ class LoginPage(BasePage):
             settings.get(section="creds", key="hq_username", env_var="hq_username"),
             settings.get(section="creds", key="hq_password", env_var="hq_password"),
         )
+
+    def resume_session(self, config, settings):
+        """Get a usable HQ session back after a long wait away from the page (a device flow on
+        BrowserStack). HQ's idle timeout fires meanwhile: an inactivity modal, or a "please log in"
+        iframe, covers the page and every click then times out, and HQ answers the API with its login
+        page instead of JSON.
+
+        Reloads HQ (which clears the modal/iframe), then races the two outcomes instead of waiting
+        out the login form's full timeout on a live session: the home heading appears (session
+        alive) or the login form does (log in again, then dismiss the onboarding popup). Either way
+        it ends on the verified home page, so the next click starts from a usable page."""
+        self.page.goto(config.get("cchq_url"), wait_until="domcontentloaded", timeout=self.HQ_GOTO_TIMEOUT_MS)
+        self.page.wait_for_load_state("load", timeout=self.HQ_GOTO_TIMEOUT_MS)
+        username = self.page.locator(self.USERNAME_ELE).first
+        home_title = self.page.locator(self.HOME_TITLE_ELE).first
+        deadline = time.monotonic() + self.LOGIN_FORM_TIMEOUT_MS / 1000
+        while True:
+            if home_title.is_visible():
+                print("HQ session still valid after the device wait")
+                return
+            if username.is_visible():
+                break
+            if time.monotonic() >= deadline:
+                raise AssertionError(
+                    f"HQ showed neither the home page nor the login form {self.LOGIN_FORM_TIMEOUT_MS // 1000}s "
+                    f"after the device wait: {self.page.url}"
+                )
+            self.page.wait_for_timeout(250)
+        print("HQ session expired during the device wait - logging in again")
+        self.enter_username_and_password(
+            settings.get(section="creds", key="hq_username", env_var="hq_username"),
+            settings.get(section="creds", key="hq_password", env_var="hq_password"),
+        )
+        home_title.wait_for(state="visible", timeout=self.HQ_GOTO_TIMEOUT_MS)
+        self.dismiss_guide_popup()
 
     def navigate_to_connect_page(self, config):
         connect_url = config.get("connect_url")
