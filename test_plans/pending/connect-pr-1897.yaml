@@ -7,7 +7,18 @@ classification: feature    # new API endpoint to send push notifications to work
 qa_plan_from_pr: |
   Formal QA not planned as I've tested this locally.
 
-# Scenario A: nothing to update. Every impact-check hit is a false positive, confirmed against the diff.
+# Scenario A (re-checked on merge, head e334ec57): one real hit, the rest false positives.
+# 0. REAL: connect_send_message_page.invalid (anchor "is-invalid"), used by
+#    ConnectSendMessagePage.send() in test_e2e_relearn_lifecycle. The PR's send_message.html no longer
+#    renders the checkboxes by hand, so the "is-invalid" class is gone. Django's CheckboxSelectMultiple
+#    renders them with the fixed class "simple-checkbox", and the only error signal left is the
+#    "warning-light" banner above the table. Nothing fails, but send() then has a check that never fires:
+#    a rejected send stays on /send_message with zero .is-invalid elements, so the assert passes and the
+#    test goes on to look for a notification that was never sent. The happy path is unchanged: the
+#    checkbox name is still selected_users, the Name cell is choice_label (worker.name) and the
+#    Username cell (td[3]) is checkbox.data.value (the username).
+#    NOT APPLIED on this branch: qa-agent/connect-pr-1897 predates pages/connect_send_message_page.py
+#    and its locators (they are on main), so the copy below could not be made here. See updated_scripts.
 # 1. ~20 locators with anchor "submit" (verification_flags_save_btn, add_budget_confirm_submit,
 #    program_submit_btn, create_task_save_btn, approve/reject/suspend popup buttons, etc.) are flagged
 #    only because the diff removed a crispy Submit(name="submit", value="Submit") from one form,
@@ -19,12 +30,26 @@ qa_plan_from_pr: |
 #    that link.
 # What the PR actually changes on the web: the Send Message page checkbox value goes from user.id to
 # user.username and the json_script id goes from "user_ids" to "usernames" (used by the "Select all"
-# script). No web test asserts on those values: the one existing script for this page,
-# test_opd_budget.py::test_opd_08_send_message_page, only opens the page and checks the Confirm control
-# renders (//button[normalize-space()='Confirm']), which is unchanged. The default title
+# script). No web test asserts on those values. test_opd_budget.py::test_opd_08_send_message_page
+# only opens the page and checks the Confirm control renders (//button[normalize-space()='Confirm']),
+# which is unchanged. test_e2e_relearn_lifecycle (on main) sends through the page; see item 0. The default title
 # ("Notification from Connect") moves from the form to the new message_workers service but still
-# applies when the title is blank, so the page's behaviour is unchanged. Nothing breaks.
-updated_scripts: []
+# applies when the title is blank, so the page's behaviour is unchanged. The URL keeps its name and
+# path (send_message_mobile_users -> SendMessageMobileUsersView). The breadcrumbs refactor
+# (opportunity_breadcrumbs) builds the same crumbs on all eleven pages.
+updated_scripts:
+  - original: playwright_web/tests/test_e2e_relearn_lifecycle.py::test_e2e_relearn_lifecycle
+    copy: playwright_web/tests/test_e2e_relearn_lifecycle.py::test_e2e_relearn_lifecycle_pr1897
+    reason: >-
+      send_message.html no longer adds "is-invalid" to the worker checkboxes on a form error, so
+      ConnectSendMessagePage.send() can no longer tell that a send was rejected (the test would pass
+      the send step). Planned fix: new locator connect_send_message_page.invalid_pr1897 =
+      "//form//div[contains(concat(' ', normalize-space(@class), ' '), ' warning-light ')]" (the
+      selected_users error banner), plus a send_pr1897() in the page object that checks it; the copy
+      calls send_pr1897(), and the original gets @pytest.mark.replaced_by_pr(1897).
+    locators_added: [connect_send_message_page.invalid_pr1897]
+    applied: false   # the branch has no connect_send_message_page.py; apply once it is rebased on main
+    master_plan_row: null   # the test's manual steps don't change, only its failure check
 
 # Scenario B: a new org-admin-facing API surface that no script covers. Like connect-pr-1887,
 # the Playwright web/mobile suites have no API-request harness, and verifying the push
@@ -107,14 +132,17 @@ new_cases:
       - Open an opportunity's Send Message page (hamburger menu > Send Message).
       - Use "Select all", then deselect to pick a subset of workers; enter a body and leave the title blank, submit.
       - Repeat with a title filled in.
+      - Submit with a body but no worker selected.
       - Confirm on a worker's device that the push notification arrives.
     expected: >-
-      The page lists the workers who accepted the opportunity. Selecting workers (including "Select
-      all") and submitting redirects back to the opportunity detail and sends the notification to the
-      selected workers only. A blank title sends "Notification from Connect"; a filled title is used.
-      Behaviour is unchanged from before the checkbox value switched from user id to username.
+      The page lists the workers who accepted the opportunity (Name and Username columns). Selecting
+      workers (including "Select all") and submitting redirects back to the opportunity detail and sends
+      the notification to the selected workers only. A blank title sends "Notification from Connect"; a
+      filled title is used. With no worker selected the page stays on Send Message, shows the error
+      banner above the table and sends nothing; the checkboxes no longer get a red "is-invalid" outline.
+      Behaviour is otherwise unchanged from before the checkbox value switched from user id to username.
     automation: automatable
-    automation_note: "Needs a Send Message page object; receipt on a device can be checked with a Maestro flow"
+    automation_note: "ConnectSendMessagePage (on main) covers the page; receipt on a device can be checked with a Maestro flow"
     test: null
     status: ""
 
@@ -131,3 +159,9 @@ skipped:
     services.py, and the unrelated_org_admin / all_org_access_user conftest fixtures. No behaviour change.
     send_push_notification_task now takes usernames instead of user_ids (callers in microplanning/views.py
     and payment_delete updated to pass usernames) - an internal signature change with no user-facing effect."
+  - "Breadcrumbs refactor (opportunity/utils/breadcrumbs.py): eleven opportunity pages (detail, add
+    budget, payment unit, send message, verification rules, suspended users, task list, invoices,
+    Connect Workers) build the same Opportunities > <opportunity> crumbs through one helper. Same titles
+    and URLs as before, so no behaviour change; ordinary page runs already cover it."
+  - "Security log on a refused opportunity API write (test_security_log.py): a server-side log event,
+    nothing a user sees. Covered by the PR's unit test."
