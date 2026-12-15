@@ -1,0 +1,171 @@
+connect_pr: 1917
+title: "fix(opportunity): keep the setup form's HQ selects in step"
+jira: [CCCT-3152]
+epic: CCCT-2988            # Make Learn Apps Optional on Web (parent of CCCT-3152)
+feature_plan: null         # no test_plans/features/CCCT-2988.yaml exists
+classification: bug_fix
+qa_plan_from_pr: |
+  Re-run the QA steps from CCCT-3152 on create and edit, with and without the Learn toggle.
+
+# Scenario A: no existing script is affected.
+# The impact check reports no locator anchors disappear. The diff keeps every field id
+# (id_hq_server, id_api_key, id_learn_app_domain, id_deliver_app_domain, id_learn_app,
+# id_deliver_app), adds no route, renames no field and changes no message a test asserts on.
+# The only existing script on this form is the create flow (flows/olp_setup.py ->
+# ConnectOpportunitiesPage.fill_opportunity_form, used by test_olp_01_02_03 and the
+# tasking/ldvp setups). It picks server -> key -> learn domain -> deliver domain -> apps
+# in order, which still works with the new cascade: the reloads fire before each pick.
+# The Edit page (OpportunityInitUpdateForm) and the Learn toggle have no script, so the
+# new hx-vals and toggle handling break nothing. See the summary for a timing risk to watch.
+updated_scripts: []
+
+# Scenario B: the fixed behaviour has no script. The cascade cases on the Create page need
+# only the PM org and the existing page-object selects, but opening the Create form needs a
+# program with an accepted NM, which today only comes from the full OLP setup flow (new
+# program each run). The Edit-page cases need an active opportunity with no workers joined
+# and the learn_less_opportunities flag on for the PM org.
+new_cases:
+  - id: TC-OPPORTUNITY-NEW-1
+    plan_tab: Opportunity creation
+    description: Verify the Learn fields load when the Learn app toggle is turned on after an API key is chosen
+    steps:
+      - Login as PM org admin (learn_less_opportunities flag on for the org)
+      - Navigate to Programs >> program >> Create Opportunity
+      - Turn OFF "This opportunity uses a Learn app"
+      - Select HQ server and API key, then select Deliver app domain and Deliver app
+      - Turn ON "This opportunity uses a Learn app"
+      - Open the Learn app domain list, select a domain, then open the Learn app list
+      - Navigate to opp dashboard >> Edit setup for a learn-less opportunity with no workers joined, turn ON the toggle and repeat the Learn domain / app check
+    expected: |-
+      - On both Create and Edit, the Learn app domain list fills with the key's domains as soon as the toggle is turned on
+      - It does not show "Select an API key to load domains." while a key is selected
+      - Choosing a Learn domain loads its apps; no need to re-select the HQ server or API key
+      - The Deliver domain and app already chosen are kept
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag on for PM_Automation_01 (Django admin only), a toggle locator/page method (none yet), and a learn-less opportunity with no workers for the Edit step"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-2
+    plan_tab: Opportunity creation
+    description: Verify turning the Learn toggle on keeps a Learn domain that is already chosen
+    steps:
+      - Login as PM org admin (flag on), open Create Opportunity with the toggle ON
+      - Select HQ server, API key and a Learn app domain
+      - Turn the toggle OFF, then ON again
+    expected: |-
+      - The Learn app domain chosen earlier is still selected; it is not reset to the placeholder
+      - The Learn app list still shows that domain's apps
+    automation: blocked
+    automation_note: "Needs the learn_less_opportunities flag on for PM_Automation_01 (Django admin only) and a toggle locator/page method"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-3
+    plan_tab: Opportunity creation
+    description: Verify changing the HQ server resets the API key, both domains and both apps
+    steps:
+      - Login as PM org admin
+      - Navigate to Programs >> program >> Create Opportunity
+      - Select HQ server, API key, Learn and Deliver app domains and Learn and Deliver apps
+      - Re-select the HQ server (the same one, then a different one if available)
+    expected: |-
+      - API key goes back to "Select an API key"
+      - Learn and Deliver app domains go back to their placeholder
+      - Learn and Deliver apps go back to their placeholder; no app is left showing without a domain
+      - Selecting the key, domains and apps again works and the form submits
+    automation: automatable
+    automation_note: "Existing ConnectOpportunitiesPage selects cover every step; needs a long-lived program with an accepted NM (or the full OLP setup) to open the Create form, plus an assert-placeholder helper"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-4
+    plan_tab: Opportunity creation
+    description: Verify changing the API key resets both domains and both apps
+    steps:
+      - Login as PM org admin, open Create Opportunity
+      - Select HQ server, API key, Learn and Deliver app domains and Learn and Deliver apps
+      - Re-select the API key (the same one, then a different key if available)
+      - Navigate to opp dashboard >> Edit setup for an opportunity with no workers joined and repeat the API key re-select
+    expected: |-
+      - Learn and Deliver app domains go back to "Select a Domain."
+      - Learn and Deliver apps go back to their placeholder, not the previously chosen app
+      - Same on Create and Edit
+    automation: automatable
+    automation_note: "Create part fits existing page objects given a program with an accepted NM; Edit part needs an active opportunity with no workers and an Edit-setup page method"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-5
+    plan_tab: Opportunity creation
+    description: Verify changing a domain resets only the app on the same side
+    steps:
+      - Login as PM org admin, open Create Opportunity and fill HQ server, API key, both domains and both apps
+      - Change the Deliver app domain
+      - Change the Learn app domain
+    expected: |-
+      - Changing the Deliver domain resets the Deliver app list to that domain's apps; the Learn domain and app are kept
+      - Changing the Learn domain resets the Learn app list; the Deliver domain and app are kept
+    automation: automatable
+    automation_note: "Needs two domains on the automation API key and a program with an accepted NM to open the Create form"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-6
+    plan_tab: Opportunity creation
+    description: Verify the Edit page still offers the opportunity's own Learn and Deliver apps after the app lists reload
+    steps:
+      - Login as PM org admin
+      - Navigate to opp dashboard >> Edit setup for an active opportunity (end date in the future) with no workers joined
+      - Re-select the Deliver app domain (the same one) and open the Deliver app list
+      - Re-select the Learn app domain (the same one) and open the Learn app list
+      - Re-select the opportunity's own apps and save
+    expected: |-
+      - The Deliver app list includes the opportunity's own Deliver app
+      - The Learn app list includes the opportunity's own Learn app
+      - Apps used by other active opportunities in the same domain are still left out
+      - Saving with the same apps succeeds and the opportunity keeps them
+    automation: automatable
+    automation_note: "Needs an active, no-worker opportunity whose apps stay in HQ (e.g. a long-lived one from the OLP setup with days=365) and an Edit-setup page method"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-7
+    plan_tab: Opportunity creation
+    description: Verify the Create page still leaves out apps used by active opportunities
+    steps:
+      - Login as PM org admin
+      - Navigate to Programs >> program >> Create Opportunity
+      - Select HQ server, API key and a domain where another active opportunity uses an app
+      - Open the Learn and Deliver app lists
+    expected: |-
+      - Apps used by an active opportunity are not offered
+      - If every app in the domain is used, the list shows "All apps in this project space are already used by active opportunities."
+    automation: automatable
+    automation_note: "The [Master] apps are used by long-lived active opportunities on staging; needs a program with an accepted NM to open the Create form"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OPPORTUNITY-NEW-8
+    plan_tab: Opportunity creation
+    description: Verify the flag-off Create and Edit setup forms are unchanged
+    steps:
+      - Login as PM org admin of an org without the learn_less_opportunities flag
+      - Open Create Opportunity and fill every HQ select and app, then submit
+      - Open Edit setup for an opportunity with no workers, re-select the Deliver domain and save
+    expected: |-
+      - There is no Learn toggle; the Learn fields load from the API key as before
+      - The form submits and creates the opportunity
+      - On Edit the opportunity's own Deliver app is offered after the reload and the save succeeds
+    automation: automatable
+    automation_note: "Create part is covered end to end by test_olp_01_02_03; Edit part needs an Edit-setup page method and a no-worker opportunity"
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/commcarehq/tests/test_views.py, opportunity/tests/test_forms.py - the PR's own unit tests (malformed or empty opportunity UUID ignored, hx-vals carries the UUID); no extra user-facing surface.
+  - Forged `opportunity` query parameter on the app-list endpoint - it only changes which of the apps HQ already returned for the user's own key are listed, and malformed values are ignored (unit-tested). Not worth a manual case.
+  - webpack/base.config.js - adds the bundle; covered by any case on the setup form loading its JS.
+  - Opportunity with joined workers - its HQ selects are disabled, so the cascade and app-list changes can't be reached there (toggle lock already covered by Connect PR #1872's cases).
+  - Payment units, budget, invites, delivery - not touched by this PR.
