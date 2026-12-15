@@ -24,7 +24,6 @@ def _login_and_stop_on_picker(page, config, settings):
     return connect_home_page
 
 
-@pytest.mark.pending_prod(pr=1899)
 def test_multi_org_user_picks_organization_after_login(page, test_data, config, settings):
     """PR 1899: a member of several organizations is asked to pick one right after logging in
     (a fresh browser context remembers none), sees their organizations in alphabetical order,
@@ -51,7 +50,6 @@ def test_multi_org_user_picks_organization_after_login(page, test_data, config, 
     )
 
 
-@pytest.mark.pending_prod(pr=1899)
 def test_org_picker_blocks_continue_without_choice(page, config, settings):
     """PR 1899: Continue on the post-login picker with no organization chosen does not open one;
     the user stays on the picker.
