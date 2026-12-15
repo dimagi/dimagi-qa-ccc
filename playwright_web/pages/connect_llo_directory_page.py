@@ -1,4 +1,4 @@
-"""LLO Directory - the Organizations and Contacts tabs under Admin.
+"""LLO Directory - the Organizations, Contacts and (behind the SOLICITATIONS switch) Solicitations tabs under Admin.
 
 Product source: commcare_connect/organization (views, forms, filters, tables) and
 templates/organization/directory/*. Pages are not org-scoped (/organizations/...),
@@ -422,6 +422,58 @@ class LLODirectoryPage(BasePage):
             "els => els.map(e => (e.getAttribute('aria-label') || e.innerText || '').trim())"
         )
         return [l for l in labels if l]
+
+    # -- solicitations tab (Connect PR #1812) -------------------------------------------------
+
+    def open_solicitations(self, query=""):
+        self.goto(self.url("solicitations/") + query)
+        self.page.locator(_loc("table")).first.wait_for(state="visible", timeout=self.NAV_TIMEOUT_MS)
+
+    def solicitations_tab_present(self):
+        return self.page.locator(f"{_loc('tab_solicitations_pr1812')} >> visible=true").count() > 0
+
+    def solicitation_result_count(self):
+        """Number in the 'N solicitations' text above the table."""
+        text = self.page.locator(_vis("result_count_solicitations_pr1812")).first.inner_text()
+        return int(re.search(r"(\d[\d,]*)", text).group(1).replace(",", ""))
+
+    def solicitation_row(self, title):
+        return self.page.locator(_loc("solicitation_row_by_title_pr1812").format(title=title)).first
+
+    def solicitation_actions(self, title):
+        """{action: element} for a row's action controls, keyed by the aria-label's first word
+        (Edit / Invitations / Close / Cancel)."""
+        controls = self.solicitation_row(title).locator(_loc("solicitation_row_actions_pr1812"))
+        return {c.get_attribute("aria-label").split(" ", 1)[0]: c for c in controls.all()}
+
+    def solicitation_action_target(self, title, action):
+        """The URL behind a row action: href for Edit / Invitations, hx-get for Close / Cancel."""
+        control = self.solicitation_actions(title)[action]
+        return control.get_attribute("href") or control.get_attribute("hx-get")
+
+    def open_new_solicitation(self):
+        self._step("New Solicitation")
+        self.page.locator(_vis("new_solicitation_button_pr1812")).first.click()
+        self.wait_modal("organization")
+
+    def continue_new_solicitation(self):
+        """Click Continue in the New Solicitation modal; it ends in an HX-Redirect to the org's form."""
+        self._step("Continue")
+        with self.page.expect_navigation(wait_until="load", timeout=self.NAV_TIMEOUT_MS):
+            self.page.locator(_vis("modal_continue_pr1812")).first.click()
+
+    def open_solicitation_action_modal(self, title, action):
+        """Click a row's Close / Cancel control and wait for its modal."""
+        self._step(f"{action} {title}")
+        self.solicitation_actions(title)[action].click()
+        self.page.locator(_vis("modal_go_back_pr1812")).first.wait_for(state="visible", timeout=15000)
+
+    def go_back_from_modal(self):
+        self.page.locator(_vis("modal_go_back_pr1812")).first.click()
+        try:
+            self.page.locator(_vis("modal")).first.wait_for(state="hidden", timeout=5000)
+        except PlaywrightTimeoutError:
+            pass
 
     # -- export --------------------------------------------------------------------------
 

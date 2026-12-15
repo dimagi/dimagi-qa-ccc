@@ -3,6 +3,8 @@ gap cases LLODir_14-28 added to it from reading commcare_connect/organization).
 
 The directory (Admin > LLO Directory, /organizations/) lists every Connect organization and
 its contacts for users holding the LLO Directory permission. Add/edit forms open in a modal.
+LLODir_29-33 cover the Solicitations tab (Connect PR #1812), staging only while the
+SOLICITATIONS switch is off on prod.
 
 Staging and prod differ: prod matches the sheet, staging is ahead (extra Countries / Regions
 / Test columns, checkbox filters), so column and filter checks are subset / control-type
@@ -26,7 +28,7 @@ import csv
 import datetime
 import io
 import re
-from urllib.parse import quote_plus
+from urllib.parse import quote, quote_plus, unquote, urlsplit
 
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -679,3 +681,189 @@ def test_llodir_27_html_shown_as_text(ctx, dp, data, staging):
 
 def test_llodir_28_staff_without_permission(ctx):
     skip_needs_data("Needs a staff login without the LLO Directory permission (asked of Anshu/Hemant)")
+
+
+# -- LLO Directory - Solicitations (Connect PR #1812, CCCT-2944) ---------------------------------
+# Read-only: nothing here saves a solicitation. Creating, closing and cancelling from the
+# directory are in the pending file as automatable cases (they use up solicitations).
+
+
+def _solicitations_staging_only(config):
+    if config.env == "prod":
+        skip_not_applicable("The Solicitations tab needs the SOLICITATIONS switch, which is off on prod - staging only")
+
+
+def _no_solicitations(dp, data):
+    return dp.has_text(data["no_solicitations_pr1812"], timeout=1500)
+
+
+def _unique_titles(rows):
+    titles = [r["Title"] for r in rows]
+    return [r for r in rows if titles.count(r["Title"]) == 1]
+
+
+@pytest.mark.pending_prod(pr=1812)
+def test_llodir_29_solicitations_tab_listing_pr1812(ctx, dp, data, config):
+    """CCCT-2944: with the SOLICITATIONS switch on, the directory has a Solicitations tab with a
+    count on every tab; the listing has the documented columns and its count text matches the tab.
+    Test organizations' solicitations are hidden by default and listed only with the Test toggle on."""
+    _solicitations_staging_only(config)
+    dp.open_organizations()
+    assert dp.solicitations_tab_present(), "Organizations tab must show the Solicitations tab"
+    total = dp.tab_count("solicitations_pr1812")
+    dp.open_contacts()
+    assert dp.solicitations_tab_present() and dp.tab_count("solicitations_pr1812") == total, \
+        "Contacts tab must show the same Solicitations count"
+
+    dp.open_solicitations("?page_size=100")
+    assert dp.tab_count("solicitations_pr1812") == total
+    headers = dp.headers()
+    missing = [c for c in data["solicitation_columns_pr1812"] if c not in headers]
+    assert not missing, f"Missing columns {missing}; present {headers}"
+    assert dp.solicitation_result_count() == total, "Count text must match the Solicitations tab"
+    if total == 0 or _no_solicitations(dp, data):
+        skip_needs_data("No program manager organization has a solicitation on this environment")
+    rows = dp.rows()
+    for row in rows:
+        assert row["Type"] in data["solicitation_types_pr1812"], f"Type must read EOI or RFP: {row}"
+        assert row["Public"] in ("Yes", "No"), f"Public must read Yes or No: {row}"
+    real_orgs = {r["Organization"] for r in rows}
+
+    dp.open_solicitations("?organization_test=on&page_size=100")
+    test_orgs = set() if _no_solicitations(dp, data) else set(dp.column("Organization"))
+    assert not real_orgs & test_orgs, f"Test toggle must swap to test organizations only: {real_orgs & test_orgs}"
+    assert dp.tab_count("solicitations_pr1812") == total, "The tab count must not follow the Test toggle"
+
+
+@pytest.mark.pending_prod(pr=1812)
+def test_llodir_30_solicitations_search_and_filters_pr1812(ctx, dp, data, config):
+    """CCCT-2944: search matches title / organization / program; Organization, Type and Status
+    filters narrow the list and combine; no match shows the empty message; the tab count stays the total."""
+    _solicitations_staging_only(config)
+    dp.open_solicitations("?page_size=100")
+    if _no_solicitations(dp, data):
+        skip_needs_data("No solicitations to search on this environment")
+    total = dp.tab_count("solicitations_pr1812")
+    first = dp.rows()[0]
+
+    for term in (first["Title"].upper(), first["Organization"].lower()):
+        dp.open_solicitations("?page_size=100")
+        dp.search(term)
+        assert any(r["Title"] == first["Title"] for r in dp.rows()), f"Search '{term}' must find '{first['Title']}'"
+        assert dp.tab_count("solicitations_pr1812") == total, "Tab count must not change under a search"
+
+    dp.open_solicitations("?page_size=100")
+    dp.set_filter_multiselect("organization", [first["Organization"]])
+    dp.apply_filters()
+    assert set(dp.column("Organization")) == {first["Organization"]}, "Organization filter must narrow the list"
+
+    dp.open_solicitations("?page_size=100")
+    status = data["solicitation_status_filter_pr1812"]
+    dp.set_filter_multiselect("status", [status])
+    dp.set_filter_multiselect("type", [first["Type"]])
+    dp.apply_filters()
+    if not _no_solicitations(dp, data):
+        rows = dp.rows()
+        assert {r["Status"] for r in rows} == {status}, "Status filter must narrow the list"
+        assert {r["Type"] for r in rows} == {first["Type"]}, "Type filter must combine with Status"
+
+    dp.search("zzzz-no-such-solicitation")
+    assert _no_solicitations(dp, data), "Empty state message missing"
+
+
+@pytest.mark.pending_prod(pr=1812)
+def test_llodir_31_solicitation_row_actions_pr1812(ctx, dp, data, config):
+    """CCCT-2944: each row offers the actions its status allows (Draft: Edit, Cancel; Active: Edit,
+    Invitations, Close, Cancel; Closed / Cancelled: none). Edit and Invitations open the owning
+    organization's solicitation pages; Close / Cancel open a modal carrying the filtered listing as
+    `next`. Go back leaves the solicitation unchanged. Opened directly, the close URL goes to a `next`
+    on this host and ignores an off-site one (the organization's solicitation list instead)."""
+    _solicitations_staging_only(config)
+    dp.open_solicitations("?page_size=100")
+    if _no_solicitations(dp, data):
+        skip_needs_data("No solicitations on this environment")
+    expected = data["solicitation_actions_pr1812"]
+    seen = {}
+    for row in _unique_titles(dp.rows()):
+        status, title = row["Status"], row["Title"]
+        if status not in expected or status in seen:
+            continue
+        actions = sorted(dp.solicitation_actions(title))
+        assert actions == sorted(expected[status]), f"{status} row '{title}' offers {actions}"
+        for action in actions:
+            target = unquote(dp.solicitation_action_target(title, action))
+            assert "/a/" in target and "/solicitations/" in target, f"{action} must target the org's pages: {target}"
+            if action == "Edit":
+                assert "/details/" in target, target
+            elif action == "Invitations":
+                assert "/invitations/" in target, target
+            else:
+                assert "next=/organizations/solicitations/" in target, f"{action} must carry the listing as next: {target}"
+        seen[status] = title
+    if "Active" not in seen:
+        skip_needs_data(f"No uniquely titled Active solicitation to open Close on (statuses checked: {sorted(seen)})")
+
+    title = seen["Active"]
+    dp.open_solicitations("?status=active&page_size=100")
+    url_before = dp.page.url
+    assert "?status=active" in unquote(dp.solicitation_action_target(title, "Close")), \
+        "Close must carry the filtered listing"
+    dp.open_solicitation_action_modal(title, "Close")
+    assert title in dp.modal_error_text(), "Close modal must name the solicitation"
+    dp.go_back_from_modal()
+    assert dp.page.url == url_before, "Go back must stay on the filtered listing"
+    assert dp.row_values(title)["Status"] == "Active", "Go back must not close the solicitation"
+
+    close_path = urlsplit(dp.solicitation_action_target(title, "Close")).path
+    org_list = close_path.split("/solicitations/", 1)[0] + "/solicitations/"
+    dp.goto(f"{dp.host()}{close_path}?next={quote(data['solicitation_offsite_next_pr1812'], safe='')}")
+    assert urlsplit(dp.page.url).netloc == urlsplit(dp.host()).netloc, "An off-site next must be ignored"
+    assert urlsplit(dp.page.url).path == org_list, f"Off-site next must fall back to the org's list: {dp.page.url}"
+    listing = "/organizations/solicitations/?status=active"
+    dp.goto(f"{dp.host()}{close_path}?next={quote(listing, safe='')}")
+    assert dp.page.url.endswith(listing), f"A next on this host must be followed: {dp.page.url}"
+
+
+@pytest.mark.pending_prod(pr=1812)
+def test_llodir_32_new_solicitation_picks_organization_pr1812(ctx, dp, data, config):
+    """CCCT-2944: New Solicitation asks for a program manager organization (listed by name) and
+    Continue opens that organization's own solicitation form. Nothing is saved: the test stops on the form."""
+    _solicitations_staging_only(config)
+    dp.open_solicitations()
+    dp.open_new_solicitation()
+    assert data["new_solicitation_hint_pr1812"] in dp.modal_error_text(), "New Solicitation hint missing"
+    options = [o for o in dp.modal_options("organization") if o and not o.startswith("Select")]
+    assert options, "The organization picker must list program manager organizations"
+    dp._set_select("organization", options[0])
+    dp.continue_new_solicitation()
+    path = urlsplit(dp.page.url).path
+    assert path.startswith("/a/") and path.endswith(data["solicitation_create_path_pr1812"]), \
+        f"Continue must open the organization's solicitation form: {dp.page.url}"
+    assert dp.status_of(dp.page.url) == 200
+
+
+@pytest.mark.pending_prod(pr=1812)
+def test_llodir_33_directory_access_to_pm_org_solicitations_pr1812(ctx, dp, data, config, test_data):
+    """CCCT-2944: the LLO Directory permission opens any program manager organization's solicitation
+    pages (list, details, invitations) without membership; a non-program-manager org's list stays 404.
+    The QA login is admin of one PM org only, so the other organizations' pages are reached through
+    the directory permission."""
+    _solicitations_staging_only(config)
+    dp.open_solicitations("?status=active&page_size=100")
+    if _no_solicitations(dp, data):
+        skip_needs_data("No Active solicitation on this environment")
+    checked = set()
+    for row in _unique_titles(dp.rows()):
+        targets = {a: dp.solicitation_action_target(row["Title"], a) for a in dp.solicitation_actions(row["Title"])}
+        slug = urlsplit(targets["Edit"]).path.split("/")[2]
+        if slug in checked:
+            continue
+        for url in (f"/a/{slug}/solicitations/", targets["Edit"], targets["Invitations"]):
+            status = dp.status_of(dp.host() + urlsplit(url).path)
+            assert status == 200, f"{url} returned {status} for a user with LLO Directory access"
+        checked.add(slug)
+        if len(checked) == 3:
+            break
+    non_pm = test_data.get("SOLICITATIONS")["non_pm_org_slug"]
+    status = dp.status_of(f"{dp.host()}/a/{non_pm}/solicitations/")
+    assert status == 404, f"A non-program-manager org's solicitations must be 404, got {status}"
