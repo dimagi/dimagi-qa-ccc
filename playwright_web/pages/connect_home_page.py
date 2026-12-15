@@ -27,6 +27,8 @@ class ConnectHomePage(BasePage):
     POST_LOGIN_ORG_CONTINUE = locators.get("connect_home_page", "post_login_org_continue_pr1899")
     POST_LOGIN_ORG_OPTIONS = locators.get("connect_home_page", "post_login_org_options_pr1899")
 
+    NATIVE_LOGIN_TIMEOUT_MS = 60_000
+
     def sign_in_with_connect_account(self, base_url, username, password):
         """Sign in with a Connect-native account (email + password at /accounts/login/), as the
         viewer and org-member fixtures do, not through CommCareHQ. Raises with the login page's own
@@ -36,26 +38,32 @@ class ConnectHomePage(BasePage):
         self.page.locator(self.NATIVE_LOGIN_EMAIL).fill(username)
         self.page.locator(self.NATIVE_LOGIN_PASSWORD).fill(password)
         self.page.locator(self.NATIVE_LOGIN_SUBMIT).first.click()
-        self.page.wait_for_load_state("load")
-        if "/accounts/login" in self.page.url:
+        # Wait for the redirect itself: the login page is already loaded, so a plain load-state wait can
+        # return before the POST has even been answered and the URL would still read as the login page.
+        try:
+            self.page.wait_for_url(lambda url: "/accounts/login" not in url, timeout=self.NATIVE_LOGIN_TIMEOUT_MS)
+        except PlaywrightTimeoutError:
             shown = [t.strip() for t in self.page.locator(self.NATIVE_LOGIN_ERROR).all_inner_texts() if t.strip()]
             raise AssertionError(
                 f"Connect login did not complete (still on {self.page.url}); page said: {shown or 'no visible error'}"
-            )
+            ) from None
+        self.page.wait_for_load_state("load")
 
     def click_organizations_in_sidebar(self):
         try:
             self.click(self.OPPORTUNITIES_NAVBAR_LINK)
-        except Exception as exc:
+        except PlaywrightTimeoutError as exc:
             # Say where the sign-in actually ended up: a bare locator timeout hides whether this was
             # an unhandled post-login screen, an error page or a login that never completed.
+            # Only a timeout means "no link"; any other error (page or browser closed ...) propagates as is.
             try:
                 shown = " ".join(self.page.locator("body").inner_text(timeout=3000).split())[:400]
+                title = self.page.title()
             except Exception:
-                shown = "<page text unavailable>"
+                shown, title = "<page text unavailable>", "<unavailable>"
             raise AssertionError(
                 f"No Opportunities link after Connect sign-in. URL: {self.page.url}; page title: "
-                f"{self.page.title()!r}; page text: {shown!r}"
+                f"{title!r}; page text: {shown!r}"
             ) from exc
         self.page.wait_for_url("**/opportunity/**")
 
