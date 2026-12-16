@@ -550,6 +550,7 @@ class OpportunityDashboardPage(BasePage):
     DELIVER_IMPORT_FILE = locators.get("opportunity_dashboard_page", "deliver_import_file")
     PAYMENT_IMPORT_BTN = locators.get("opportunity_dashboard_page", "payment_import_btn")
     PAYMENT_IMPORT_FILE = locators.get("opportunity_dashboard_page", "payment_import_file")
+    IMPORT_STATUS_WIDGET = locators.get("opportunity_dashboard_page", "import_status_widget_pr1902")
     IMPORT_STATUS_LINK = locators.get("opportunity_dashboard_page", "import_status_link_pr1902")
     IMPORT_STATUS_MODAL_BODY = locators.get("opportunity_dashboard_page", "import_status_modal_body_pr1902")
 
@@ -668,7 +669,13 @@ class OpportunityDashboardPage(BasePage):
         done = self.IMPORT_STATUS_LINK.format(text=done_text)
         failed = self.IMPORT_STATUS_LINK.format(text=failed_text)
         link = self.page.locator(done).or_(self.page.locator(failed)).first
-        link.wait_for(state="visible", timeout=timeout)
+        try:
+            link.wait_for(state="visible", timeout=timeout)
+        except PlaywrightTimeoutError:
+            shown = self.page.locator(self.IMPORT_STATUS_WIDGET).first.inner_text().strip() if self.page.locator(self.IMPORT_STATUS_WIDGET).count() else "(no status widget on the page)"
+            raise AssertionError(
+                f"Import status showed neither {done_text!r} nor {failed_text!r} within {timeout // 1000}s; widget text: {shown!r}"
+            ) from None
         text, classes = link.inner_text().strip(), link.get_attribute("class") or ""
         self._step(f"Import status link: {text!r} (class={classes!r})")
         return text, classes

@@ -161,8 +161,9 @@ def test_opd_visit_import_summary_and_id_cap_pr1902(manual_dashboard, test_data)
                      data["more_suffix"]):
         assert expected in result, f"{expected!r} missing from the import result: {result!r}"
     cap = data["listed_visits_cap"]
-    assert all(visit_id in result for visit_id in ids[:cap]), f"First {cap} ids not listed: {result!r}"
-    assert not any(visit_id in result for visit_id in ids[cap:]), f"More than {cap} ids listed: {result!r}"
+    # Connect collects the missing ids in a set, so which ones are listed is not fixed: only how many.
+    listed = [visit_id for visit_id in ids if visit_id in result]
+    assert len(listed) == cap, f"Expected exactly {cap} of the {len(ids)} missing ids listed, got {len(listed)}: {result!r}"
 
 
 def test_opd_46_payment_import_rejects_bad_file(dashboard):

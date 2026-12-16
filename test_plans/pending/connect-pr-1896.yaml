@@ -41,5 +41,7 @@ skipped:
   - commcare_connect/opportunity/tests/test_views.py - the PR's own backend unit test
     (test_reject_visit_requires_reason), parametrized over missing / empty / whitespace
     reasons; no UI surface to automate in the Playwright suite.
-  - Reject via the visit import file (visit_import.py) still accepts an empty reason by
-    design - the PR explicitly leaves that flow out of CI-1070, so no test change there.
+  - Reject via the visit import file (visit_import.py) accepted an empty reason by design when
+    this PR was written - the PR explicitly left that flow out of CI-1070. Connect PR 1902
+    (test_plans/pending/connect-pr-1902.yaml) changes that, so the import now rejects an empty
+    reason, and that is covered there.
