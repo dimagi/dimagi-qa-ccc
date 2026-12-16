@@ -812,7 +812,7 @@ def test_llodir_31_solicitation_row_actions_pr1812(ctx, dp, data, config):
     assert title in dp.modal_error_text(), "Close modal must name the solicitation"
     dp.go_back_from_modal()
     assert dp.page.url == url_before, "Go back must stay on the filtered listing"
-    assert dp.row_values(title)["Status"] == "Active", "Go back must not close the solicitation"
+    assert dp.solicitation_row_values(title)["Status"] == "Active", "Go back must not close the solicitation"
 
     close_path = urlsplit(dp.solicitation_action_target(title, "Close")).path
     org_list = close_path.split("/solicitations/", 1)[0] + "/solicitations/"

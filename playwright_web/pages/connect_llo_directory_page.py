@@ -440,6 +440,11 @@ class LLODirectoryPage(BasePage):
     def solicitation_row(self, title):
         return self.page.locator(_loc("solicitation_row_by_title_pr1812").format(title=title)).first
 
+    def solicitation_row_values(self, title):
+        """{header: cell text} for the solicitation row with this title (the table's first column is Organization)."""
+        cells = [" ".join(c.split()) for c in self.solicitation_row(title).locator("td").all_inner_texts()]
+        return dict(zip(self.headers(), cells))
+
     def solicitation_actions(self, title):
         """{action: element} for a row's action controls, keyed by the aria-label's first word
         (Edit / Invitations / Close / Cancel)."""
