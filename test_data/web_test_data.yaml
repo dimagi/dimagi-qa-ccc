@@ -944,6 +944,21 @@ LLO_DIRECTORY:
     email_taken: "This email already belongs to {owner}"
     email_taken_archived_marker: "(archived)"
     archive_dialog: "Archive {name}"
+  # Solicitations tab (Connect PR #1812, staging only while SOLICITATIONS is off on prod)
+  solicitation_columns_pr1812: ["Organization", "Program", "Title", "Type", "Status", "Public",
+                                "Expected Start Date", "Expected End Date", "Application Deadline", "Actions"]
+  # Row actions each status offers (aria-label first word)
+  solicitation_actions_pr1812:
+    Draft: ["Edit", "Cancel"]
+    Active: ["Edit", "Invitations", "Close", "Cancel"]
+    Closed: []
+    Cancelled: []
+  solicitation_types_pr1812: ["EOI", "RFP"]
+  solicitation_status_filter_pr1812: "Active"
+  no_solicitations_pr1812: "No solicitations found."
+  new_solicitation_hint_pr1812: "Pick the program manager organization posting it."
+  solicitation_create_path_pr1812: "/solicitations/new/"
+  solicitation_offsite_next_pr1812: "https://example.com/"
 
 LANDING:
   # Fixture opportunities for test_connect_landing.py (Connect landing page and

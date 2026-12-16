@@ -1012,3 +1012,14 @@ connect_llo_directory_page:
   modal_text: "//div[@role='dialog']"
   org_field: "//div[@role='dialog']//*[@id='id_{field}']"
   contact_org_select: "//div[@role='dialog']//select[@id='id_organization']"
+  # Solicitations tab (Connect PR #1812), shown only while the SOLICITATIONS switch is on.
+  tab_solicitations_pr1812: "//a[contains(@href,'/organizations/solicitations/') and starts-with(normalize-space(),'Solicitations') and translate(normalize-space(),'0123456789','')!=normalize-space()]"
+  # '12 solicitations' above the table - must start with the number
+  result_count_solicitations_pr1812: "//*[self::p or self::span or self::div][not(*)][contains(normalize-space(),' solicitation')][translate(substring(normalize-space(),1,1),'0123456789','')='']"
+  new_solicitation_button_pr1812: "//button[normalize-space()='New Solicitation']"
+  modal_continue_pr1812: "//div[@role='dialog']//button[normalize-space()='Continue']"
+  modal_go_back_pr1812: "//div[@role='dialog']//button[normalize-space()='Go back']"
+  # Row actions carry aria-labels "Edit <title>", "Invitations for <title>", "Close <title>", "Cancel <title>".
+  solicitation_row_by_title_pr1812: "(//table)[1]//tbody//tr[td[normalize-space()=\"{title}\"]]"
+  solicitation_row_actions_pr1812: ".//*[(self::a or self::button) and @aria-label]"
+  solicitation_action_by_title_pr1812: "(//table)[1]//tbody//*[(self::a or self::button) and @aria-label=\"{label}\"]"

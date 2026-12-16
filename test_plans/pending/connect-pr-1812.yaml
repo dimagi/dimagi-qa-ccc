@@ -1,0 +1,252 @@
+connect_pr: 1812
+title: Add solicitations to LLO Directory
+jira: [CCCT-2944]
+epic: CCCT-2725            # User-facing view of LLO Directory in product
+feature_plan: null        # no features/CCCT-2725.yaml kickoff plan exists
+classification: feature
+qa_plan_from_pr: |
+  As a user with LLO Directory access who isn't a member of any program manager organization, with the switch on:
+
+  1. Check the tab, its count, filters and the Test toggle.
+  2. Create a solicitation through New Solicitation.
+  3. Edit, invite, close and cancel from the rows; check you return to the same filtered listing.
+  4. Close a solicitation in one browser tab, then try Close on it in another: the popup should offer Reload.
+  5. Turn the switch off: the tab is gone and its URLs return 404.
+
+# Scenario A: no existing script breaks. The impact check found no locator anchors disappearing.
+# - Organizations / Contacts tabs: only the breadcrumb code moved into the shared list view (same
+#   "Admin >> <tab>" path); tabs.html adds a third tab whose locator needs /organizations/solicitations/,
+#   so tab_organizations / tab_contacts still match one tab each. test_llo_directory LLODir_01-28 unaffected.
+# - Solicitation views swap org_pm_required for org_pm_admin_or_llo_directory_access_required. The PM-org
+#   admin login keeps access, and a non-PM org is still 404 (test_solicitations_02 / 03 hold).
+# - Closure views: a stale htmx Close/Cancel now shows "This solicitation has changed..." instead of a 404.
+#   No script drives Close/Cancel. Closed/cancelled details/invitations URLs stay 404 (Solicitations_05/16).
+# - utils/views.py: redirect() -> HttpResponseRedirect for direct visits to modal URLs; LLODir_16 checks the
+#   same redirect for organization forms and still holds.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: the SOLICITATIONS waffle switch (on for staging, off for prod) gates the tab and its URLs; the
+# LLO Directory permission (llo_directory_management_access) now also opens every program manager org's
+# solicitation pages, received applications and shortlist action without membership. Entry points: web UI
+# only (no API, mobile or Celery change). No migration.
+new_cases:
+  - id: TC-SOLICITATIONS-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the LLO Directory Solicitations tab, its count and listing columns, with test organizations hidden by default
+    steps:
+      - Log in as a user with LLO Directory access, with the SOLICITATIONS switch on
+      - Navigate to Admin >> LLO Directory >> Organizations, then Contacts
+      - Click the Solicitations tab
+      - Turn on the Test toggle and apply
+    expected: |
+      - Organizations, Contacts and Solicitations tabs each show a count; the Solicitations count is the same on every tab
+      - Heading "Solicitations", subheading "EOIs and RFPs posted across the Connect network."
+      - Columns: Organization, Program, Title, Type, Status, Public, Expected Start Date, Expected End Date, Application Deadline, Actions; newest first
+      - Type reads EOI or RFP, Public reads Yes or No, empty dates show "—"
+      - "N solicitations" above the table matches the tab count
+      - Only program manager organizations' solicitations are listed; test organizations' only with the Test toggle on, and then only theirs
+      - The tab count does not follow the Test toggle
+    automation: automated
+    automation_note: Read-only; checks whatever solicitations staging has. Skips on prod (switch off).
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_29_solicitations_tab_listing_pr1812
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify search and the Organization, Type and Status filters on the Solicitations tab
+    steps:
+      - Navigate to Admin >> LLO Directory >> Solicitations
+      - Search by part of a title, an organization name and a program name (any case)
+      - Filter by one Organization; then by Status = Active together with Type = RFP (or EOI)
+      - Search for text no solicitation has
+    expected: |
+      - Search matches title, organization name and program name, case-insensitively
+      - The Organization filter lists program manager organizations by name (not slug) and narrows the list to them
+      - Status and Type filters narrow the list and combine
+      - No match shows "No solicitations found."
+      - The tab count stays the total under any filter; the "N solicitations" text follows the filters
+    automation: automated
+    automation_note: Program-name search is not asserted (rows show the program only when one is set).
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_30_solicitations_search_and_filters_pr1812
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify each solicitation row offers the actions its status allows and they open the owning organization's pages
+    steps:
+      - Navigate to Admin >> LLO Directory >> Solicitations
+      - Check the Actions column of a Draft, a scheduled Draft, an Active, a Closed and a Cancelled solicitation
+      - Click Edit and Invitations on an Active row
+      - Filter Status = Active, click Close on a row, then click Go back
+      - Open the row's close URL directly with an off-site next (https://example.com/), then with next=/organizations/solicitations/?status=active
+    expected: |
+      - Draft: Edit and Cancel; scheduled Draft: Invitations only; Active: Edit, Invitations, Close and Cancel; Closed and Cancelled: no actions
+      - Each control has a tooltip and an aria-label naming the solicitation
+      - Edit opens the organization's solicitation Details step; Invitations opens its Invited organizations page
+      - Close opens a popup naming the solicitation; Go back closes it, the listing keeps its filter and the solicitation stays Active
+      - A direct visit to the close URL redirects to a next on this host, and ignores an off-site next (falls back to the organization's Solicitations list)
+    automation: automated
+    automation_note: >-
+      Read-only; the scheduled-Draft row is not asserted (its status badge text is unknown) and needs a seeded
+      scheduled draft to be.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_31_solicitation_row_actions_pr1812
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-4
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify New Solicitation asks for a program manager organization, then opens that organization's solicitation form
+    steps:
+      - Navigate to Admin >> LLO Directory >> Solicitations >> New Solicitation
+      - Click Continue without picking an organization
+      - Pick a program manager organization and click Continue
+    expected: |
+      - Popup "New Solicitation" with the hint "Pick the program manager organization posting it. You fill in its details next."
+      - The Organization picker lists only program manager organizations, by name
+      - Continue with nothing picked shows a required error and stays in the popup
+      - Continue opens the picked organization's new solicitation form (Details step)
+    automation: automated
+    automation_note: >-
+      Stops on the form, so nothing is created. The empty-Continue error isn't asserted (the select is
+      browser-required).
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_32_new_solicitation_picks_organization_pr1812
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-5
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify LLO Directory access opens any program manager organization's solicitation pages without membership
+    steps:
+      - Log in as a user with LLO Directory access who is not a member of the organization
+      - Open the organization's Solicitations list, a solicitation's Details, Criteria, Questions, Review & publish, Invitations and Reviewers steps, and its Received applications list
+      - Shortlist an Under review application from Received applications
+      - Open the same Solicitations list URL for an organization that is not a program manager
+    expected: |
+      - Every page opens (200) for the program manager organization
+      - The application is shortlisted
+      - The non-program-manager organization's URLs return 404
+    automation: automated
+    automation_note: >-
+      The test opens the list, Details and Invitations of up to three PM orgs' Active solicitations and the 404 for
+      a non-PM org. Criteria/Questions/Reviewers/Received applications and the shortlist POST are not scripted;
+      the shortlist needs a seeded Under review application on another org (uses it up). It also assumes the QA
+      login is not a member of those orgs.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_33_directory_access_to_pm_org_solicitations_pr1812
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-6
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify a directory user can create and edit another organization's solicitation from the Solicitations tab
+    steps:
+      - As a user with LLO Directory access who is not a member of any program manager organization, navigate to Admin >> LLO Directory >> Solicitations >> New Solicitation
+      - Pick a program manager organization, Continue, and complete Details, Evaluation criteria and Questions; publish
+      - Back on the Solicitations tab, click Edit on the new row and change its Scope of work; save
+    expected: |
+      - The solicitation is created under the picked organization (not the user's own) and shows on the tab and on that organization's Solicitations list
+      - Edit opens the Details step; the change saves
+    automation: automatable
+    automation_note: >-
+      SolicitationsPage already drives the four steps; needs a test that starts from the directory and runs as
+      consumes_seed_data (solicitations can't be deleted). A login that is a member of no PM org would prove the
+      "no membership" part; the QA login is a PM-org admin, so pick a different PM org.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-7
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify Close and Cancel from the Solicitations tab end the solicitation and return to the same filtered listing
+    steps:
+      - Navigate to Admin >> LLO Directory >> Solicitations, filter Status = Active and search a title
+      - Click Close on an Active row, submit with no reason, then with a reason
+      - On a Draft row (same filters but Status = Draft), click Cancel and confirm with a reason
+    expected: |
+      - The reason is required
+      - After Close: back on the same filtered listing (same URL and query); row shows Closed with no actions
+      - After Cancel: back on the same filtered listing; row shows Cancelled with no actions
+      - The organization's own Solicitations list shows the same statuses
+    automation: automatable
+    automation_note: >-
+      Needs an Active and a Draft solicitation built by the test (test_solicitations helpers) and a new
+      submit-closure method on the directory page object; consumes_seed_data.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-8
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify Close / Cancel on a solicitation that changed since the page loaded says so and offers Reload
+    steps:
+      - Open Admin >> LLO Directory >> Solicitations in two browser tabs
+      - In tab 1, close an Active solicitation
+      - In tab 2, click Close (and separately Cancel) on the same row
+      - Click Go back; click Close again, then Reload
+      - Repeat from the organization's own Solicitations list as a PM org admin
+    expected: |
+      - The popup reads "This solicitation has changed. Reload the page to see its current status." with Go back and Reload, and no form
+      - Nothing changes (status and closure reason stay as set in tab 1)
+      - Go back closes the popup and keeps the page; Reload shows the row as Closed with no actions
+      - The same popup appears on the PM org admin's own Solicitations list
+    automation: automatable
+    automation_note: Two pages in one browser context can do it; needs an Active solicitation built by the test (consumes_seed_data).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-9
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify users without LLO Directory access or PM admin rights cannot reach the Solicitations tab or other orgs' solicitations
+    steps:
+      - Log in as a user without the LLO Directory permission and open /organizations/solicitations/ and /organizations/solicitations/new/
+      - As a PM org member (not admin) without the permission, open the org's Solicitations list and a solicitation's Details
+      - As a PM org admin without the permission, open another PM org's Solicitations list
+    expected: |
+      - Directory URLs return 403
+      - The member and the other org's admin get no access to those solicitation pages
+    automation: blocked
+    automation_note: Needs a login without the LLO Directory permission and a PM-org member (non-admin) login (as LLODir_02 / 28).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-10
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the Solicitations tab is hidden and its URLs return 404 when the SOLICITATIONS switch is off
+    steps:
+      - Turn the SOLICITATIONS switch off
+      - Navigate to Admin >> LLO Directory
+      - Open /organizations/solicitations/ and /organizations/solicitations/new/ directly
+    expected: |
+      - Only the Organizations and Contacts tabs show, with their counts
+      - Both URLs return 404
+    automation: blocked
+    automation_note: The SOLICITATIONS switch can only be changed in Django admin; prod has it off but the test skips prod until the switch is on there.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-11
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify a PM org admin's own Close / Cancel still returns to the organization's Solicitations list
+    steps:
+      - Log in as a PM org admin and navigate to Solicitations
+      - Close an Active solicitation and Cancel a Draft from the list
+    expected: |
+      - Each lands back on the organization's Solicitations list with the new status
+    automation: automatable
+    automation_note: Needs an Active and a Draft built by the test (consumes_seed_data); same page object as Solicitations_05.
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - AGENTS.md, commcare_connect/conftest.py, solicitation/tests/factories.py and the PR's Django unit tests - developer docs and test fixtures
+  - "solicitation/tables.py: code comment only"
+  - "LLODirectoryListView breadcrumb refactor (Organizations / Contacts): same Admin >> tab path, covered by LLODir_01-28"
+  - "utils/views.py redirect() -> HttpResponseRedirect: direct visits to modal URLs, covered by LLODir_16 and TC-SOLICITATIONS-NEW-3"
+  - Applicant-side and reviewer pages (marketplace, My reviews) - not touched by this PR
