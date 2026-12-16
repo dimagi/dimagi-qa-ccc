@@ -896,6 +896,7 @@ SOLICITATIONS:
     heading: "Apply to {title}"
     cannot_apply_heading: "This organization can't apply"
     poster_reason: "{name} posted this solicitation, so it can't apply to it."
+    switch_hint: "To apply as another organization you're an admin of, switch to it from the menu at the top of the page."
     # The detail page's disabled Apply button and its note, removed by PR 1918.
     coming_soon: "Online applications coming soon"
 

@@ -886,6 +886,7 @@ def test_solicitations_19_poster_cannot_apply_to_own_solicitation(ctx, sp, data)
     assert sp.apply_cannot_apply_shown(), f"Expected '{apply['cannot_apply_heading']}' on the poster's Apply page"
     expected_reason = apply["poster_reason"].format(name=PM_ORG)
     assert sp.apply_cannot_apply_reason() == expected_reason, f"Reason: {sp.apply_cannot_apply_reason()}"
+    assert apply["switch_hint"] in " ".join(sp.body_text().split()), "The switch-organization hint is missing"
     assert not sp.apply_form_shown(), "The posting organization must not get the answers form"
 
     ghost = sp.apply_url(str(uuid.uuid4()))
