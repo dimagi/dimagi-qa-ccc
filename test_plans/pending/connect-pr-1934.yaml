@@ -1,0 +1,111 @@
+connect_pr: 1934
+title: "feat: email PMs when an invoice is submitted for their review"
+jira: [CCCT-3140]
+epic: CCCT-2735            # Invoicing with Finance - improvements and changes to workflow
+feature_plan: null         # no test_plans/features/CCCT-2735.yaml
+classification: feature
+qa_plan_from_pr: |
+  As an NM, submit an invoice for PM review. Check that the PM organization's admins and members get the email, that viewers and NM members don't, and that the button opens the invoice review page.
+
+# Scenario A: nothing to update. The PR adds a Celery email queued after the NM submit
+# (invoice_update_status -> send_invoice_submitted_mail.delay_on_commit) and moves the
+# review-link building into invoice_review_url(). No template, route, locator, message or
+# default the UI suite asserts on changes; the impact check finds no removed anchors, and
+# its page-object hits (connect_invoice_form_page.py citing utils/invoice.py and
+# views/invoices.py) are only the file references. The submit itself is still covered by
+# test_invoice_list_page.py::test_invoice_09_12_list31_submit_to_program_manager, unchanged.
+updated_scripts: []
+
+# Scenario B: the new email. The suites have no mailbox access, so every email check is
+# blocked on an inbox (e.g. a Mailosaur/test-IMAP address for the PM/NM QA accounts).
+new_cases:
+  - id: TC-INVOICE-NEW-1
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify PM org admins and members get an email when an NM submits an invoice for PM review
+    steps:
+      - Login as NM admin >> Navigate to opp dashboard of a PM-managed opportunity >> Invoices
+      - Open an invoice in Pending NM Review >> click "Submit to Program Manager" >> tick the certification >> click "Certify & Submit"
+      - Open the inbox of a PM org admin and of a PM org member (non-viewer) of the opportunity's program organization
+      - Open the email and click "Review Invoice" (once while logged in as the PM, once while logged out)
+    expected: |
+      - Submit succeeds and the invoice shows as Pending PM Review on the All Invoices list
+      - Each PM org admin and member receives one email with subject "[<Opportunity name>] Invoice <invoice number> Submitted for Your Review"
+      - The body names the opportunity, the invoice number and the amount with the opportunity's currency code (e.g. "KES 250")
+      - "Review Invoice" opens that invoice's review page under the PM organization; when logged out it goes to login first, then to the review page
+      - The plain-text version shows the same details and the review link
+    automation: blocked
+    automation_note: Needs inbox access for the PM QA accounts (test mailbox or mail API); the submit step is already scripted in test_invoice_09_12_list31
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-2
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the invoice-submitted email is not sent to PM viewers, NM org members or other PM organizations
+    steps:
+      - Have a viewer in the program's PM org, admins/members in the NM org, and a member of a different PM org with its own programs
+      - Login as NM admin >> submit a Pending NM Review invoice to the Program Manager
+      - Check the inboxes of the PM viewer, the NM admin/members and the other PM org member
+    expected: |
+      - None of them receives the "Submitted for Your Review" email
+      - Only non-viewer members of the program's PM organization are emailed (see TC-INVOICE-NEW-1)
+    automation: blocked
+    automation_note: Needs inbox access plus a PM viewer login and a second PM org login, none of which the suite has
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-3
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify other invoice status changes do not send the invoice-submitted email
+    steps:
+      - Login as NM admin >> cancel a Pending NM Review invoice
+      - Login as PM org admin >> approve one Pending PM Review invoice and reject another
+      - Mark a Ready to Pay invoice as paid
+      - Check the PM org members' inboxes
+    expected: |
+      - No "Submitted for Your Review" email is sent for cancel, approve, reject or pay
+      - Paying still sends the existing "Has Been Paid" email
+    automation: blocked
+    automation_note: Needs inbox access; the status changes themselves are already scripted in test_invoice_list_page.py
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-4
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify an NM can still submit when the program's PM org has no non-viewer members with an email
+    steps:
+      - Use a program whose PM organization has only viewers (or members without an email address)
+      - Login as NM admin >> submit a Pending NM Review invoice to the Program Manager
+    expected: |
+      - Submit succeeds, the invoice moves to Pending PM Review and no error is shown
+      - No invoice-submitted email is sent
+    automation: blocked
+    automation_note: Needs a PM org seeded with only viewer members; no fixture provides one
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-5
+    plan_tab: Delivery Reminder Mails
+    feature_case: null
+    description: Verify the review links in the weekly PM invoice reminder and the automated-invoice-created emails still open the invoice review page
+    steps:
+      - Have invoices waiting for PM review and an automatically generated service delivery invoice
+      - Wait for (or trigger) the weekly PM invoice review reminder and the automated service delivery invoice job
+      - Click each invoice link in both emails
+    expected: |
+      - Each link opens the right invoice's review page under the recipient's organization
+      - Email content is otherwise unchanged
+    automation: blocked
+    automation_note: Needs inbox access and a way to trigger the weekly reminder / automated-invoice Celery tasks on demand
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/opportunity/PAYMENTS.md - developer docs only.
+  - commcare_connect/opportunity/tests/test_tasks.py, tests/test_views.py, simulation/tests/test_payments.py - the PR's own backend unit tests.
+  - Invoice create/review/list UI - no template, field, route or validation change; the existing test_invoice_list_page.py scripts still apply.
+  - Mobile app - invoices and these emails are web/email only.
