@@ -33,7 +33,7 @@ class ConnectHomePage(BasePage):
         """Sign in with a Connect-native account (email + password at /accounts/login/), as the
         viewer and org-member fixtures do, not through CommCareHQ. Raises with the login page's own
         error (wrong credentials, locked, unverified ...) if the sign-in does not complete."""
-        self.page.goto(f"{base_url}/accounts/login/")
+        self.page.goto(f"{base_url}/accounts/login/", timeout=self.NATIVE_LOGIN_TIMEOUT_MS)
         self.page.wait_for_load_state("load")
         self.page.locator(self.NATIVE_LOGIN_EMAIL).fill(username)
         self.page.locator(self.NATIVE_LOGIN_PASSWORD).fill(password)
