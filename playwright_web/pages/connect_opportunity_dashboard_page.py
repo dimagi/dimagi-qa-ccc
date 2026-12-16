@@ -672,9 +672,12 @@ class OpportunityDashboardPage(BasePage):
         try:
             link.wait_for(state="visible", timeout=timeout)
         except PlaywrightTimeoutError:
-            shown = self.page.locator(self.IMPORT_STATUS_WIDGET).first.inner_text().strip() if self.page.locator(self.IMPORT_STATUS_WIDGET).count() else "(no status widget on the page)"
+            widget = self.page.locator(self.IMPORT_STATUS_WIDGET)
+            shown = widget.first.inner_text().strip() if widget.count() else "(no status widget on the page)"
+            body = " ".join(self.page.locator("body").inner_text().split())[:600]
             raise AssertionError(
-                f"Import status showed neither {done_text!r} nor {failed_text!r} within {timeout // 1000}s; widget text: {shown!r}"
+                f"Import status showed neither {done_text!r} nor {failed_text!r} within {timeout // 1000}s "
+                f"on {self.page.url} ({self.page.title()!r}); widget text: {shown!r}; page text: {body!r}"
             ) from None
         text, classes = link.inner_text().strip(), link.get_attribute("class") or ""
         self._step(f"Import status link: {text!r} (class={classes!r})")
