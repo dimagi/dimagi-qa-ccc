@@ -93,14 +93,18 @@ on:
     - cron: "30 22 * * 0-4"
 
 # Keyed on the environment as well, so a stage run and a prod run of the same
-# branch do not cancel one another. Only a newer push to a PR cancels the run in
-# progress (newest commit wins). Dispatched and scheduled runs queue instead, so a
-# post-deploy run never kills a manual prod run that is already going on main.
-# GitHub keeps at most one waiting run per group: a third arrival replaces the
-# waiting one, not the one in progress.
+# branch do not cancel one another. A newer push to a PR cancels the run in
+# progress (newest commit wins), and so does a newer post-deploy dispatch: with
+# continuous deploys, only the latest deploy is worth testing. Dispatches are also
+# keyed on source and suite, so a post-deploy run only ever cancels an older
+# post-deploy run of the same suite, never a manual run already going on main.
+# Other dispatched and scheduled runs queue instead. GitHub keeps at most one
+# waiting run per group: a third arrival replaces the waiting one, not the one in
+# progress. The maestro-mobile job's own group still runs one job at a time per
+# environment, whichever group the run is in.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'push' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && format('{0}-{1}-{2}', inputs.environment, inputs.source, inputs.suite) || 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || inputs.source == 'post-deploy' }}
 
 jobs:
   resolve-matrix:
