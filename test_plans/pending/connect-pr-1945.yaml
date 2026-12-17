@@ -24,12 +24,12 @@ new_cases:
     plan_tab: Visit verification page
     description: Verify a visit flagged by a form validation rule with an invalid question path opens and shows the "Invalid Rule" flag
     steps:
-      - As an admin, give a deliver unit of the opportunity a form JSON validation rule whose question path can't be parsed (badly written, e.g. unbalanced brackets)
+      - In Django admin, give a deliver unit of the opportunity a form JSON validation rule with the question path `form.group[` (no slashes, since a path like /data/group[ is accepted as literal names)
       - Login to Connect app as PID user who has claimed the opportunity and submit a delivery form for that deliver unit
-      - Login as PM org admin >> Navigate to opp dashboard >> Connect Workers >> open the worker >> Visits tab
+      - Login as PM org admin >> Navigate to opp dashboard >> Connect Workers >> open the worker >> Visits page (the Flags column exists only with the WORKER_VISITS_TASKS switch off; staging keeps it off, prod keeps it on)
       - Open the flagged visit's detail
     expected: |
-      - The visits table loads and the visit's Flags column shows "Invalid Rule"
+      - With the WORKER_VISITS_TASKS switch off, the visits table loads and the visit's Flags column shows "Invalid Rule" (with the switch on there is no Flags column, so check the label on the visit detail)
       - The visit detail page loads (no server error) and lists the flag "Invalid Rule" with the reason "Validation rule <rule name> has an invalid question path and could not be checked."
       - The flag count on the visit detail includes this flag
       - If the opportunity auto-rejects flagged visits the visit is rejected, otherwise it is pending review
@@ -44,13 +44,12 @@ new_cases:
     steps:
       - Use the opportunity and worker from the previous case (one visit flagged "Invalid Rule"), plus at least one visit with another flag such as GPS or Duration
       - Login as PM org admin >> Navigate to opp dashboard >> Connect Workers >> open the worker
-      - Review the flagged-visit counts on the worker page
-      - Approve or reject the "Invalid Rule" visit on the Visits tab and reload the worker page
+      - Login as an NM org user on the same opportunity (automatic visit verification off), reject the "Invalid Rule" visit with a reason, then reload the worker page
+      - Login as PM org admin >> Navigate to opp dashboard >> Connect Workers >> open the worker >> Rejected Visits card >> Rejection Details dropdown
     expected: |
       - The worker page loads with no server error
-      - The flag counts list "Invalid Rule" as its own row with the visit under the right status (pending, approved or rejected)
-      - Other flags keep their labels and counts
-      - After review the "Invalid Rule" row moves the visit to the new status count
+      - After the visit is rejected, the dropdown on the Rejected Visits card ("Rejection Details") lists "Invalid Rule" with its count; pending and approved visits are not listed there
+      - Rejected visits with other flags keep their labels and counts in the same dropdown
     automation: blocked
     automation_note: "Needs a visit flagged form_json_rule_invalid, which needs a rule with an invalid path saved via Django admin and a mobile/hybrid deliver submission"
     regression: true
@@ -61,13 +60,13 @@ new_cases:
     description: Verify the existing visit flags keep their labels on the visits table, visit detail and worker flag counts
     steps:
       - Use an opportunity whose verification rules flag visits for duplicate, missing GPS, location, off hours, short duration, missing attachment and an unsatisfied form validation rule, with flagged visits for each
-      - Login as PM org admin >> Navigate to opp dashboard >> Connect Workers >> open the worker >> Visits tab
+      - Login as PM org admin >> Navigate to opp dashboard >> Connect Workers >> open the worker >> Visits page (WORKER_VISITS_TASKS switch off, so the Flags column is shown)
       - Open a visit with several flags, including a missing-attachment flag
-      - Return to the worker page and review the flag counts
+      - Return to the worker page and review the flag counts (rejected visits only, in the Rejection Details dropdown)
     expected: |
       - Labels read Duplicate, GPS, Location, Off Hours, Duration, No Attachment and Missing Form Value, the same as before
       - A visit from a suspended worker shows "User Suspended" and one blocked by an assigned task shows "Pending Task"
-      - On the visit detail the missing attachment is shown as the attachment warning, not as a row in the flag list, and is still included in the flag count
+      - On the visit detail the missing attachment is shown as a "Photos" entry (Yes/No) in the "issues detected" panel, not as "No Attachment", and is still included in the issue count
       - A form that satisfies its validation rule is not flagged
     automation: automatable
     automation_note: "Labels can be read from the existing visits table and visit detail page objects on seeded flagged visits; needs a script that asserts each label from web_test_data.yaml"
@@ -79,9 +78,9 @@ new_cases:
     description: Verify visits already flagged form_json_rule_invalid before the deploy now open
     steps:
       - After deploy, find an opportunity with visits flagged by a form validation rule with an invalid question path (these returned a server error before)
-      - Open the worker page, the Visits tab and each such visit's detail
+      - Open the worker page, the worker's Visits page and each such visit's detail
     expected: |
-      - All three pages load and show "Invalid Rule"
+      - All three pages load and the label shows "Invalid Rule" (on prod, where the WORKER_VISITS_TASKS switch is on, the visits table has no Flags column, so check the label on the visit detail)
       - Stored flags on other visits still show their old labels
     automation: manual
     automation_note: "One-off post-deploy check against existing production data"
@@ -95,4 +94,4 @@ skipped:
   - "utils/tests/test_flags.py - the PR's own Django unit tests."
   - "Verification rules config page (Opportunity dashboard >> Verification Rules) - no template or form change; this PR does not add path checking to the rule form."
   - "Payment/invoice pages - the diff changes the label lookup only in the visit detail view, the worker page KPI and UserVisit.flags."
-  - "No waffle flag, role or org-type gate - the label applies to every opportunity, so there is no gate-off case."
+  - "The label has no gate of its own, but where it shows depends on the WORKER_VISITS_TASKS switch: the visits table's Flags column exists only with it off (staging off, prod on), see TC-VV-NEW-1 and TC-VV-NEW-2. No role or org-type gate."
