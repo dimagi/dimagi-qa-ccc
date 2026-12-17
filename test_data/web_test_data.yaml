@@ -646,11 +646,6 @@ OPD:
   # Visit-status import results (Connect PR #1902). The files name only visit ids that
   # don't exist, so no visit is changed.
   visit_import_pr1902:
-    # The opportunity these tests run against. It must be non-managed (not under a program) with manual
-    # verification: on a program-managed one the Import button is the program-manager review import.
-    # Unset -> the tests skip (needs-data). Staging only so far; waiting on one from Anshu.
-    opp_id_staging: ""
-    org_slug_staging: ""
     done_link: "All done! View status."
     failed_link: "Failed. View details."
     failed_link_class: "text-red-700"

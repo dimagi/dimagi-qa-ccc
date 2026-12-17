@@ -68,18 +68,16 @@ def manual_dashboard(browser, config, settings, test_data):
 
 @pytest.fixture(scope="module")
 def import_dashboard(browser, config, settings, test_data):
-    """Session on the opportunity the visit-status import (Connect PR 1902) runs against. That import
-    exists only on a non-managed opportunity with manual verification: on a program-managed one the
-    Deliver tab's Import is the program-manager review import, which needs a different file and shows
-    its errors as page messages. Skips until OPD.visit_import_pr1902.opp_id[_staging] is set."""
-    data = test_data.get("OPD")["visit_import_pr1902"]
-    opp_id = env_value(data, "opp_id", config)
-    slug = env_value(data, "org_slug", config)
+    """Session on the manual-verification opp viewed through the org that owns it (the NM org), which
+    is where the visit-status import (Connect PR 1902) lives. Viewed from the program manager's org the
+    Deliver tab's Import is the program-manager review import instead (needs a `program manager review`
+    column and reports errors as page messages), so these tests must not use `manual_dashboard`. The
+    shared QA account is admin on both orgs; this is the same view OD_20 uses."""
+    opd = test_data.get("OPD")
+    opp_id = env_value(opd, "nm_view_opp_id", config)
+    slug = env_value(opd, "nm_view_org_slug", config)
     if not opp_id or not slug:
-        skip_needs_data(
-            "OPD.visit_import_pr1902.opp_id / org_slug not set for this env - needs a non-managed "
-            "manual-verification opportunity (the managed one's Import is a different flow)"
-        )
+        skip_needs_data("OPD.nm_view_opp_id / nm_view_org_slug not set for this env - the NM view of the manual opp")
     context = browser.new_context(ignore_https_errors=True)
     page = context.new_page()
     try:
