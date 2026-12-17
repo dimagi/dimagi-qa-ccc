@@ -35,7 +35,8 @@ new_cases:
       - "Review Invoice" opens that invoice's review page under the PM organization; when logged out it goes to login first, then to the review page
       - The plain-text version shows the same details and the review link
     automation: blocked
-    automation_note: Needs inbox access for the PM QA accounts (test mailbox or mail API); the submit step is already scripted in test_invoice_09_12_list31
+    automation_note: >-
+      Needs inbox access for the PM QA accounts. The repo has an IMAP reader for the QA mailbox (utils/email_otp.py), but it only reads PersonalID codes and is not connected to the Playwright suite. To unblock, extend it, pass the QA_EMAIL_* secrets to playwright_web.yaml, and give the PM/NM QA accounts addresses that deliver to that mailbox. The submit step is already scripted in test_invoice_09_12_list31.
     regression: true
     test: null
     status: ""
@@ -51,7 +52,8 @@ new_cases:
       - None of them receives the "Submitted for Your Review" email
       - Only non-viewer members of the program's PM organization are emailed (see TC-INVOICE-NEW-1)
     automation: blocked
-    automation_note: Needs inbox access plus a PM viewer login and a second PM org login, none of which the suite has
+    automation_note: >-
+      Needs the inbox access described in TC-INVOICE-NEW-1, a second PM org login, and a viewer login in the program's PM organization. The web suite already has a staging viewer account (viewer_username / viewer_password, used by test_opd_21_viewer_read_only), but it must be checked that it is a viewer in this program's PM organization. Open product question: CCCT-3140 says only PMs for that invoice's program are emailed, but the code emails every non-viewer member of the PM organization. If product wants narrower recipients, TC-INVOICE-NEW-1 and this case change, so get product's answer before moving this case into the master plan.
     regression: true
     test: null
     status: ""
@@ -63,12 +65,12 @@ new_cases:
       - Login as NM admin >> cancel a Pending NM Review invoice
       - Login as PM org admin >> approve one Pending PM Review invoice and reject another
       - Mark a Ready to Pay invoice as paid
-      - Check the PM org members' inboxes
+      - Check the PM org members' inboxes for the submitted email, and the NM org members' inboxes for the paid email
     expected: |
       - No "Submitted for Your Review" email is sent for cancel, approve, reject or pay
-      - Paying still sends the existing "Has Been Paid" email
+      - Paying still sends the existing "Has Been Paid" email to the NM org members
     automation: blocked
-    automation_note: Needs inbox access; the status changes themselves are already scripted in test_invoice_list_page.py
+    automation_note: Needs the inbox access described in TC-INVOICE-NEW-1; the status changes themselves are already scripted in test_invoice_list_page.py
     regression: true
     test: null
     status: ""
@@ -92,14 +94,14 @@ new_cases:
     feature_case: null
     description: Verify the review links in the weekly PM invoice reminder and the automated-invoice-created emails still open the invoice review page
     steps:
-      - Have invoices waiting for PM review and an automatically generated service delivery invoice
+      - Use an opportunity that is not marked as a test one (both jobs skip test opportunities), with invoices waiting for PM review and an automatically generated service delivery invoice
       - Wait for (or trigger) the weekly PM invoice review reminder and the automated service delivery invoice job
-      - Click each invoice link in both emails
+      - Click each invoice link in both emails; the weekly reminder goes to the PM org's non-viewer members and the automated-invoice email to the NM org's members, so check those two inboxes
     expected: |
       - Each link opens the right invoice's review page under the recipient's organization
       - Email content is otherwise unchanged
     automation: blocked
-    automation_note: Needs inbox access and a way to trigger the weekly reminder / automated-invoice Celery tasks on demand
+    automation_note: Needs the inbox access described in TC-INVOICE-NEW-1 and a way to trigger the weekly reminder / automated-invoice Celery tasks on demand
     regression: true
     test: null
     status: ""
