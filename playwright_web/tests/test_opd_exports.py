@@ -19,7 +19,7 @@ from flows.olp_setup import PM_ORG
 from flows.opd_setup import dashboard_session
 from flows.tasking_static import env_value, login_to_connect
 from pages.connect_opportunity_dashboard_page import OpportunityDashboardPage
-from utils.skips import skip_not_applicable
+from utils.skips import skip_needs_data, skip_not_applicable
 
 # Invalid upload payloads (Playwright in-memory FilePayloads - no temp files).
 BAD_TYPE_FILE = {"name": "not-a-sheet.txt", "mimeType": "text/plain", "buffer": b"this is not a csv or xlsx"}
@@ -61,6 +61,34 @@ def manual_dashboard(browser, config, settings, test_data):
             page.close()
             page = context.new_page()
             dash = _open_manual(page, test_data, config, settings)
+        yield dash
+    finally:
+        context.close()
+
+
+@pytest.fixture(scope="module")
+def import_dashboard(browser, config, settings, test_data):
+    """Session on the opportunity the visit-status import (Connect PR 1902) runs against. That import
+    exists only on a non-managed opportunity with manual verification: on a program-managed one the
+    Deliver tab's Import is the program-manager review import, which needs a different file and shows
+    its errors as page messages. Skips until OPD.visit_import_pr1902.opp_id[_staging] is set."""
+    data = test_data.get("OPD")["visit_import_pr1902"]
+    opp_id = env_value(data, "opp_id", config)
+    slug = env_value(data, "org_slug", config)
+    if not opp_id or not slug:
+        skip_needs_data(
+            "OPD.visit_import_pr1902.opp_id / org_slug not set for this env - needs a non-managed "
+            "manual-verification opportunity (the managed one's Import is a different flow)"
+        )
+    context = browser.new_context(ignore_https_errors=True)
+    page = context.new_page()
+    try:
+        connect_page = login_to_connect(page, config, settings, PM_ORG)
+        connect_page.goto(f"{config.get('connect_url')}/a/{slug}/opportunity/{opp_id}/")
+        connect_page.wait_for_load_state("load")
+        dash = OpportunityDashboardPage(connect_page)
+        dash.verify_loaded()
+        dash.dashboard_url = dash.page.url
         yield dash
     finally:
         context.close()
@@ -112,11 +140,11 @@ def _open_deliver_import(dashboard):
 
 
 @pytest.mark.pending_prod(pr=1902)
-def test_opd_visit_import_unreadable_file_shows_failure_pr1902(manual_dashboard, test_data):
+def test_opd_visit_import_unreadable_file_shows_failure_pr1902(import_dashboard, test_data):
     """A CSV whose rows don't match its header fails the import with a readable message
     and a red "Failed. View details." link, not "Export Failed" or "All done!"."""
     data = test_data.get("OPD")["visit_import_pr1902"]
-    dashboard = manual_dashboard
+    dashboard = import_dashboard
     _open_deliver_import(dashboard)
     dashboard.import_visit_file(_csv_payload(data, data["unreadable_csv"]))
 
@@ -128,10 +156,10 @@ def test_opd_visit_import_unreadable_file_shows_failure_pr1902(manual_dashboard,
 
 
 @pytest.mark.pending_prod(pr=1902)
-def test_opd_visit_import_invalid_status_named_pr1902(manual_dashboard, test_data):
+def test_opd_visit_import_invalid_status_named_pr1902(import_dashboard, test_data):
     """An invalid status fails the import, naming the row's visit id and the allowed statuses."""
     data = test_data.get("OPD")["visit_import_pr1902"]
-    dashboard = manual_dashboard
+    dashboard = import_dashboard
     _open_deliver_import(dashboard)
     row = f"{data['invalid_status_visit_id']},{data['invalid_status_value']},"
     dashboard.import_visit_file(_csv_payload(data, f"{data['header']}\n{row}\n"))
@@ -144,11 +172,11 @@ def test_opd_visit_import_invalid_status_named_pr1902(manual_dashboard, test_dat
 
 
 @pytest.mark.pending_prod(pr=1902)
-def test_opd_visit_import_summary_and_id_cap_pr1902(manual_dashboard, test_data):
+def test_opd_visit_import_summary_and_id_cap_pr1902(import_dashboard, test_data):
     """A completed import shows approved/rejected counts and lists at most 10 missing
     visit ids, then "and N more". The ids don't exist, so no visit is changed."""
     data = test_data.get("OPD")["visit_import_pr1902"]
-    dashboard = manual_dashboard
+    dashboard = import_dashboard
     _open_deliver_import(dashboard)
     ids = [f"{data['missing_visit_prefix']}{i:02}" for i in range(data["missing_visit_count"])]
     rows = "\n".join(f"{visit_id},approved," for visit_id in ids)
