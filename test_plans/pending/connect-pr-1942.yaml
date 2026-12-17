@@ -5,84 +5,64 @@ epic: CCCT-2731            # Review solicitation applications
 feature_plan: null        # no features/CCCT-2731.yaml kickoff plan exists
 classification: feature
 qa_plan_from_pr: |
-  With the switch on, create applications in various states with reviews for a PM organization's solicitations, run `send_weekly_application_digests` from a shell, and check the email.
+  With the switch on, create applications for a PM organization's solicitations, some with `submitted_date` in the past week and some older, run `send_weekly_application_digests` from a shell, and check that the email lists only the recent ones with their status.
 
 # Scenario A: no existing script breaks. The impact check found no locator anchors disappearing.
-# The PR adds a Celery task, two email templates, a model constant (UNDECIDED_STATUSES) and a migration that
-# registers a celery-beat PeriodicTask. No view, template, URL or permission used by the web UI changes; the
-# digest only links to the existing received applications page (?solicitation=<id>).
+# The PR adds a Celery task, two email templates and a migration that registers a celery-beat PeriodicTask.
+# No view, template, URL or permission used by the web UI changes; the digest only links to the existing
+# received applications page (?solicitation=<id>).
 updated_scripts: []
 
 # Scenario B: behaviour no existing script covers.
 # Audience: gated only by the global SOLICITATIONS waffle switch (no per-organization flag, unlike the
 # WEEKLY_PERFORMANCE_REPORT pattern the ticket suggested). Recipients are admins of organizations still marked
 # program manager. Entry point: Celery beat, Mondays 06:00 UTC, or the task run by hand from a Django shell.
-# Data state: nothing in the app moves applications to Submitted / Under review yet (applicant submission flow
-# not built), so test data must be set up through Django admin or a shell.
+# "New" = submitted_date within the 7 days before the task runs; the status shown is the current one.
+# Solicitation status is not filtered: any solicitation with a new application is listed.
+# Data state: nothing in the app moves applications to Submitted yet (applicant submission flow not built),
+# so test data must be set up through Django admin or a shell.
 new_cases:
   - id: TC-SOLICITATIONS-NEW-1
     plan_tab: Solicitations
     feature_case: null
-    description: Verify the weekly digest email lists each solicitation's pending review count, draft count and scored applications
+    description: Verify the weekly digest email lists the applications submitted in the past week with their current status
     steps:
-      - With the SOLICITATIONS switch on, take a PM org with an Active solicitation that has applications in Draft, Submitted, Under review (no reviews), Under review (two submitted reviews averaging 85), Under review (one submitted review of 40, shortlisted) and Rejected (one submitted review of 20), plus one Withdrawn
-      - Assign no reviewers to the solicitation
+      - With the SOLICITATIONS switch on, take a PM org with an Active solicitation that has applications submitted in the past week by applicants "Charlie" (Submitted), "Alpha" (Under review, shortlisted) and "Bravo" (submitted this week and already Rejected)
+      - Add to the same solicitation an application submitted 8 days ago, a Draft (never submitted) and an application submitted this week then Withdrawn
       - Run the weekly application digest task
-      - Open the email received by a PM org admin (HTML and plain-text versions)
+      - Open the email received by the PM org admin (HTML and plain-text versions)
     expected: |
       - Subject "Weekly summary of applications to <org name>'s solicitations"
-      - The solicitation heading shows its title, status and deadline (e.g. "Active, deadline 5 Jan 2027")
-      - "2 applications pending review" (Submitted and unscored Under review); "1 draft application not yet submitted"
-      - Scored applications table lists applicant organization, status, average score and reviews, highest score first: 85/100, 40/100 (shortlisted), 20/100 (Rejected)
-      - Scores are rounded to whole numbers as on the received applications page; Reviews shows "No reviewers"
-      - The Withdrawn application is not counted or listed anywhere
+      - The intro reads "Here are the applications submitted to <org name>'s solicitations in the past week."
+      - The solicitation's title is shown, followed by its new applicants in name order - Alpha, Bravo, Charlie
+      - Each applicant shows its current status - Alpha "Under Review (shortlisted)", Bravo "Rejected", Charlie "Submitted"
+      - The 8-day-old application, the Draft and the Withdrawn application are not listed
+      - No deadline, scores or pending-review counts are shown
       - Plain-text and HTML versions carry the same content
     automation: blocked
     automation_note: >-
       Needs inbox access for the PM org admin's email, a way to trigger the Celery task (shell only), and seed
-      applications in Submitted / Under review with submitted reviews, which the app can't create yet.
+      applications with a submitted date and status, which the app can't create yet.
     regression: true
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-2
     plan_tab: Solicitations
     feature_case: null
-    description: Verify partly reviewed and draft-reviewed applications stay in the pending review count
+    description: Verify one digest per organization lists every solicitation with new applications, in deadline order
     steps:
-      - Assign two reviewers to an Active solicitation of a PM org
-      - Application A (Under review) - reviewer 1 submits a review with score 70; reviewer 2 has not reviewed
-      - Application B (Under review) - reviewer 1 saves a review with a score but does not submit it
-      - Application C (Under review) - both reviewers submit reviews
+      - For one PM org, set up solicitations - Active (deadline later) with a new application; Active (deadline sooner) with a new application; Closed with a new application; Active with only an application submitted 8 days ago; Active with no applications
       - Run the weekly application digest task and open the PM org admin's email
     expected: |
-      - "2 applications pending review" (A and B)
-      - A is listed in the scored table with 70/100 and Reviews 1/2
-      - B is not in the scored table (an unsubmitted review is not a score)
-      - C is listed with Reviews 2/2 and is not counted as pending review
+      - The admin receives one email, not one per solicitation
+      - Listed, in application deadline order - the sooner Active, the later Active and the Closed solicitation, each with only its own new applicants
+      - Not listed - the solicitation with only an older application and the one with no applications
     automation: blocked
-    automation_note: Needs inbox access, a way to trigger the Celery task, two reviewer logins and Under review seed applications.
+    automation_note: Needs inbox access, a way to trigger the Celery task, and solicitations / applications seeded by shell or Django admin.
     regression: true
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-3
-    plan_tab: Solicitations
-    feature_case: null
-    description: Verify which solicitations appear in the digest by solicitation and application status, in one email per organization
-    steps:
-      - For one PM org, set up solicitations - Active with an Under review application; Active with only a Draft application; Active (EOI) with an application; Active with no applications; Closed with an Under review application and a Draft; Closed with only decided (e.g. Rejected) applications; Closed with only a Draft; Cancelled with an Under review application; Draft solicitation
-      - Run the weekly application digest task and open the PM org admin's email
-    expected: |
-      - One email for the organization, listing the solicitations in application deadline order
-      - Listed - both Active solicitations with applications (one showing only the draft line, no "pending review" line), the EOI, and the Closed one with an Under review application
-      - The Closed solicitation shows its pending review count but no draft line (drafts can no longer be submitted)
-      - Not listed - Active with no applications, Closed with all applications decided, Closed with only drafts, Cancelled, Draft solicitation
-      - A count of zero is left out instead of shown as "0 ..."; counts of 1 use the singular ("1 application pending review")
-    automation: blocked
-    automation_note: Needs inbox access, a way to trigger the Celery task, and solicitations / applications in each status seeded by shell or Django admin.
-    regression: true
-    test: null
-    status: ""
-  - id: TC-SOLICITATIONS-NEW-4
     plan_tab: Solicitations
     feature_case: null
     description: Verify each solicitation link in the digest opens Received applications filtered to that solicitation
@@ -93,50 +73,50 @@ new_cases:
     expected: |
       - The link uses the environment's own host
       - Received applications opens with the Solicitation filter set to that solicitation, and lists only its applications
-      - Scores and statuses on the page match the email
+      - Statuses on the page match the email
     automation: blocked
     automation_note: >-
-      The page side is automatable (open received applications with ?solicitation=<id>); getting the link
-      from the email needs inbox access.
+      The page side is automatable once a received applications page object exists (open it with
+      ?solicitation=<id>); getting the link from the email needs inbox access.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-4
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the digest goes only to admins of program manager organizations with new applications
+    steps:
+      - PM org 1 has an admin, a member (non-admin) and a solicitation reviewer who is not an org admin; give its Active solicitation a new application
+      - PM org 2 has an Active solicitation with a new application; PM org 3 has solicitations but no applications in the past week; PM org 4 has no solicitations
+      - Organization 5 has a solicitation with a new application but is no longer marked program manager (unset in Django admin)
+      - Run the weekly application digest task
+    expected: |
+      - PM org 1's admin gets one email covering only PM org 1's solicitations; its member and the reviewer get none
+      - PM org 2's admin gets a separate email with only PM org 2's solicitations
+      - PM org 3, PM org 4 and organization 5 get no email
+    automation: blocked
+    automation_note: Needs inbox access for several logins, a way to trigger the Celery task, and multiple PM orgs with seeded applications.
     regression: true
     test: null
     status: ""
   - id: TC-SOLICITATIONS-NEW-5
     plan_tab: Solicitations
     feature_case: null
-    description: Verify the digest goes only to admins of program manager organizations that have something to report
-    steps:
-      - PM org 1 has an admin, a member (non-admin) and a solicitation reviewer who is not an org admin; give its Active solicitation an Under review application
-      - PM org 2 has Active solicitations with applications; PM org 3 has no solicitations
-      - Organization 4 has a solicitation with applications but is no longer marked program manager (unset in Django admin)
-      - Run the weekly application digest task
-    expected: |
-      - PM org 1's admin gets one email covering only PM org 1's solicitations; its member and the reviewer get none
-      - PM org 2's admin gets a separate email with only PM org 2's solicitations
-      - PM org 3 and organization 4 get no email
-    automation: blocked
-    automation_note: Needs inbox access for several logins, a way to trigger the Celery task, and multiple PM orgs with seeded applications.
-    regression: true
-    test: null
-    status: ""
-  - id: TC-SOLICITATIONS-NEW-6
-    plan_tab: Solicitations
-    feature_case: null
     description: Verify no digest is sent while the SOLICITATIONS switch is off
     steps:
-      - Set up a PM org with an Active solicitation that has an Under review application
+      - Set up a PM org with an Active solicitation that has an application submitted in the past week
       - Turn the SOLICITATIONS switch off in Django admin
       - Run the weekly application digest task
       - Turn the switch back on and run the task again
     expected: |
-      - With the switch off, no email is sent to anyone (the Celery log says the switch is off)
+      - With the switch off, no email is sent to anyone
       - With the switch on, the PM org admin receives the digest
     automation: blocked
     automation_note: The SOLICITATIONS switch is only settable in Django admin; also needs inbox access and a way to trigger the task.
     regression: true
     test: null
     status: ""
-  - id: TC-SOLICITATIONS-NEW-7
+  - id: TC-SOLICITATIONS-NEW-6
     plan_tab: Solicitations
     feature_case: null
     description: Verify the deploy registers the weekly digest schedule (Mondays 06:00 UTC)
@@ -156,6 +136,7 @@ new_cases:
 skipped:
   - commcare_connect/solicitation/tests/test_weekly_digest.py - the PR's Django unit tests
   - Failure isolation (one organization's send failing doesn't stop the others) - needs a forced mail error; covered by the PR's unit test test_one_failed_digest_does_not_stop_the_others
-  - "SolicitationApplication.UNDECIDED_STATUSES: new constant used only by the digest"
+  - PM org with new applications but no admins - nothing to observe (no email); covered by the PR's unit test test_no_digest_for_organization_without_admins
   - Received applications page, solicitation creation, invitations and reviewer pages - not changed; the digest only links to Received applications
-  - hide_scores_until_submit - the PR leaves it unenforced (TODO in the task) and the received applications page doesn't enforce it either; nothing new to test until it is
+  - Pending-review counts, draft counts and scores from the ticket's acceptance criteria - removed from the PR after review, so not tested
+  - Late-run boundary (an application near the 7-day boundary appearing in two digests or none if Celery runs late) - known limitation stated in the PR, not reproducible on demand
