@@ -56,6 +56,11 @@ connect_home_page:
   # CommCare HQ's OAuth consent screen requires at least one project space before
   # the Authorize button enables; "Select all" grants them all in one click.
   authorize_select_all: "//a[normalize-space()='Select all'] | //button[normalize-space()='Select all']"
+  # Connect-native sign-in (direct email/password at /accounts/login/), not the CommCareHQ OAuth button.
+  native_login_email: "id_login"
+  native_login_password: "id_password"
+  native_login_submit: "xpath=//button[@type='submit'][.//span[normalize-space()='Login']]"
+  native_login_error: "//form[.//input[@id='id_login']]//*[@role='alert' or contains(@class,'alert') or contains(@class,'errorlist') or contains(@class,'invalid-feedback') or contains(@class,'text-red-600')]"
   # Connect's page after a failed OAuth round trip with CommCare HQ (staging flake).
   third_party_login_failure: "//h1[normalize-space()='Third-Party Login Failure']"
   opportunities_navbar_item: "//a[contains(@href, '/opportunity/')]"

@@ -25,6 +25,7 @@ import pytest
 from flows.olp_setup import PM_ORG
 from flows.opd_setup import dashboard_session
 from flows.tasking_static import env_value, login_to_connect, require_static_opp
+from pages.connect_home_page import ConnectHomePage
 from pages.connect_opportunity_dashboard_page import OpportunityDashboardPage, ReactivationRefused
 from pages.connect_opportunity_list_page import ConnectOpportunityListPage
 from utils.skips import skip_needs_data, skip_not_applicable
@@ -262,13 +263,7 @@ def test_opd_21_viewer_read_only(browser, config, settings):
     page = context.new_page()
     try:
         base = config.get("connect_url")
-        page.goto(f"{base}/accounts/login/")
-        page.wait_for_load_state("load")
-        page.locator("#id_login").fill(vu)
-        page.locator("#id_password").fill(vp)
-        # The direct-login submit reads "Login" (the OAuth button is "Login with CommCareHQ").
-        page.locator("xpath=//button[@type='submit'][.//span[normalize-space()='Login']]").first.click()
-        page.wait_for_load_state("load")
+        ConnectHomePage(page).sign_in_with_connect_account(base, vu, vp)
 
         dash = OpportunityDashboardPage(page)
         # Reach a dashboard. Prefer the first opportunity the viewer can see.
