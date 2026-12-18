@@ -20,7 +20,7 @@ updated_scripts: []
 # "New" = submitted_date within the 7 days before the task runs; the status shown is the current one.
 # Solicitation status is not filtered: any solicitation with a new application is listed.
 # Data state: nothing in the app moves applications to Submitted yet (applicant submission flow not built),
-# so test data must be set up through Django admin or a shell.
+# so test data must be set up through a Django shell (solicitation models aren't in Django admin).
 new_cases:
   - id: TC-SOLICITATIONS-NEW-1
     plan_tab: Solicitations
@@ -58,7 +58,7 @@ new_cases:
       - Listed, in application deadline order - the sooner Active, the later Active and the Closed solicitation, each with only its own new applicants
       - Not listed - the solicitation with only an older application and the one with no applications
     automation: blocked
-    automation_note: Needs inbox access, a way to trigger the Celery task, and solicitations / applications seeded by shell or Django admin.
+    automation_note: Needs inbox access, a way to trigger the Celery task, and solicitations / applications in each status seeded from a Django shell.
     regression: true
     test: null
     status: ""
