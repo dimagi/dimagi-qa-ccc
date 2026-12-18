@@ -12,6 +12,8 @@ Not on this page (separate program/opportunity dashboard template): PLP_08, PLP_
 PLP_12, PLP_14, PLP_15 - tracked separately.
 """
 
+import pytest
+
 from flows.olp_setup import PM_ORG
 from flows.tasking_static import login_to_connect
 from pages.connect_home_page import ConnectHomePage
@@ -65,3 +67,28 @@ def test_plp_program_manager_list(page, test_data, config, settings):
             programs._step("No accepted NM - View Opportunities not shown (skipping PLP_11/17)")
     else:
         programs._step("Program has no applications - View Status absent (skipping PLP_06/11/17)")
+
+
+@pytest.mark.pending_prod(pr=1920)
+def test_plp_program_url_with_invalid_id_returns_404(page, test_data, config, settings):
+    """PR 1920: a program URL whose id is an integer, a non-UUID string or an unknown UUID
+    answers 404 (it was a 500 for non-UUID ids), and the Programs list still loads afterwards.
+
+    Reads only - no shared data changes.
+    """
+    data = test_data.get("PROGRAM_GATE_PR1920")
+    connect_page = login_to_connect(page, config, settings, PM_ORG)
+    home = ConnectHomePage(connect_page)
+    programs = ConnectProgramsPage(connect_page)
+    home.click_programs_in_sidebar()
+
+    for label, program_id in data["invalid_program_ids"].items():
+        status = programs.program_edit_status(config, program_id)
+        assert status == data["expected_status"], (
+            f"Program edit URL with {label} id '{program_id}' returned HTTP {status}, "
+            f"expected {data['expected_status']}"
+        )
+
+    # The session is unaffected: the Programs list still opens.
+    home.click_programs_in_sidebar()
+    assert "/program/" in connect_page.url, f"Programs list did not open: {connect_page.url}"
