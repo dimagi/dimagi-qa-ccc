@@ -26,6 +26,7 @@ class ConnectAssignedTasksPage(BasePage):
     ROW_BY_WORKER_STATUS = locators.get("connect_assigned_tasks_page", "row_by_worker_status")
     ROW_EDIT_BTN_BY_WORKER_STATUS = locators.get("connect_assigned_tasks_page", "row_edit_btn_by_worker_status")
     ROW_CHECKBOX_BY_WORKER_STATUS = locators.get("connect_assigned_tasks_page", "row_checkbox_by_worker_status")
+    STATUS_BADGE_BY_TASK_ID = locators.get("connect_assigned_tasks_page", "status_badge_by_task_id")
     ALL_STATUS_BADGES = locators.get("connect_assigned_tasks_page", "all_status_badges")
     ALL_ROW_CHECKBOXES = locators.get("connect_assigned_tasks_page", "all_row_checkboxes")
     ALL_EDIT_BUTTONS = locators.get("connect_assigned_tasks_page", "all_edit_buttons")
@@ -335,6 +336,32 @@ class ConnectAssignedTasksPage(BasePage):
     def status_badge(self, worker):
         locator = self.page.locator(self.STATUS_BADGE_BY_WORKER.format(worker=worker)).first
         return locator.inner_text().strip() if locator.count() else ""
+
+    def pending_task_id(self, worker, task_type):
+        """Id of the worker's single pending row of this task type on the current page.
+
+        Lets a test follow the task it created rather than count rows: the list
+        shows 20 rows a page, newest first, so once a worker has 20+ rows a new
+        one pushes an old one off the page and row counts stop changing.
+        """
+        rows = self.page.locator(self.ROW_BY_WORKER_STATUS.format(worker=worker, status="To Do"))
+        ids = [
+            row.locator("input[name='row_select']").first.get_attribute("value")
+            for row in rows.all()
+            if task_type in row.inner_text()
+        ]
+        assert len(ids) == 1, (
+            f"Expected one pending '{task_type}' row for '{worker}', found {len(ids)}"
+        )
+        self._step(f"Pending '{task_type}' task for '{worker}' has id {ids[0]}")
+        return ids[0]
+
+    def task_status(self, task_id):
+        """Status badge of one task by id, or '' when its row is not on this page."""
+        locator = self.page.locator(self.STATUS_BADGE_BY_TASK_ID.format(task_id=task_id)).first
+        status = locator.inner_text().strip() if locator.count() else ""
+        self._step(f"Task {task_id} status: {status or '(not on page)'}")
+        return status
 
     def wait_for_task_status(self, worker, status="Complete", timeout_seconds=900, poll_seconds=20):
         """Reload the task list until the worker's task reaches `status`.

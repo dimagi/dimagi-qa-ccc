@@ -11,10 +11,6 @@ from utils.skips import skip_needs_data
 # Drives a real device via a BrowserStack Maestro build, like
 # test_e2e_relearn_lifecycle.py, and shares its worker and opportunity. Not on_demand,
 # for the same reason as that test.
-def _rows(tasks, worker, task_type, status):
-    return sum(task_type in row and status in row for row in tasks.worker_row_texts(worker))
-
-
 def test_e2e_ocs_task(page, test_data, config, settings):
     """An Open Chat Studio task, assigned on web and finished in the chat on a device.
 
@@ -66,14 +62,14 @@ def test_e2e_ocs_task(page, test_data, config, settings):
     # Nothing else pending: an earlier run's leftover would make this assignment a
     # duplicate, and a pending re-learn task would compete for the job card.
     tasks.delete_tasks_for_workers([worker_name])
-    completed_before = _rows(tasks, worker_name, task_type, "Complete")
     try:
         tasks.create_task(task_type, worker_name, due_in_days=7)
         tasks.verify_success_message("Task created successfully")
-        assert _rows(tasks, worker_name, task_type, "To Do") == 1, (
-            f"Expected one pending '{task_type}' row for '{worker_name}' after assigning"
-        )
-        print(f"STEP [OCS] '{task_type}' assigned to {worker_name}; OCS session started")
+        # Follow this one task by id. Counting the worker's Complete rows does not
+        # work: the list is 20 rows a page, newest first, and this worker has 20+
+        # completed rows, so the count stays flat even when the new task completes.
+        task_id = tasks.pending_task_id(worker_name, task_type)
+        print(f"STEP [OCS] '{task_type}' (task {task_id}) assigned to {worker_name}; OCS session started")
 
         # --- 3. DEVICE: open the conversation and finish the task in the chat ---
         env = {
@@ -90,19 +86,20 @@ def test_e2e_ocs_task(page, test_data, config, settings):
         )
 
         # --- 4. WEB: the bot completed the task ---
-        def completed():
-            tasks.goto_task_list(base_url, org, opp)
-            return _rows(tasks, worker_name, task_type, "Complete") > completed_before
-
         deadline_polls = int(hybrid.get("ocs_completion_polls", 15))
+        status = ""
         for attempt in range(deadline_polls):
-            if completed():
+            # Newest first, so the task created above stays on the first page.
+            tasks.goto_task_list(base_url, org, opp)
+            status = tasks.task_status(task_id)
+            if status == "Complete":
                 break
             connect_page.wait_for_timeout(20000)
         else:
             pytest.fail(
-                f"'{task_type}' for '{worker_name}' did not turn Complete after the worker sent "
-                f"{hybrid['ocs_done_text']!r} ({deadline_polls} checks, 20s apart)"
+                f"'{task_type}' (task {task_id}) for '{worker_name}' did not turn Complete after "
+                f"the worker sent {hybrid['ocs_done_text']!r} ({deadline_polls} checks, 20s apart); "
+                f"last status: {status or 'row not on first page'}"
             )
         print(f"STEP [OCS] '{task_type}' for {worker_name} verified Complete on web")
     finally:
