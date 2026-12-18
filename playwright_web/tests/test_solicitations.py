@@ -28,6 +28,9 @@ pass on the first run after that deadline. Cancelled has no UI/view to set it, s
 Code-derived gap tests (not in the sheet): whole-hour deadline snap, server-side
 publish/locked-step/invitation-delete guards, question->criterion scoping, title
 HTML-escaping, list pagination, invitations ordered by organization name.
+
+Solicitations_19/20 (Connect PR #1947) check the "My solicitations" filters read-only, on whatever the
+PM org already has.
 """
 
 import datetime
@@ -325,6 +328,133 @@ def test_solicitations_05_closed_and_cancelled_not_editable(ctx, sp, data):
     for title in sp.rows_by_status("Cancelled"):
         assert sp.title_link_href(title) is None and sp.invited_link_href(title) is None, \
             f"Cancelled '{title}' must not have links"
+
+
+# -- My solicitations filters (Connect PR #1947, CCCT-2987) -----------------------------------
+
+
+def _filtered(sp, params):
+    sp.open_list_filtered(params)
+    return sp.data_rows()
+
+
+@pytest.mark.pending_prod(pr=1947)
+def test_solicitations_19_list_filters_narrow_the_list(ctx, sp, data):
+    """CCCT-2987 (Connect PR #1947): each filter on "My solicitations" (status, several at once; type;
+    visibility; deadline presets; title search) narrows the list, filters combine, a filter that matches
+    nothing or can't be applied says so, and the unfiltered list is unchanged.
+
+    Read-only, on whatever the PM org already has. Filters are driven through the query string (the
+    modal submits the same names; test_solicitations_20 drives the modal). Exact counts are only
+    compared when the whole list fits on one 100-row page; otherwise each row is checked to match."""
+    f = data["filters_pr1947"]
+    sp.open_list()
+    everything = sp.data_rows()
+    assert not sp.clear_filters_visible(), "Clear filters must not show without filters"
+    assert sp.filter_badge_count() == 0, "The filter icon must show no count without filters"
+    if not everything:
+        skip_needs_data("The PM org has no solicitations, so the filters have nothing to narrow")
+    one_page = len(everything) < 100
+    titles = [row["Title"] for row in everything]
+
+    # Status: one value, then several at once.
+    present = [value for value, label in f["statuses"].items() if any(r["Status"] == label for r in everything)]
+    for value in present:
+        rows = _filtered(sp, {"status": [value]})
+        assert {r["Status"] for r in rows} == {f["statuses"][value]}, f"status={value} listed {rows}"
+        if one_page:
+            expected = [r["Title"] for r in everything if r["Status"] == f["statuses"][value]]
+            assert [r["Title"] for r in rows] == expected, f"status={value} must keep exactly its rows, newest first"
+        assert sp.clear_filters_visible(), "Clear filters must show once a filter applies"
+    if len(present) >= 2:
+        pair = present[:2]
+        rows = _filtered(sp, {"status": pair})
+        labels = {f["statuses"][v] for v in pair}
+        assert rows and {r["Status"] for r in rows} <= labels, f"status={pair} listed {rows}"
+        if one_page:
+            assert len(rows) == sum(r["Status"] in labels for r in everything)
+
+    # Type and visibility each split the list in two, and every row in a part shares one value.
+    for name, values, column in (("type", f["types"], "Type"), ("visibility", f["visibilities"], "Visibility")):
+        parts = {value: _filtered(sp, {name: value}) for value in values}
+        cells = {value: {r[column] for r in rows} for value, rows in parts.items()}
+        for value, seen in cells.items():
+            assert len(seen) <= 1, f"{name}={value} mixed {column} values: {seen}"
+        shown = [seen for seen in cells.values() if seen]
+        assert len(shown) < 2 or shown[0] != shown[1], f"{name} values must not overlap: {cells}"
+        if one_page:
+            assert sum(len(rows) for rows in parts.values()) == len(everything), \
+                f"The {name} filters must split the list without losing or repeating rows"
+
+    # Deadline presets widen in order: next 30 days within next 3 months within next 6 months.
+    if one_page:
+        previous = set()
+        for preset in f["deadline_presets"]:
+            found = set(r["Title"] for r in _filtered(sp, {"deadline_range": preset}))
+            assert previous <= found, f"deadline {preset} dropped {previous - found}"
+            previous = found
+
+    # Search: case-insensitive, on the title.
+    term = data["title_prefix"].upper()
+    rows = _filtered(sp, {"search": term})
+    assert all(term.lower() in r["Title"].lower() for r in rows), f"search={term!r} listed {rows}"
+    if one_page:
+        assert len(rows) == sum(term.lower() in t.lower() for t in titles)
+
+    # Combined: search plus status keeps only rows that pass both.
+    if present:
+        label = f["statuses"][present[0]]
+        rows = _filtered(sp, {"search": term, "status": [present[0]]})
+        assert all(r["Status"] == label and term.lower() in r["Title"].lower() for r in rows), rows
+        if one_page:
+            assert len(rows) == sum(r["Status"] == label and term.lower() in r["Title"].lower() for r in everything)
+
+    # Empty results say why.
+    assert not _filtered(sp, {"search": str(uuid.uuid4())})
+    assert f["no_match_text"] in sp.empty_list_text(), f"No-match text: {sp.empty_list_text()!r}"
+    assert not _filtered(sp, {"status": [f["invalid_status"]]})
+    assert f["refused_text"] in sp.empty_list_text(), f"Refused-filter text: {sp.empty_list_text()!r}"
+
+    # With no filters the list is as it was: every solicitation, newest first.
+    sp.open_list()
+    assert sp.data_titles() == titles, "The unfiltered list must not change"
+
+
+@pytest.mark.pending_prod(pr=1947)
+def test_solicitations_20_filter_modal_apply_and_clear(ctx, sp, data):
+    """CCCT-2987 (Connect PR #1947): the filter icon opens a modal with Search, Status, Type, Visibility and
+    Deadline; Apply reloads the list with the filters, the icon counts them, and Clear filters brings
+    back the full list. Read-only."""
+    f = data["filters_pr1947"]
+    sp.open_list()
+    everything = sp.data_rows()
+    names = sp.filter_field_names()
+    missing = [n for n in f["fields"] if n not in names]
+    assert not missing, f"Filter modal is missing {missing}; has {names}"
+    if not everything:
+        skip_needs_data("The PM org has no solicitations, so Apply has nothing to narrow")
+
+    first = everything[0]
+    status = next((value for value, label in f["statuses"].items() if label == first["Status"]), None)
+    assert status, f"Unknown status badge {first['Status']!r} on {first['Title']!r}"
+    term = first["Title"].split()[-1].lower()
+    sp.open_filter_modal()
+    sp.set_filter_search(term)
+    sp.set_filter_statuses([status])
+    sp.apply_filters()
+
+    rows = sp.data_rows()
+    assert first["Title"] in [r["Title"] for r in rows], f"{first['Title']!r} must match its own filters: {rows}"
+    assert all(r["Status"] == first["Status"] and term in r["Title"].lower() for r in rows), rows
+    assert sp.filter_badge_count() == 2, f"The filter icon must count 2 filters, shows {sp.filter_badge_count()}"
+    assert sp.clear_filters_visible(), "Clear filters must show once filters apply"
+
+    sp.click_clear_filters()
+    assert not sp.clear_filters_visible(), "Clear filters must go once the filters are cleared"
+    assert sp.filter_badge_count() == 0
+    # Clear filters drops page_size too, so the list is back on the default 20-row page.
+    assert sp.data_titles()[:20] == [r["Title"] for r in everything][:20], \
+        "Clear filters must bring back the full list, newest first"
 
 
 # -- Create Solicitation --------------------------------------------------------------------
