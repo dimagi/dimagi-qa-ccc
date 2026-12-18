@@ -702,8 +702,7 @@ def _unique_titles(rows):
     return [r for r in rows if titles.count(r["Title"]) == 1]
 
 
-@pytest.mark.pending_prod(pr=1812)
-def test_llodir_29_solicitations_tab_listing_pr1812(ctx, dp, data, config):
+def test_llodir_29_solicitations_tab_listing(ctx, dp, data, config):
     """CCCT-2944: with the SOLICITATIONS switch on, the directory has a Solicitations tab with a
     count on every tab; the listing has the documented columns and its count text matches the tab.
     Test organizations' solicitations are hidden by default and listed only with the Test toggle on."""
@@ -735,8 +734,7 @@ def test_llodir_29_solicitations_tab_listing_pr1812(ctx, dp, data, config):
     assert dp.tab_count("solicitations_pr1812") == total, "The tab count must not follow the Test toggle"
 
 
-@pytest.mark.pending_prod(pr=1812)
-def test_llodir_30_solicitations_search_and_filters_pr1812(ctx, dp, data, config):
+def test_llodir_30_solicitations_search_and_filters(ctx, dp, data, config):
     """CCCT-2944: search matches title / organization / program; Organization, Type and Status
     filters narrow the list and combine; no match shows the empty message; the tab count stays the total."""
     _solicitations_staging_only(config)
@@ -771,8 +769,7 @@ def test_llodir_30_solicitations_search_and_filters_pr1812(ctx, dp, data, config
     assert _no_solicitations(dp, data), "Empty state message missing"
 
 
-@pytest.mark.pending_prod(pr=1812)
-def test_llodir_31_solicitation_row_actions_pr1812(ctx, dp, data, config):
+def test_llodir_31_solicitation_row_actions(ctx, dp, data, config):
     """CCCT-2944: each row offers the actions its status allows (Draft: Edit, Cancel; Active: Edit,
     Invitations, Close, Cancel; Closed / Cancelled: none). Edit and Invitations open the owning
     organization's solicitation pages; Close / Cancel open a modal carrying the filtered listing as
@@ -824,8 +821,7 @@ def test_llodir_31_solicitation_row_actions_pr1812(ctx, dp, data, config):
     assert dp.page.url.endswith(listing), f"A next on this host must be followed: {dp.page.url}"
 
 
-@pytest.mark.pending_prod(pr=1812)
-def test_llodir_32_new_solicitation_picks_organization_pr1812(ctx, dp, data, config):
+def test_llodir_32_new_solicitation_picks_organization(ctx, dp, data, config):
     """CCCT-2944: New Solicitation asks for a program manager organization (listed by name) and
     Continue opens that organization's own solicitation form. Nothing is saved: the test stops on the form."""
     _solicitations_staging_only(config)
@@ -842,8 +838,7 @@ def test_llodir_32_new_solicitation_picks_organization_pr1812(ctx, dp, data, con
     assert dp.status_of(dp.page.url) == 200
 
 
-@pytest.mark.pending_prod(pr=1812)
-def test_llodir_33_directory_access_to_pm_org_solicitations_pr1812(ctx, dp, data, config, test_data):
+def test_llodir_33_directory_access_to_pm_org_solicitations(ctx, dp, data, config, test_data):
     """CCCT-2944: the LLO Directory permission opens any program manager organization's solicitation
     pages (list, details, invitations) without membership; a non-program-manager org's list stays 404.
     The QA login is admin of one PM org only, so the other organizations' pages are reached through

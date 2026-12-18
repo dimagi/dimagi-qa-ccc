@@ -137,8 +137,7 @@ def _open_deliver_import(dashboard):
     assert dashboard.deliver_import_available(), "Deliver visit import not available on the manual opp"
 
 
-@pytest.mark.pending_prod(pr=1902)
-def test_opd_visit_import_unreadable_file_shows_failure_pr1902(import_dashboard, test_data):
+def test_opd_visit_import_unreadable_file_shows_failure(import_dashboard, test_data):
     """A CSV whose rows don't match its header fails the import with a readable message
     and a red "Failed. View details." link, not "Export Failed" or "All done!"."""
     data = test_data.get("OPD")["visit_import_pr1902"]
@@ -153,8 +152,7 @@ def test_opd_visit_import_unreadable_file_shows_failure_pr1902(import_dashboard,
     assert data["unreadable_message"] in result, f"Unreadable-file message missing: {result!r}"
 
 
-@pytest.mark.pending_prod(pr=1902)
-def test_opd_visit_import_invalid_status_named_pr1902(import_dashboard, test_data):
+def test_opd_visit_import_invalid_status_named(import_dashboard, test_data):
     """An invalid status fails the import, naming the row's visit id and the allowed statuses."""
     data = test_data.get("OPD")["visit_import_pr1902"]
     dashboard = import_dashboard
@@ -169,8 +167,7 @@ def test_opd_visit_import_invalid_status_named_pr1902(import_dashboard, test_dat
     assert data["allowed_status_hint"] in result, f"Allowed statuses not listed: {result!r}"
 
 
-@pytest.mark.pending_prod(pr=1902)
-def test_opd_visit_import_summary_and_id_cap_pr1902(import_dashboard, test_data):
+def test_opd_visit_import_summary_and_id_cap(import_dashboard, test_data):
     """A completed import shows approved/rejected counts and lists at most 10 missing
     visit ids, then "and N more". The ids don't exist, so no visit is changed."""
     data = test_data.get("OPD")["visit_import_pr1902"]
