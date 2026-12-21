@@ -5,8 +5,6 @@ import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from flows.olp_setup import open_connect_as_org
-from pages.cchq_home_page import CCHQHomePage
-from pages.cchq_login_page import LoginPage
 from pages.connect_worker_visits_page import WorkerVisitsPage
 from utils.skips import skip_needs_data, skip_not_applicable
 
@@ -75,12 +73,7 @@ def require_hybrid_opp(test_data, config):
 
 
 def login_to_connect(page, config, settings, organization):
-    """CCHQ login + Connect OAuth + org selection (no app copies)."""
-    cchq_login_page = LoginPage(page)
-    cchq_home_page = CCHQHomePage(page)
-    cchq_login_page.valid_login_cchq(config, settings)
-    cchq_home_page.verify_home_page_title("Welcome")
-    cchq_login_page.dismiss_guide_popup()
+    """Connect admin sign-in (email + password, no CommCareHQ) + org selection (no app copies)."""
     return open_connect_as_org(page, config, organization=organization)
 
 

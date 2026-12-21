@@ -78,7 +78,8 @@ class ConfigLoader:
 
 class SettingsLoader:
     def __init__(self):
-        self.config = configparser.ConfigParser()
+        # interpolation=None: read values literally, so a password containing % works.
+        self.config = configparser.ConfigParser(interpolation=None)
         cfg_path = REPO_ROOT / "settings.cfg"
         if cfg_path.exists():
             try:

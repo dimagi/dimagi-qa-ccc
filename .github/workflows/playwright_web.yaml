@@ -180,6 +180,11 @@ jobs:
       TEST_ENV: ${{ matrix.environment }}
       hq_username: ${{ secrets.hq_username }}
       hq_password: ${{ secrets.hq_password }}
+      # Connect admin (dimagiqa1) - signs in to Connect directly with email + password, no
+      # CommCareHQ OAuth. hq_username/hq_password above stay an HQ account, used only for
+      # HQ-side steps (copying master apps, HQ pages). Repo secrets CONNECT_USERNAME / CONNECT_PASSWORD.
+      connect_username: ${{ secrets.CONNECT_USERNAME }}
+      connect_password: ${{ secrets.CONNECT_PASSWORD }}
       # VIEWER-role account for the read-only dashboard test (OD_21). Connect-native
       # login (no HQ). The test reads these via env, falling back to settings.cfg
       # [viewer]; without them OD_21 skips. Add repo secrets viewer_username /

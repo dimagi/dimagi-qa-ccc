@@ -1,22 +1,15 @@
 import pytest
 
-from pages.cchq_home_page import CCHQHomePage
 from pages.cchq_login_page import LoginPage
 from pages.connect_home_page import ConnectHomePage
 
 
 def _login_and_stop_on_picker(page, config, settings):
-    cchq_login_page = LoginPage(page)
-    cchq_home_page = CCHQHomePage(page)
-
-    cchq_login_page.valid_login_cchq(config, settings)
-    cchq_home_page.verify_home_page_title("Welcome")
-
-    connect_page = cchq_login_page.navigate_to_connect_page(config)
+    connect_page = LoginPage(page).navigate_to_connect_page(config)
     connect_home_page = ConnectHomePage(connect_page)
 
     # Stop on the picker instead of letting the login helper pick an organization for us.
-    connect_home_page.signin_to_connect_page_using_cchq(pick_organization=False)
+    connect_home_page.signin_to_connect_as_admin(pick_organization=False)
 
     assert connect_home_page.is_post_login_org_picker_shown(), (
         "Expected the post-login organization picker for a member of several organizations"

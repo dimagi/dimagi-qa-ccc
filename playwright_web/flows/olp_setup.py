@@ -58,10 +58,10 @@ def login_cchq_and_copy_master_apps(page, config, settings, created_apps=None):
 
 
 def open_connect_as_org(page, config, organization=PM_ORG):
-    """Open Connect in a new tab, OAuth in via CCHQ, select the organization."""
+    """Open Connect in a new tab, sign in as the Connect admin (email + password), select the organization."""
     connect_page = LoginPage(page).navigate_to_connect_page(config)
     connect_home_page = ConnectHomePage(connect_page)
-    connect_home_page.signin_to_connect_page_using_cchq()
+    connect_home_page.signin_to_connect_as_admin()
     connect_home_page.select_organization_from_list(organization)
     return connect_page
 

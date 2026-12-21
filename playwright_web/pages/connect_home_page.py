@@ -3,9 +3,30 @@ from urllib.parse import urlsplit
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages.base_page import BasePage
-from utils.helpers import LocatorLoader
+from utils.helpers import LocatorLoader, SettingsLoader
 
 locators = LocatorLoader()
+
+
+def connect_admin_credentials(settings=None):
+    """The Connect-native admin account the suite signs in to Connect with (dimagiqa1 - an admin of
+    every automation organization on staging and prod). It signs in with email + password at
+    /accounts/login/, not through CommCareHQ OAuth: the account has no HQ login.
+
+    Read from env connect_username / connect_password (CI secrets CONNECT_USERNAME /
+    CONNECT_PASSWORD), else settings.cfg [connect] username / password, else the existing
+    [Automation User] section. HQ-only steps (copying master apps, HQ pages) still use [creds]."""
+    settings = settings or SettingsLoader()
+    username = (settings.get(section="connect", key="username", env_var="connect_username")
+                or settings.get(section="Automation User", key="username"))
+    password = (settings.get(section="connect", key="password", env_var="connect_password")
+                or settings.get(section="Automation User", key="password"))
+    if not username or not password:
+        raise RuntimeError(
+            "Connect admin credentials missing: set env connect_username / connect_password "
+            "(CI secrets CONNECT_USERNAME / CONNECT_PASSWORD) or settings.cfg [connect] username / password"
+        )
+    return username.strip(), password.strip()
 
 
 class ConnectHomePage(BasePage):
@@ -35,6 +56,10 @@ class ConnectHomePage(BasePage):
         error (wrong credentials, locked, unverified ...) if the sign-in does not complete."""
         self.page.goto(f"{base_url}/accounts/login/", timeout=self.NATIVE_LOGIN_TIMEOUT_MS)
         self.page.wait_for_load_state("load")
+        self._submit_native_login(username, password)
+
+    def _submit_native_login(self, username, password):
+        """Fill and submit the Connect-native login form on the page already open at /accounts/login/."""
         self.page.locator(self.NATIVE_LOGIN_EMAIL).fill(username)
         self.page.locator(self.NATIVE_LOGIN_PASSWORD).fill(password)
         self.page.locator(self.NATIVE_LOGIN_SUBMIT).first.click()
@@ -48,6 +73,40 @@ class ConnectHomePage(BasePage):
                 f"Connect login did not complete (still on {self.page.url}); page said: {shown or 'no visible error'}"
             ) from None
         self.page.wait_for_load_state("load")
+
+    def signin_to_connect_as_admin(self, pick_organization=True, settings=None):
+        """Sign in to Connect as the automation admin (connect_admin_credentials) with email +
+        password, on the page navigate_to_connect_page left at /accounts/login/. Replaces the old
+        CommCareHQ OAuth sign-in for everything that only needs Connect.
+
+        PR 1899: a member of several organizations with no remembered one lands on a post-login
+        picker. By default this picks an organization so the caller reaches the opportunity list;
+        callers then switch with select_organization_from_list. pick_organization=False stops on
+        the picker so a test can assert it."""
+        if "/accounts/login" not in self.page.url:
+            self.page.goto(f"{self._origin()}/accounts/login/", wait_until="domcontentloaded",
+                           timeout=self.NATIVE_LOGIN_TIMEOUT_MS)
+        username, password = connect_admin_credentials(settings)
+        self._submit_native_login(username, password)
+        self._wait_for_login_outcome()
+        if not pick_organization:
+            return
+        self._select_organization_if_prompted()
+        self.click_organizations_in_sidebar()
+
+    def _origin(self):
+        parts = urlsplit(self.page.url)
+        return f"{parts.scheme}://{parts.netloc}"
+
+    def _wait_for_login_outcome(self):
+        """Wait for the Opportunities link or the PR 1899 picker, whichever shows first. A timeout
+        is left for the caller's next step to report with the page it landed on."""
+        try:
+            (self.page.locator(self.OPPORTUNITIES_NAVBAR_LINK)
+             .or_(self.page.locator(self.POST_LOGIN_ORG_SELECT))
+             .first.wait_for(state="visible", timeout=self.LOGIN_OUTCOME_TIMEOUT_MS))
+        except PlaywrightTimeoutError:
+            pass
 
     def click_organizations_in_sidebar(self):
         try:
