@@ -30,10 +30,12 @@ new_cases:
     plan_tab: Connect Notifications
     description: Verify an invited worker who hasn't claimed a learn-less opportunity gets one "Claim your job" reminder 3 or more days after the invite
     steps:
+      - "Preconditions: learn_less_opportunities flag on for the org, Connect PR #1889 deployed, and for anything done in the app a phone build that supports learn-less opportunities"
       - As PM org admin, create a learn-less opportunity (no Learn app, Deliver app set up) and invite a PID user to it
       - Leave the invite unclaimed and check the PID user's Notifications list on the phone after the daily reminder run on days 1-2 after the invite
       - Check again after the first daily reminder run 3 or more days after the invite
       - Check again after the next daily run
+      - "Day 3 means the third UTC calendar date after the invite or after finishing learning; the job runs at 07:00 UTC (12:30 IST)"
     expected: |
       - No "Claim your job" reminder is received before day 3
       - On the first run 3 or more days after the invite, exactly one notification arrives, titled "Claim your job for <opportunity name>" with body "You have been invited to <opportunity name>. Please claim the opportunity to start delivering visits."
@@ -52,6 +54,7 @@ new_cases:
       - On the phone, start and complete all learning modules, and don't claim
       - Check the Notifications list after the daily runs before and on/after day 3 from finishing learning
       - Separately, with a second PID user, complete only part of the learning and stop for 3 days
+      - "Day 3 means the third UTC calendar date after the invite or after finishing learning; the job runs at 07:00 UTC (12:30 IST)"
     expected: |
       - The worker who finished learning gets exactly one "Claim your job for <opportunity name>" notification on the first run 3 or more days after finishing learning, with body "You have completed your learning for <opportunity name>. Please claim the opportunity to start delivering visits."
       - Nothing arrives before day 3, and no repeat arrives on later runs
@@ -65,6 +68,7 @@ new_cases:
     plan_tab: Connect Notifications
     description: Verify a worker who claims before the reminder is due gets no "Claim your job" reminder
     steps:
+      - "Preconditions: learn_less_opportunities flag on for the org, Connect PR #1889 deployed, and for anything done in the app a phone build that supports learn-less opportunities"
       - Invite a PID user to a learn-less opportunity and claim it on the phone within 2 days of the invite
       - Invite another PID user to an opportunity with a Learn app, finish learning and claim within 2 days
       - Check both workers' Notifications lists after the daily runs on day 3 and later
@@ -78,16 +82,47 @@ new_cases:
     status: ""
   - id: TC-NOTIF-NEW-4
     plan_tab: Connect Notifications
-    description: Verify tapping the "Claim your job" reminder opens the opportunity so the worker can claim it
+    description: Verify tapping the "Claim your job" reminder in the Notifications list opens the opportunity so the worker can claim it (Learn-app opportunity)
     steps:
-      - Have a "Claim your job" reminder on the PID user's phone (from TC-NOTIF-NEW-1, or injected through connect-id with action ccc_generic_opportunity, key claim_reminder, require_app_sync "false" and the opportunity's uuid)
-      - Tap it from the push and from the Notifications list
-      - Repeat on the oldest app version still supported
+      - On an opportunity with a Learn app, have a PID user finish learning and not claim it
+      - Have a "Claim your job" reminder on their phone (sent by the daily job, or injected through connect-id with action ccc_generic_opportunity, key claim_reminder, require_app_sync "false" and the opportunity's uuid)
+      - Open the Notifications list and tap the reminder
     expected: |
       - The app opens the invited opportunity, where the worker can claim it, without forcing an app sync
-      - Older app versions don't crash on the ccc_generic_opportunity / claim_reminder payload and at least show the notification in the Notifications list
     automation: automatable
-    automation_note: The bell-list tap can be driven with the existing connect-id injection (flows/notification_injection.py) and shared_bell_check.yaml, once a claim_reminder payload and its lands_on target are added. The expected landing screen is still open. CCCT-3100 comments ask for a mobile spec for this key and none is linked. The push-banner tap and old-app-version checks are manual.
+    automation_note: "Drivable with the connect-id injection (flows/notification_injection.py) and shared_bell_check.yaml once a claim_reminder payload and its lands_on target are added. The expected landing screen is still open: CCCT-3100 comments ask for a mobile spec for this key and none is linked. This PR also moves the existing Learn-app reminder off ccc_learn_progress, so current users are affected."
+    regression: true
+    test: null
+    status: ""
+  - id: TC-NOTIF-NEW-6
+    plan_tab: Connect Notifications
+    description: Verify tapping the "Claim your job" push banner works, including learn-less opportunities and the oldest supported app version
+    steps:
+      - "Preconditions: learn_less_opportunities flag on for the org and Connect PR #1889 deployed; the PID user has not claimed the opportunity"
+      - Receive the reminder as a push on a build that supports learn-less opportunities, for a Learn-app and for a learn-less opportunity, and tap it
+      - Repeat the Learn-app reminder on the oldest app version still supported
+      - On a build without learn-less support, open the Notifications list and tap the learn-less reminder
+    expected: |
+      - On supporting builds the app opens the invited opportunity, where the worker can claim it
+      - Older app versions don't crash on the ccc_generic_opportunity / claim_reminder payload and show the notification in the Notifications list
+      - What an older build should do after tapping a learn-less reminder is not specified; record the behaviour and confirm it with the developer
+    automation: manual
+    automation_note: Push delivery on a device and old-app-version checks are manual.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-NOTIF-NEW-7
+    plan_tab: Connect Notifications
+    description: Verify a reminder whose due day was missed is still sent once on the next run
+    steps:
+      - "Have an unclaimed worker 4 or more days past the invite (learn-less, flag on and Connect PR #1889 deployed) or past finishing learning (Learn app) with no reminder sent yet"
+      - Run the daily reminder job once, then check the Notifications list
+      - Run it again and check the list again
+    expected: |
+      - Exactly one "Claim your job" reminder arrives on the first run
+      - No second reminder arrives on the next run
+    automation: blocked
+    automation_note: Same as TC-NOTIF-NEW-1 (needs the daily job on demand, or a backdated invite or learning date).
     regression: true
     test: null
     status: ""
@@ -124,7 +159,7 @@ new_cases:
     status: ""
 
 skipped:
-  - A failed or missed daily run sends the reminder on the next run instead of dropping it. Testing this needs ConnectID's send_bulk to fail or the scheduled run to be skipped. Covered by TestClaimReminder.test_failed_run_keeps_the_reminder_due in the PR's unit tests.
+  - A failed send keeps the reminder due for the next run. Testing this needs ConnectID's send_bulk to fail; covered by TestClaimReminder.test_failed_run_keeps_the_reminder_due in the PR's unit tests. The missed-run half is TC-NOTIF-NEW-7.
   - Inactive or ended opportunities. The task's existing opportunity__active / end_date filter is unchanged, so they still get no reminders.
   - commcare_connect/opportunity/README.md is developer docs only.
   - commcare_connect/opportunity/tests/test_tasks.py is the PR's own backend unit tests.
