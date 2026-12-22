@@ -985,6 +985,8 @@ connect_solicitations_page:
   # Data rows only: an empty list renders one single-cell row carrying the empty text.
   data_rows_pr1947: "(//table)[1]//tbody//tr[td[2]]"
   empty_cell_pr1947: "(//table)[1]//tbody//tr[not(td[2])]/td"
+  # Element id the filter form swaps (hx-target): the header, badge, Clear filters and table.
+  list_container_id_pr1947: "solicitation-list"
   filter_button_pr1947: "//button[.//i[contains(@class,'fa-sliders')]]"
   filter_badge_pr1947: "//button[.//i[contains(@class,'fa-sliders')]]//span[normalize-space()!='']"
   filter_form_pr1947: "//form[@id='solicitationFilterForm']"

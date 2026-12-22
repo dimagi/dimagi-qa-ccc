@@ -166,15 +166,22 @@ class SolicitationsPage(BasePage):
         select.evaluate("(s, values) => s.tomselect.setValue(values)", values)
 
     def apply_filters(self):
-        """Apply reloads the list over htmx (no navigation), so wait for that request and the new table."""
+        """Apply swaps the whole list over htmx (no navigation). The old table stays visible until the
+        swap, so wait for htmx to settle the new list before anything reads it."""
         self._step("Apply solicitation filters")
-        with self.page.expect_response(
-            lambda r: "/solicitations/" in r.url and r.request.resource_type in ("xhr", "fetch"),
-            timeout=self.NAV_TIMEOUT_MS,
-        ):
-            self.click_without_waiting(_loc("filter_apply_pr1947"))
-        self.page.wait_for_load_state("load")
-        self.page.locator(_loc("table")).first.wait_for(state="visible", timeout=self.NAV_TIMEOUT_MS)
+        self.page.evaluate(
+            """id => {
+                window.__solListSettled = false;
+                document.body.addEventListener('htmx:afterSettle', function done(event) {
+                    if (event.target.id !== id) return;
+                    window.__solListSettled = true;
+                    document.body.removeEventListener('htmx:afterSettle', done);
+                });
+            }""",
+            _loc("list_container_id_pr1947"),
+        )
+        self.click_without_waiting(_loc("filter_apply_pr1947"))
+        self.page.wait_for_function("() => window.__solListSettled", timeout=self.NAV_TIMEOUT_MS)
 
     def filter_badge_count(self):
         badge = self.page.locator(_loc("filter_badge_pr1947"))
