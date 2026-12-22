@@ -1,4 +1,6 @@
+import re
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -190,13 +192,21 @@ class ConnectProgramsPage(BasePage):
         self.click(self.VIEW_OPPORTUNITIES_LINK_BY_PROGRAM.format(program=program_name))
         self.page.wait_for_load_state("load")
 
-    def program_edit_status(self, config, program_id):
-        """HTTP status of GET /a/<current org>/program/<program_id>/edit (same-origin fetch)."""
-        slug = self.page.url.split("/a/")[1].split("/")[0]
-        url = f"{config.get('connect_url')}/a/{slug}/program/{program_id}/edit"
-        status = self.page.evaluate("async url => (await fetch(url, {credentials: 'same-origin'})).status", url)
-        self._step(f"Program edit probe for org '{slug}', program '{program_id}' -> HTTP {status}")
+    def program_edit_status(self, program_id):
+        """HTTP status of GET /a/<current org>/program/<program_id>/edit itself (redirects not
+        followed), sent with the page's session cookies."""
+        current = urlsplit(self.page.url)
+        match = re.match(r"/a/([^/]+)/", current.path)
+        assert match, f"Not on an organization page, cannot build the program URL: {self.page.url}"
+        url = f"{current.scheme}://{current.netloc}/a/{match.group(1)}/program/{program_id}/edit"
+        status = self.page.request.get(url, max_redirects=0).status
+        self._step(f"Program edit probe for org '{match.group(1)}', program '{program_id}' -> HTTP {status}")
         return status
+
+    def verify_programs_list_loads(self):
+        """Reload the Programs list from the server, so a lost session shows up."""
+        self.page.reload(wait_until="load")
+        self.page.locator(self.ADD_PROGRAM_BUTTON).first.wait_for(state="visible", timeout=30000)
 
     # -- Recent Activities right panel (PLP_12/14/15) --------------------------
 

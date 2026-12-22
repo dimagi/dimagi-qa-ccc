@@ -83,12 +83,11 @@ def test_plp_program_url_with_invalid_id_returns_404(page, test_data, config, se
     home.click_programs_in_sidebar()
 
     for label, program_id in data["invalid_program_ids"].items():
-        status = programs.program_edit_status(config, program_id)
+        status = programs.program_edit_status(program_id)
         assert status == data["expected_status"], (
             f"Program edit URL with {label} id '{program_id}' returned HTTP {status}, "
             f"expected {data['expected_status']}"
         )
 
     # The session is unaffected: the Programs list still opens.
-    home.click_programs_in_sidebar()
-    assert "/program/" in connect_page.url, f"Programs list did not open: {connect_page.url}"
+    programs.verify_programs_list_loads()
