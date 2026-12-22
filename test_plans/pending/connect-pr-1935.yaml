@@ -23,6 +23,7 @@ new_cases:
     plan_tab: Microplanning
     description: Verify area CSV import rejects malformed centroids with the centroid format error
     steps:
+      - "Precondition: the opportunity has no implementation areas yet (the import stops before validating rows otherwise)"
       - Login as PM org admin and open an opportunity with microplanning enabled
       - Prepare an implementation areas CSV (name, centroid, boundary) where every row has a valid POLYGON boundary and one of these centroids - "77.1, 28.6" (comma-separated), "nan 28.6", "77.1 inf", "77.1" (single value), "abc def", "77.1 28.6 5" (three values)
       - Upload the CSV through the implementation areas import and wait for the import result
@@ -40,12 +41,13 @@ new_cases:
     plan_tab: Microplanning
     description: Verify area CSV import rejects malformed or non-polygon boundaries with the boundary format error
     steps:
+      - "Precondition: the opportunity has no implementation areas yet (the import stops before validating rows otherwise)"
       - Login as PM org admin and open an opportunity with microplanning enabled
       - Prepare an implementation areas CSV where every row has a valid "lon lat" centroid and one of these boundaries - "POLYGON((77, 28, 78, 28, 78, 29, 77, 28))" (commas between numbers), "POLYGON((77 28, 78 28, 78 29, 77 28)" (missing closing bracket), "POINT(77 28)", "POINT(77, 28)", "MULTIPOLYGON(((77 28, 78 28, 78 29, 77 28)))", "LINESTRING(77 28, 78 29)", an empty boundary cell
       - Upload the CSV through the implementation areas import and wait for the import result
       - Repeat with a work areas CSV containing the same boundary values
     expected: |
-      - Each malformed or non-polygon row is reported under "Invalid WKT format for Boundary(Polygon)." (or the existing empty-boundary error for the blank cell) with its row number
+      - Each malformed or non-polygon row is reported under "Invalid WKT format for Boundary(Polygon)." with its row number, including the blank cell
       - No area is created for those rows
       - The import completes without a server error page
     automation: automatable
@@ -60,11 +62,11 @@ new_cases:
       - Login as PM org admin and open a test opportunity with microplanning enabled and no areas yet
       - Prepare an implementation areas CSV with one row per boundary form - a plain POLYGON, a POLYGON with an inner ring (hole), "SRID=4326;POLYGON(...)", lowercase "polygon z (...)" with 3D coordinates, a POLYGON using scientific notation and negative coordinates, a POLYGON with extra spaces around brackets and commas; centroids include negative and many-decimal values (e.g. "-77.123456 -28.654321")
       - Upload the CSV and wait for the import result
-      - Navigate to opp dashboard >> Microplanning and check the imported areas on the map, then download the work areas CSV
+      - Navigate to opp dashboard >> Microplanning and check the imported implementation areas on the map (the work areas CSV export does not include them)
     expected: |
       - Every row imports with no errors
       - Each area appears on the map at the expected location with its boundary drawn
-      - The exported Centroid and boundary values match the uploaded coordinates
+      - Shape and position match the uploaded coordinates geometrically (not as text); the "polygon z" row draws at the same 2D position
     automation: blocked
     automation_note: "Creates areas on the opportunity; needs a disposable opportunity with microplanning enabled (or a cleanup path to delete imported areas) and the import page object"
     regression: true
@@ -72,17 +74,19 @@ new_cases:
     status: ""
   - id: TC-MAP-NEW-4
     plan_tab: Microplanning
-    description: Verify a large malformed boundary is rejected promptly
+    description: Verify a large malformed boundary is rejected promptly (known defect, do not run on shared staging)
     steps:
+      - "Precondition: the opportunity has no implementation areas yet (the import stops before validating rows otherwise)"
       - Login as PM org admin and open an opportunity with microplanning enabled
       - Prepare an implementation areas CSV with a valid centroid and a POLYGON boundary of 40 or more vertices whose coordinates are whole numbers of two or more digits (e.g. "POLYGON((10 20, 11 20, 12 21, ...))") but with the final closing bracket missing
       - Add a second row with a large real (decimal) boundary that is valid
+      - "Do NOT run on shared staging until the defect in automation_note is fixed: it can tie up a Celery worker and leave the import lock held"
       - Upload the CSV and time how long the import takes to report its result
     expected: |
       - The import finishes in about the same time as a file of the same size without the error
       - The malformed row is reported under "Invalid WKT format for Boundary(Polygon)."; the import does not hang or time out
-    automation: automatable
-    automation_note: "Same import page object as TC-MAP-NEW-1; generate the CSV in the test and assert a time limit on the result"
+    automation: blocked
+    automation_note: "Confirmed defect to raise on Connect PR #1935: the number pattern \\d+\\.?\\d* backtracks exponentially on a malformed all-integer POLYGON, so a 40-vertex upload effectively never finishes (likely fix \\d+(?:\\.\\d*)?). Automate after the fix with a time limit."
     regression: true
     test: null
     status: ""
