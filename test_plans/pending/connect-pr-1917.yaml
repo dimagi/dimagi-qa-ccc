@@ -68,7 +68,7 @@ new_cases:
       - Login as PM org admin
       - Navigate to Programs >> program >> Create Opportunity
       - Select HQ server, API key, Learn and Deliver app domains and Learn and Deliver apps
-      - Re-select the HQ server (the same one, then a different one if available)
+      - Change the HQ server to a different one, then back to the original (re-picking the selected value fires no change; if the org has only one server, this case cannot be run by hand)
     expected: |-
       - API key goes back to "Select an API key"
       - Learn and Deliver app domains go back to their placeholder
@@ -85,8 +85,8 @@ new_cases:
     steps:
       - Login as PM org admin, open Create Opportunity
       - Select HQ server, API key, Learn and Deliver app domains and Learn and Deliver apps
-      - Re-select the API key (the same one, then a different key if available)
-      - Navigate to opp dashboard >> Edit setup for an opportunity with no workers joined and repeat the API key re-select
+      - Change the API key to a different one, then back to the original (re-picking the selected value fires no change; if there is only one key, this step cannot be run by hand)
+      - Navigate to opp dashboard >> Edit setup for an opportunity with no workers joined and repeat the API key change away and back
     expected: |-
       - Learn and Deliver app domains go back to "Select a Domain."
       - Learn and Deliver apps go back to their placeholder, not the previously chosen app
@@ -117,8 +117,8 @@ new_cases:
     steps:
       - Login as PM org admin
       - Navigate to opp dashboard >> Edit setup for an active opportunity (end date in the future) with no workers joined
-      - Re-select the Deliver app domain (the same one) and open the Deliver app list
-      - Re-select the Learn app domain (the same one) and open the Learn app list
+      - Change the Deliver app domain to a different domain, then back to the opportunity's own domain, and open the Deliver app list
+      - Change the Learn app domain to a different domain, then back to the opportunity's own domain, and open the Learn app list
       - Re-select the opportunity's own apps and save
     expected: |-
       - The Deliver app list includes the opportunity's own Deliver app
@@ -152,7 +152,7 @@ new_cases:
     steps:
       - Login as PM org admin of an org without the learn_less_opportunities flag
       - Open Create Opportunity and fill every HQ select and app, then submit
-      - Open Edit setup for an opportunity with no workers, re-select the Deliver domain and save
+      - Open Edit setup for an opportunity with no workers, change the Deliver domain to another and back to the original, pick the Deliver app again and save
     expected: |-
       - There is no Learn toggle; the Learn fields load from the API key as before
       - The form submits and creates the opportunity
