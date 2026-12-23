@@ -121,7 +121,9 @@ class ConnectProgramsPage(BasePage):
         self.page.wait_for_timeout(3000)
 
     def open_create_opportunity_form(self, program_name, network_manager):
-        self.click(self.VIEW_STATUS_BTN_BY_PROGRAM.format(program=program_name))
+        # View Status only toggles a panel. A plain click also waits for any navigation in
+        # progress, which timed out on staging with the panel already open.
+        self.click_without_waiting(self.VIEW_STATUS_BTN_BY_PROGRAM.format(program=program_name))
         create_opportunity_link = self.CREATE_OPPORTUNITY_LINK_BY_NETWORK_MANAGER.format(
             network_manager=network_manager
         )

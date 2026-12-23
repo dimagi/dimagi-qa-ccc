@@ -68,9 +68,13 @@ class CCHQApplicationPage(BasePage):
         )
         self.page.wait_for_load_state("load")
 
+    BUILD_TIMEOUT_MS = 120_000
+
     def click_make_new_version_button(self):
         self.page.locator(self.MAKE_NEW_VERSION_BUTTON).first.wait_for(state="visible", timeout=60000)
         self.click(self.MAKE_NEW_VERSION_BUTTON)
+        # HQ lists the version only once the build finishes, which can take over 30s on staging.
+        self.page.locator(self.RELEASED_BUTTON).first.wait_for(state="visible", timeout=self.BUILD_TIMEOUT_MS)
         self.click(self.RELEASED_BUTTON)
 
     def _open_copy_form(self):
