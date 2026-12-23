@@ -853,6 +853,8 @@ connect_invoice_list_page:
   # longer number that starts with the same digits.
   row_by_invoice_number: "(//table[contains(@class,'base-table')])[1]//tbody//tr[td[normalize-space()='{invoice_number}']]"
   row_cells: "./td"
+  # Relative to the row's Invoice Status cell (Connect PR #1952).
+  cell_status_badge: ".//span[contains(concat(' ',normalize-space(@class),' '),' badge ')]"
   row_review_link: ".//a[normalize-space()='Review']"
   row_pay_button: ".//button[normalize-space()='Pay']"
   # Deployed markup (confirmed live, differs from the checked-out product repo's

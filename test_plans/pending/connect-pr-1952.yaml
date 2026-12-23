@@ -1,0 +1,97 @@
+connect_pr: 1952
+title: Show invoice statuses as coloured badges
+jira: [CCCT-3135]
+epic: CCCT-2735            # Invoicing with Finance - improvements and changes to workflow
+feature_plan: null         # no test_plans/features/CCCT-2735.yaml
+classification: feature
+qa_plan_from_pr: |
+  No separate QA planned. To check it, open the invoice list of an opportunity that has invoices in several statuses.
+
+# Scenario A: nothing to update. The status cell now wraps the same wording in a
+# <span class="badge ...">; test_invoice_list_page.py reads the cell's text, which
+# should not change. The impact check finds no removed anchors.
+updated_scripts: []
+
+# Scenario B: the badges. NEW-1 is what CCCT-3135 asks for. NEW-2 and NEW-3 cover the
+# PR's second commit, which goes beyond the ticket: drop them if that commit is dropped.
+new_cases:
+  - id: TC-INVOICE-NEW-1
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify cancelled and rejected invoices show their status in red on the All Invoices list
+    steps:
+      - Login as NM admin >> Navigate to opp dashboard >> Invoices >> cancel an invoice that is pending Network Manager review
+      - Submit another invoice to the Program Manager, then login as PM org admin and reject it
+      - Open the All Invoices list as the PM org admin and check the Invoice Status column for both invoices
+      - Open the same list as the NM admin and check both invoices again
+    expected: |
+      - "Cancelled by Network Manager" and "Rejected by Program Manager" each show as a red badge
+      - Both roles see the same badges
+    automation: automated
+    automation_note: Checks the badge's text and CSS class, not the rendered colour (see TC-INVOICE-NEW-4).
+    regression: true
+    test: playwright_web/tests/test_invoice_list_page.py::test_invoice_cancelled_and_rejected_statuses_show_in_red
+    status: ""
+  - id: TC-INVOICE-NEW-2
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the status badge changes as an invoice moves from creation to payment
+    steps:
+      - Login as NM admin >> Navigate to opp dashboard >> Invoices >> create a custom invoice and check its Invoice Status on the All Invoices list
+      - Submit the invoice to the Program Manager and check its status on the list
+      - Login as PM org admin >> approve the invoice for payment processing and check its status on the list
+      - Pay the invoice and check its status on the list
+    expected: |
+      - "Pending Network Manager Review" and "Pending Program Manager Review" show as amber badges
+      - "Ready to Pay" shows as an indigo badge
+      - "Paid" shows as a green badge
+      - None of these statuses shows in red
+    automation: automated
+    automation_note: >-
+      Checks the badge's text and CSS class, not the rendered colour (see TC-INVOICE-NEW-4).
+      CCCT-3135 says these statuses should look the same as now, so confirm the product
+      decision before moving this case into the master plan.
+    regression: true
+    test: playwright_web/tests/test_invoice_list_page.py::test_invoice_active_and_paid_status_badges
+    status: ""
+  - id: TC-INVOICE-NEW-3
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify an archived invoice shows a neutral status badge
+    steps:
+      - Login as PM org admin >> Navigate to opp dashboard >> Invoices for an opportunity that has an archived invoice
+      - Check the Invoice Status column for the archived invoice
+    expected: |
+      - The list loads without an error
+      - The archived status shows as a neutral badge, not red, amber, indigo or green
+    automation: blocked
+    automation_note: >-
+      Needs an archived invoice seeded in the invoice test opportunity; no fixture or scripted
+      invoice action produces one. Same open question on scope as TC-INVOICE-NEW-2.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-4
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the invoice status badges are readable and the cancelled and rejected ones stand out
+    steps:
+      - Login as PM org admin >> Navigate to opp dashboard >> Invoices for an opportunity with invoices in several statuses
+      - Look at the Invoice Status column at a normal desktop width, then in a narrow browser window
+    expected: |
+      - Each badge has a visible background colour and readable text
+      - The red cancelled and rejected badges are easy to tell apart from the others at a glance
+      - The longest labels, such as "Pending Program Manager Review", are not cut off and don't overlap other columns
+    automation: manual
+    automation_note: Colour, contrast and layout need a visual judgement.
+    regression: false
+    test: null
+    status: ""
+
+skipped:
+  - Invoice review page - the diff only changes the list table's status column; the review page's status field is not touched.
+  - Payment Report tab - it uses a different table (PaymentReportTable) that the diff does not touch.
+  - Admin Invoice Report - the PR says it is unchanged and the diff does not touch a report file.
+  - Invoice status transitions, permissions, emails and API - no change in the diff; the existing invoice scripts still apply.
+  - Gate on/off cases - the change has no feature flag or role check, so everyone who can open the list sees it.
+  - Mobile app - this is a web-only table.

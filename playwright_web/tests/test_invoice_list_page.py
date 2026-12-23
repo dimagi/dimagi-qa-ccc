@@ -482,3 +482,58 @@ def test_invoice_list30_pm_sees_all_invoices(ctx):
     invoices.verify_loaded()
     missing = {key: number for key, number in created.items() if not invoices.has_invoice(number)}
     assert not missing, f"Invoices created in this run are missing from the PM's list: {missing}"
+
+
+# -- Status badges on the All Invoices list (Connect PR #1952) -------------------------
+
+
+def _assert_status_badge(ctx, test_data, invoice_number, status_key):
+    invoices = InvoiceListPage(ctx["connect_page"])
+    invoices.verify_loaded()
+    text, classes = invoices.row_status_badge(invoice_number, ctx["status_column"])
+    assert text == test_data.get("INVOICE_STATUS")[status_key], f"Unexpected status badge text: {text!r}"
+    expected = test_data.get("INVOICE_STATUS_BADGE_CLASS")[status_key]
+    assert expected in classes, f"'{text}' badge should have class {expected!r}, got {classes}"
+
+
+@non_prod_only
+@pytest.mark.pending_prod(pr=1952)
+def test_invoice_cancelled_and_rejected_statuses_show_in_red(ctx, test_data):
+    """CCCT-3135: cancelled and rejected invoices have a red status badge, for both
+    the NM and the PM. Uses the invoices the cancel and reject tests above created."""
+    cancelled = _require_invoice(ctx, "cancelled")
+    rejected = _require_invoice(ctx, "rejected")
+    for open_list in (_as_nm, _as_pm):
+        open_list(ctx)
+        _assert_status_badge(ctx, test_data, cancelled, "cancelled_by_nm")
+        _assert_status_badge(ctx, test_data, rejected, "rejected_by_pm")
+
+
+@non_prod_only
+@pytest.mark.pending_prod(pr=1952)
+def test_invoice_active_and_paid_status_badges(ctx, test_data):
+    """The badge follows one invoice from creation to payment. Goes further than
+    CCCT-3135, which keeps these statuses unchanged. The invoice stays in the list:
+    a paid invoice can't be removed from the UI."""
+    number = _create_custom_invoice(ctx, test_data)
+    form = _form(ctx)
+    form.click_back_to_invoices()
+    _assert_status_badge(ctx, test_data, number, "pending_nm_review")
+
+    invoices = InvoiceListPage(ctx["connect_page"])
+    invoices.open_review(number)
+    form.verify_review_loaded()
+    form.submit_to_program_manager()
+    _assert_status_badge(ctx, test_data, number, "pending_pm_review")
+
+    _as_pm(ctx)
+    invoices.verify_loaded()
+    invoices.open_review(number)
+    form.verify_review_loaded()
+    form.approve_for_payment_processing()
+    _assert_status_badge(ctx, test_data, number, "ready_to_pay")
+
+    invoices.open_review(number)
+    form.verify_review_loaded()
+    form.pay()
+    _assert_status_badge(ctx, test_data, number, "paid")
