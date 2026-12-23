@@ -69,10 +69,10 @@ appId: org.commcare.dalvik
     visible:
       text: "Forget PersonalID?"
     timeout: 30000
-# The confirm button is OK, not "Forget" - the dialog reuses the standard
+# The confirm button is OK (OKAY on some devices), not "Forget" - the dialog reuses the standard
 # CANCEL / OK pair rather than naming the action.
 - tapOn:
-    text: "OK"
+    text: "OKAY|OK"
 - extendedWaitUntil:
     notVisible:
       id: "org.commcare.dalvik:id/progress_bar"

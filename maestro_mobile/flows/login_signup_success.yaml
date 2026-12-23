@@ -30,7 +30,7 @@ env:
 - assertVisible:
     text: ".*You have entered the wrong Backup Code.*"
 - tapOn:
-    text: "OK"
+    text: "OKAY|OK"
 # handleFailedBackupCodeAttempt() calls clearBackupCodeFields() before it
 # navigates to that message, so the boxes are already empty on the way back.
 - tapOn:

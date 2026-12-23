@@ -75,7 +75,7 @@ appId: org.commcare.dalvik
             id: "org.commcare.dalvik:id/progress_bar"
           timeout: 60000
       - tapOn:
-          text: "OK"
+          text: "OKAY|OK"
           optional: true
 
 # --- Every later run: recover with the backup code ---
