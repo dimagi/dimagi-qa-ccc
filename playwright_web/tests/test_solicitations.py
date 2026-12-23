@@ -15,9 +15,10 @@ One shared module-scoped login. Active solicitations (private / public) are buil
 lazily once and reused by the invitation tests (they cannot be deleted, and
 publishing is the slow part).
 
-Needs outside data (skip until seeded - see the asks in the PR):
-  - Solicitations_04: an Active solicitation with invitations and applications in every status
-    (set SOLICITATIONS.counts_* in the test data once seeded).
+Needs outside data / features not built yet (marked feature_pending, so excluded from every run until they ship):
+  - Solicitations_04: waiting on the applicant apply flow (not built, so no application can be seeded);
+    once it ships, seed an Active solicitation with invitations and applications in every status and
+    set SOLICITATIONS.counts_* in the test data.
   - Solicitations_15: needs the marketplace "Invited" section (not in the repo / not found on staging)
     plus invited and non-invited org member logins.
 Solicitations_02: the non-PM-org admin half, plus the PM-org non-admin member half (needs the SOL_MEMBER_EMAIL /
@@ -263,6 +264,11 @@ def test_solicitations_03_other_org_solicitation_not_found(ctx, sp):
     assert not sp.has_row(ghost)
 
 
+# Pending: applicant orgs cannot apply yet (no apply flow in commcare-connect), so no application can be seeded.
+# Ticket: none raised yet - add the CCCT id here once the apply flow is ticketed.
+# When its Connect PR is raised, swap the marker below for pending_prod(pr=N) so the agent's PR run checks
+# it; qa_pending_cleanup drops pending_prod after release. The body stays valid.
+@pytest.mark.feature_pending
 def test_solicitations_04_responses_and_invited_counts(ctx, sp, data, config):
     """Solicitations_04: Responses counts submitted + under review + awarded only (not draft/withdrawn/rejected),
     Invited equals the invited organizations, and neither count is multiplied by the other.
@@ -673,6 +679,10 @@ def test_solicitations_14_where_invitations_are_available(ctx, inv, data):
 # -- Marketplace & deadline -----------------------------------------------------------------------
 
 
+# Pending: the marketplace 'Invited' section is not built (CCCT-2618).
+# The body below is only a placeholder skip_blocked, not a test: write the real assertions (invited vs
+# non-invited org member) before this marker is swapped for pending_prod(pr=N) when the Connect PR is raised.
+@pytest.mark.feature_pending
 def test_solicitations_15_invited_section_in_marketplace(ctx):
     skip_blocked(
         "No marketplace/'Invited' section exists in commcare-connect main (the invite email still carries "
