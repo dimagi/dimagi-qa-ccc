@@ -902,3 +902,38 @@ def test_solicitations_18_review_applications_list(ctx, data):
         return
     for values in rp.review_row_values():
         assert values["Your review"] in rev["my_review_values_pr1911"], f"Unexpected 'Your review': {values}"
+
+
+# -- Applying from the marketplace (Connect PR #1918, CCCT-2620) ---------------------------------------
+
+
+@pytest.mark.pending_prod(pr=1918)
+@pytest.mark.consumes_seed_data
+def test_solicitations_19_poster_cannot_apply_to_own_solicitation(ctx, sp, data):
+    """CCCT-2620 (Connect PR #1918): the organization that posted a public solicitation gets no Apply
+    button on its marketplace page (the old disabled "coming soon" button is gone too), and its Apply
+    page says it can't apply instead of showing the form. An unknown solicitation's Apply page is 404.
+
+    consumes_seed_data: reuses (or publishes) the module's public Active solicitation, which can't be
+    deleted. Applying as another organization needs a second org the QA user is admin of and a
+    solicitation it didn't post (see the pending file's blocked cases)."""
+    apply = data["apply_pr1918"]
+    sol_id, title = _active(ctx, sp, data, public=True)
+
+    sp.goto(sp.marketplace_url(sol_id))
+    assert sp.has_text(title), f"Marketplace page of '{title}' did not open: {sp.page.url}"
+    assert sp.marketplace_apply_link_count(sol_id) == 0, "The posting organization must not get an Apply button"
+    assert apply["coming_soon"] not in sp.body_text(), "The disabled 'coming soon' Apply note must be gone"
+
+    sp.goto(sp.apply_url(sol_id))
+    assert sp.apply_heading() == apply["heading"].format(title=title), f"Apply heading: {sp.apply_heading()}"
+    assert sp.apply_applying_as() == PM_ORG, f"'Applying as' shows {sp.apply_applying_as()}, expected {PM_ORG}"
+    assert sp.apply_cannot_apply_shown(), f"Expected '{apply['cannot_apply_heading']}' on the poster's Apply page"
+    expected_reason = apply["poster_reason"].format(name=PM_ORG)
+    assert sp.apply_cannot_apply_reason() == expected_reason, f"Reason: {sp.apply_cannot_apply_reason()}"
+    assert apply["switch_hint"] in " ".join(sp.body_text().split()), "The switch-organization hint is missing"
+    assert not sp.apply_form_shown(), "The posting organization must not get the answers form"
+
+    ghost = sp.apply_url(str(uuid.uuid4()))
+    status = sp.status_of(ghost)
+    assert status == 404, f"{ghost} for an unknown solicitation returned {status}, expected 404"

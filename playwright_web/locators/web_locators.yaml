@@ -984,6 +984,14 @@ connect_solicitations_page:
   # --- Reviewer's applications list (Connect PR #1911: /a/<org>/solicitations/reviews/<solicitation>/) ---
   review_applications_hint_pr1911: "//h1[contains(@class,'title')]/following-sibling::p[contains(@class,'hint')]"
   review_applications_empty_pr1911: "(//table)[1]//tbody//td[normalize-space()='No applications yet.']"
+  # --- Marketplace detail and Apply page (Connect PR #1918: /solicitations/<id>/apply/) ---
+  marketplace_apply_link_pr1918: "//a[contains(@href,'/{solicitation_id}/apply/')]"
+  apply_heading_pr1918: "//h1[contains(@class,'card_title')]"
+  apply_applying_as_pr1918: "//span[starts-with(normalize-space(),'Applying as')]/span"
+  apply_cannot_apply_heading_pr1918: "//h2[normalize-space()=\"This organization can't apply\"]"
+  apply_cannot_apply_reason_pr1918: "//h2[normalize-space()=\"This organization can't apply\"]/following-sibling::p[1]"
+  apply_submit_button_pr1918: "//button[@name='submit']"
+  apply_save_draft_button_pr1918: "//button[@name='save']"
 
 # --- LLO Directory (LLODir_01-28) ---
 # Source: commcare_connect/organization (views/forms/filters/tables) + templates/organization/directory/*.

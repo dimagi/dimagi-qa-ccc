@@ -1,0 +1,281 @@
+connect_pr: 1918
+title: "feat(solicitation): let organizations apply to solicitations"
+jira: [CCCT-2620]
+epic: CCCT-2730            # Solicitation application
+feature_plan: null        # no features/CCCT-2730.yaml kickoff plan exists
+classification: feature
+qa_plan_from_pr: |
+  (The PR body has no "QA Plan" section.)
+
+# Scenario A: existing scripts this PR changes.
+# The impact check found no locator anchors disappearing. Reading the diff:
+#  - users/forms.py: SelectOrganizationForm (the PR 1899 post-login picker) now labels options with the
+#    organization name instead of its slug. test_multi_org_user_picks_organization_after_login asserts the
+#    slugs from ORG_PICKER_PR1899.expected_orgs, so it gets a copy.
+#  - marketplace_detail.html: the disabled Apply button and "Online applications coming soon" note are
+#    replaced by a live Apply link / application link. No script asserted on them.
+#  - marketplace_card.html: the facts strip is now a div.card-facts wrapping dl.facts-row. No script reads
+#    marketplace cards.
+updated_scripts:
+  - original: playwright_web/tests/test_login_org_picker.py::test_multi_org_user_picks_organization_after_login
+    copy: playwright_web/tests/test_login_org_picker.py::test_multi_org_user_picks_organization_after_login_pr1918
+    reason: >-
+      The post-login organization picker (SelectOrganizationForm, users/forms.py) now lists organization
+      names instead of slugs, so the expected options change from pm_automation_01 / network-manager to
+      PM_Automation_01 / Network Manager. The copy carries pending_prod for both 1899 and 1918.
+    locators_added: []
+    test_data_added: [ORG_PICKER_PR1899.expected_orgs_pr1918, ORG_PICKER_PR1899.org_to_pick_pr1918]
+    master_plan_row: null   # the picker case is still pending (Connect PR 1899, TC-LOGIN-NEW-1); its expected text now shows names
+
+# Scenario B: behaviour no existing script covers.
+# Audience: everything is behind the SOLICITATIONS waffle switch. Applying needs an admin of the user's
+# current organization; members (non-admin) get 404. The posting org can't apply; a private solicitation
+# only takes applications from invited orgs. Entry points: web UI only (marketplace card, detail page,
+# /solicitations/<id>/apply/); the confirmation email goes out from a Celery task. No API or mobile entry.
+# Migration 0004 only changes the answer file field's upload_to / max_length.
+new_cases:
+  - id: TC-SOLICITATIONS-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the posting organization cannot apply to its own solicitation
+    steps:
+      - Log in as PM org admin and publish a public solicitation
+      - Navigate to the solicitation's marketplace page
+      - Open the solicitation's Apply URL directly
+      - Open the Apply URL of a solicitation id that does not exist
+    expected: |
+      - Marketplace page shows no Apply button and no "Online applications coming soon" note
+      - Apply page heading "Apply to <title>", "Applying as <PM org>"
+      - "This organization can't apply" with "<PM org> posted this solicitation, so it can't apply to it." and the hint to switch organization from the top menu
+      - No answers form, no Save draft / Submit application buttons
+      - Unknown solicitation id returns 404
+    automation: automated
+    automation_note: Reuses the module's public Active solicitation (consumes_seed_data).
+    regression: true
+    test: playwright_web/tests/test_solicitations.py::test_solicitations_19_poster_cannot_apply_to_own_solicitation
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-2
+    plan_tab: Solicitations
+    feature_case: CCCT-2620
+    description: Verify an org admin can start an application from the marketplace, save a draft and resume it
+    steps:
+      - Log in as NM admin (an organization that did not post the solicitation) and switch to that organization
+      - Navigate to Marketplace >> open a public open solicitation >> click Apply
+      - Check the page header and the question list
+      - Answer some questions (leave a required one empty) and click Save draft
+      - Navigate back to Marketplace and to the solicitation's detail page
+      - Click Continue application
+    expected: |
+      - Apply page shows the type badge, "Apply to <title>", Posted by <poster>, Applying as <NM org>, Closes <date> UTC with time left, and a "See details" link that opens in a new tab
+      - Questions are numbered "Question N · Required/Optional", with help text; file questions say "Up to 25 MB."
+      - The progress strip shows "X of N questions answered" and "N required left" / "All required questions answered", updating as answers are typed
+      - Save draft does not ask for the empty required answer; message "Draft saved. You can come back and finish it before the deadline."
+      - Marketplace card and detail page show a Draft status badge and a "Continue application" button; no Apply button
+      - Saved answers (text, number, choice, date) are restored on Continue application; a saved file shows "Uploaded: <name>. Choose a file to replace it."
+    automation: blocked
+    automation_note: >-
+      Needs a login that is admin of a non-PM organization (confirm the QA user's role in "Network Manager")
+      and a public solicitation posted by another org; each run leaves a permanent application (one per org
+      per solicitation), so it needs a fresh solicitation per run.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-3
+    plan_tab: Solicitations
+    feature_case: CCCT-2620
+    description: Verify answer validation on submit (required answers, number format, file size)
+    steps:
+      - As an org admin open Apply on a solicitation with required text, number and file questions
+      - Click Submit application with nothing answered (before any draft exists)
+      - Enter "40 people" in the number question and click Save draft
+      - Upload a file over 25 MB, then one of exactly 25 MB or less
+      - Answer every required question and submit
+    expected: |
+      - Submit with missing required answers shows the field errors; no application (not even a draft) is created
+      - "40 people" in a number question is rejected even on Save draft (it does not clear the saved answer)
+      - A file over 25 MB shows "Files can be at most 25 MB."; a 25 MB file is accepted
+      - Optional questions can be left empty on submit
+    automation: blocked
+    automation_note: Same as TC-SOLICITATIONS-NEW-2 (non-poster org admin login and a solicitation with these question types); the 25 MB file can be generated by the test.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-4
+    plan_tab: Solicitations
+    feature_case: CCCT-2620
+    description: Verify submitting sends the application, shows it read-only and emails the submitter exactly once
+    steps:
+      - As an org admin complete all required answers and click Submit application (double-click the button)
+      - Check the page after redirect, the marketplace card and the detail page
+      - Open the Apply URL again, also from a tab opened before submitting, and post that old form
+      - Check the submitter's inbox
+    expected: |
+      - Message "Application submitted. We've emailed you a confirmation."
+      - Apply page shows "Submitted on <date> UTC." and a read-only "Your answers" list (file name for file answers, "Not answered" for blanks); no form
+      - Card and detail page show the Submitted badge and "View application"; no Apply button
+      - The stale tab's post changes nothing and redirects to the read-only application
+      - Exactly one email, subject "Application submitted: <title>", addressed to the submitter, naming the org, title and submitted date, with a link to the Apply page and the solicitation's contact email
+    automation: blocked
+    automation_note: Needs the non-poster org admin login and a fresh solicitation (as TC-SOLICITATIONS-NEW-2), plus inbox access for the email.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-5
+    plan_tab: Solicitations
+    feature_case: null
+    description: "Verify who may apply - members, private solicitations and logged-out visitors"
+    steps:
+      - As an org member (not admin) open a public solicitation's marketplace page and its Apply URL
+      - As admin of an uninvited org open a private solicitation's Apply URL
+      - As admin of an invited org open the same private solicitation and apply
+      - Log out, open a public solicitation's marketplace page and click Apply
+    expected: |
+      - Member: no Apply button and no application link on the detail page or cards; Apply URL returns 404 (also for POST)
+      - Uninvited org: private solicitation's Apply URL returns 404
+      - Invited org: Apply page shows the form and the application can be saved and submitted
+      - Logged-out visitor sees Apply; clicking it goes to login and returns to the Apply page afterwards
+      - Draft and scheduled solicitations' Apply URLs return 404
+    automation: blocked
+    automation_note: Needs an org member (non-admin) login and an admin login of an org invited to a private solicitation.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-6
+    plan_tab: Solicitations
+    feature_case: CCCT-2620
+    description: Verify a user with no organization is asked to create one and can then apply
+    steps:
+      - Log in as a new user who belongs to no organization
+      - Navigate to Marketplace >> open a public solicitation >> click Apply
+      - Click Create an organization and complete the form
+      - Answer the questions and submit
+    expected: |
+      - Apply page shows "Create an organization to apply" with a Create an organization button and no form
+      - After creating the organization the user lands back on the Apply page, applying as the new organization
+      - The new (unverified) organization is not blocked from submitting; confirmation message and email follow
+    automation: blocked
+    automation_note: Needs a fresh login with no organization for each run (a new HQ/Connect account).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-7
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify switching organization in another tab saves nothing
+    steps:
+      - As an admin of two organizations open the Apply page as organization A
+      - In a second tab switch to organization B (or to the posting organization)
+      - Back in the first tab answer a question and click Save draft
+    expected: |
+      - Warning "Nothing was saved, because you switched to <B> in another tab."
+      - The Apply page reloads as organization B (or says the posting org can't apply); no application is saved for A or B
+    automation: blocked
+    automation_note: Needs a login that is admin of two non-poster organizations (or of the poster plus one other).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-8
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the Apply page once the solicitation closes or is cancelled
+    steps:
+      - Save a draft application on a solicitation, then let its deadline pass (hourly close task)
+      - Open the Apply page, and post Submit from a tab opened before the deadline
+      - Open the Apply page of a cancelled solicitation
+      - Open a submitted application on a closed solicitation
+    expected: |
+      - Closed: "This solicitation has closed" / "It stopped taking applications on <date> UTC."; the draft answers are shown read-only; no form
+      - Submit after the deadline saves nothing and the draft stays a draft
+      - Cancelled: "This solicitation was cancelled" / "It no longer takes applications."
+      - The breadcrumb's solicitation title is not a link once it is closed
+      - A submitted application is still viewable ("Submitted on ...", "Your answers")
+    automation: blocked
+    automation_note: Needs a non-poster org admin login and a solicitation whose deadline passes during the run (Solicitations_16 seeds one closing at the next hour); cancelled has no UI to set it.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-9
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify an organization that sent an application keeps access after the solicitation goes private or its invitation is removed
+    steps:
+      - Org A submits an application to a public solicitation; org B only saves a draft
+      - As the PM, make the solicitation private (or remove A's invitation on a private one)
+      - As A's admin open the solicitation's marketplace page, an attachment, and the Apply page
+      - As B's admin open the same URLs
+    expected: |
+      - A still opens the marketplace page and attachments, and the Apply page shows its submitted answers (no "can't apply" message)
+      - B (draft only) gets 404 on the marketplace page, attachments and Apply page
+    automation: blocked
+    automation_note: Needs admin logins of two applicant organizations and the PM's private / invitation-removal action on the same solicitation.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-10
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify marketplace cards show the current organization's application only
+    steps:
+      - As an admin of org A (which has a draft) and org B (which has none), open Marketplace as A
+      - Click the card's Continue application button, then go back and click the card body
+      - Switch to org B and open Marketplace again; repeat on the Invited tab
+    expected: |
+      - As A the card shows the Draft badge and "Continue application" (View application once submitted, or once the draft's solicitation has closed); the button opens the Apply page, the card body opens the detail page
+      - As B the same card shows no badge and no application button
+      - A non-admin member of A sees no badge and no button
+    automation: blocked
+    automation_note: Needs a login that is admin of two non-poster organizations, one with a seeded draft application.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-11
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify answer files with long or repeated names upload and download correctly
+    steps:
+      - Upload an answer file whose name is longer than 150 characters, save draft
+      - Upload a file with the same name as one already uploaded (another application), save draft
+      - Replace a saved file with a new one and save draft
+    expected: |
+      - The long name is shortened, keeping its extension; saving does not error
+      - A repeated name is stored with a storage suffix; both files stay distinct
+      - The replaced file is the one shown afterwards ("Uploaded: <new name>")
+    automation: blocked
+    automation_note: Needs the non-poster org admin login and a solicitation with a file question (as TC-SOLICITATIONS-NEW-2).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-12
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the Apply page is hidden when the SOLICITATIONS switch is off
+    steps:
+      - With the SOLICITATIONS switch off, open /solicitations/<id>/apply/ as an org admin
+    expected: |
+      - 404; no Apply entry point is shown anywhere
+    automation: blocked
+    automation_note: The switch can only be changed in Django admin (prod has it off, but no solicitation exists there to reach).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-13
+    plan_tab: Solicitations
+    feature_case: null
+    description: After deploy, verify existing file answers still download (migration 0004)
+    steps:
+      - After deploying, open an application saved before the deploy that has a file answer
+    expected: |
+      - The file is listed by name and downloads; no error on the page
+    automation: manual
+    automation_note: One-off post-deploy check; depends on whether staging has pre-deploy file answers at all.
+    regression: false
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/solicitation/tests/*, users/tests/test_forms.py, the PR's own Django unit tests
+  - "simulation/ (README, scenarios, steps): local sample data only, not deployed behaviour"
+  - "tailwind.css comment and webpack entry for application_progress.js: build only, exercised through the Apply page cases"
+  - "Concurrent double Submit (row lock): covered by Connect unit tests; the UI case TC-SOLICITATIONS-NEW-4 double-clicks but can't reliably race two requests"
+  - "Application detail page / withdraw (CCCT-2622): not in this PR; applicant_url points at the Apply page until then"
+  - "PM's received applications / review pages: unchanged here (PR 1911 covers reviews)"
