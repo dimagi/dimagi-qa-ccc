@@ -18,7 +18,8 @@ python scripts/run_tests.py TC_2
 
 Any flow can also be run by its file name. The runner fills in the account from the flow's
 `WORKER_BY_FLOW` entry in `test_data/mobile_workers.yaml` (staging unless `--app-env prod`),
-so no BrowserStack credentials are needed and nothing is typed by hand:
+so no BrowserStack credentials are needed and nothing is typed by hand. The exception is the
+`pid_*` flows, which need their case key (e.g. `PID_48`):
 
     python scripts/run_tests.py profile_view.yaml
 

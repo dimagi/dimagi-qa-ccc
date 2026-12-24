@@ -1,6 +1,10 @@
+import sys
+from pathlib import Path
+
 import pytest
 
-from scripts import run_on_browserstack, run_tests
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_tests  # noqa: E402
 
 
 @pytest.fixture
@@ -31,4 +35,10 @@ def test_flow_file_gets_its_workers_values(ran):
 def test_unknown_flow_file_stops(ran):
     with pytest.raises(SystemExit):
         run_tests.run_flow_file("no_such_flow.yaml")
+    assert not ran
+
+
+def test_case_data_flow_points_to_its_case_key(ran):
+    with pytest.raises(SystemExit, match="run_tests.py PID_48"):
+        run_tests.run_flow_file("pid_48_link_prompt.yaml")
     assert not ran

@@ -127,6 +127,9 @@ def run_flow_file(name, app_env=None):
         sys.exit(f"No flow named {name} in {FLOWS_DIR}")
     env = bs.env_by_flow([name], app_env).get(name)
     if env is None:
+        case = next((c for c, f in FLOW_BY_CASE.items() if f == name), None)
+        if case:
+            sys.exit(f"{name} needs its case data; run: python scripts/run_tests.py {case}")
         print(f"{name} has no WORKER_BY_FLOW entry; running it with its own env: header.")
     with tempfile.TemporaryDirectory() as tmp:
         flows = Path(tmp) / "flows"
