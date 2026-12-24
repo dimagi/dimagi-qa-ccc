@@ -16,6 +16,12 @@ maestro test flows/login_signup_success.yaml
 python scripts/run_tests.py TC_1
 python scripts/run_tests.py TC_2
 
+Any flow can also be run by its file name. The runner fills in the account from the flow's
+`WORKER_BY_FLOW` entry in `test_data/mobile_workers.yaml` (staging unless `--app-env prod`),
+so no BrowserStack credentials are needed and nothing is typed by hand:
+
+    python scripts/run_tests.py profile_view.yaml
+
 ## Running on BrowserStack
 python scripts/run_on_browserstack.py
 
