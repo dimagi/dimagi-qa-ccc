@@ -16,6 +16,13 @@ maestro test flows/login_signup_success.yaml
 python scripts/run_tests.py TC_1
 python scripts/run_tests.py TC_2
 
+Any flow can also be run by its file name. The runner fills in the account from the flow's
+`WORKER_BY_FLOW` entry in `test_data/mobile_workers.yaml` (staging unless `--app-env prod`),
+so no BrowserStack credentials are needed and nothing is typed by hand. The exception is the
+`pid_*` flows, which need their case key (e.g. `PID_48`):
+
+    python scripts/run_tests.py profile_view.yaml
+
 ## Running on BrowserStack
 python scripts/run_on_browserstack.py
 
@@ -98,10 +105,17 @@ mention it in the PR so the CommCare mobile QA side knows.
   A label never replaces an assertion.
 - `shared_*.yaml` and `seed_*.yaml` subflows carry no labels: the video starts at the first
   labelled step, so labels there would put setup into every demo.
-- Reference the Jira ticket in the flow's header comment.
+- In the flow's header comment, reference the Jira ticket and the test case IDs the flow covers.
 - A flow that creates or changes shared data restores it.
 - Add the flow's file name to `TEST_FLOWS` in `scripts/run_on_browserstack.py`. The runner
   runs only the flows listed there, so an unlisted flow is uploaded but never run.
+- If the flow can't run on BrowserStack (for example the offline half of a feature), add it to
+  `NOT_RUN` in `playwright_web/tests/unit/test_maestro_flow_rules.py` instead, with a one-line
+  reason.
+- Add the flow to `WORKER_BY_FLOW` in `scripts/run_on_browserstack.py`, naming its entry in
+  `test_data/mobile_workers.yaml`, so the runners can fill in its account. Sub-flows need no
+  entry: they inherit the values through `runFlow`.
+- Run it on your emulator with `python scripts/run_tests.py <flow>.yaml` until it passes.
 
 `playwright_web/tests/unit/test_maestro_flow_rules.py` checks the label and phone-number
 rules on every flow, and that every flow is run by something (`TEST_FLOWS`, a web test or
@@ -110,7 +124,9 @@ rules on every flow, and that every flow is run by something (`TEST_FLOWS`, a we
 **Getting it merged**
 1. Open the flow as a **draft** PR here, on a branch named for the ticket, using the
    `maestro_flow` PR template (add `?template=maestro_flow.md` to the compare URL). Link the
-   commcare-android PR, and say which build the video came from.
+   commcare-android PR, and say which build the video came from. The automatic PR run uses the
+   release APK committed in `app/`, so a flow for an unreleased feature shows as failed until
+   that version ships. That is expected while the PR is a draft.
 2. QA runs it on BrowserStack: dispatch `maestro_mobile.yaml` on the PR branch with
    `flows` set to just this flow (and `stage_apk: latest dev build` for an unreleased
    feature). QA fixes device-specific problems or hands them back with details.
