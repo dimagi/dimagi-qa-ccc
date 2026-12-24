@@ -897,6 +897,10 @@ connect_invoice_form_page:
   modal_certify_button: ".//button[contains(normalize-space(),'Certify')]"
   field_error_text: "//*[contains(@class,'invalid-feedback') or contains(@class,'text-red') or contains(@class,'errorlist')]"
 
+# Links to the invoicing guide on the invoice list, create and review pages.
+connect_invoice_guide_links:
+  guide_links_pr1954: "//a[starts-with(@href,'{guide_url}')]"
+
 # --- Solicitations (Solicitations_01-16) ---
 # Source: commcare_connect/solicitation (views/forms/tables) + templates/solicitation/*.
 # Form fields are bare element ids (LocatorLoader prefixes '#'); formset rows use
