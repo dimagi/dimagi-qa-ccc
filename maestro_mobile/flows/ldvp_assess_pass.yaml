@@ -101,7 +101,7 @@ env:
 - tapOn:
     id: "cta_button"
 - tapOn:
-    text: "OK"
+    text: "OKAY|OK"
     optional: true
 - extendedWaitUntil:
     visible:

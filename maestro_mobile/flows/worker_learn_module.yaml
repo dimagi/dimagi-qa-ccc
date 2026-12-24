@@ -104,7 +104,7 @@ env:
       - tapOn:
           id: "btn_start"
       - tapOn:
-          text: "OK"
+          text: "OKAY|OK"
           optional: true
 
 # --- Reach the Learn Progress screen ---

@@ -92,7 +92,7 @@ appId: org.commcare.dalvik
 - extendedWaitUntil:
     notVisible: { id: "org.commcare.dalvik:id/progress_bar" }
     timeout: 60000
-- tapOn: { text: "OK", optional: true }
+- tapOn: { text: "OKAY|OK", optional: true }
 
 # Proof the account was really created, not just that the screens advanced.
 - extendedWaitUntil:

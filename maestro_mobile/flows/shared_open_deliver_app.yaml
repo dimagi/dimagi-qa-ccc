@@ -88,7 +88,7 @@ appId: org.commcare.dalvik
       - tapOn:
           id: "btn_start"
       - tapOn:
-          text: "OK"
+          text: "OKAY|OK"
           optional: true
 # The card's title is not clickable - its buttons are. With learning already
 # finished the card offers Resume, which downloads the app on a fresh install and
