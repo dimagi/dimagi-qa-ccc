@@ -919,6 +919,17 @@ SOLICITATIONS:
     my_review_values_pr1911: ["Not started", "Draft", "Submitted"]
     reviewer_hint_pr1911: "Pick up a submitted application to start scoring it."
     observer_hint_pr1911: "You are an observer: you can read the applications and the submitted reviews."
+  # Filters on "My solicitations" (Connect PR #1947: SolicitationFilterSet, query-string names).
+  filters_pr1947:
+    fields: ["search", "status", "type", "visibility", "deadline_range"]
+    # Status query value -> the Status badge text on the list.
+    statuses: {draft: "Draft", scheduled: "Scheduled", active: "Active", closed: "Closed", cancelled: "Cancelled"}
+    types: ["rfp", "eoi"]
+    visibilities: ["public", "private"]
+    deadline_presets: ["next_30_days", "next_3_months", "next_6_months"]
+    invalid_status: "bogus"
+    no_match_text: "No solicitations match these filters."
+    refused_text: "These filters can't be applied."
 
 # --- LLO Directory (LLODir_01-28) ---
 # Mutating tests (create/edit/archive/export) run on staging only; prod gets the read-only
