@@ -573,6 +573,7 @@ MESSAGING:
 # "OLP Test program" (set up 2026-08-24). No prod value -> the probe skips on prod.
 OLP_NM_CREATE:
   managed_program_id_staging: "2a961eb6-230b-4f52-8ecb-2af694b853f3"
+  managed_program_name_staging: "OLP Test program"
 
 # Opportunity Dashboard (OD_1-OD_19, read-only tier). One fully-configured
 # opportunity to open. "Demo Opportunity" had no exact match on either env (only

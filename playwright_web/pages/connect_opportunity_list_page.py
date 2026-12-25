@@ -109,6 +109,10 @@ class ConnectOpportunityListPage(BasePage):
         self._step(f"Opportunity rows visible: {count}")
         return count
 
+    def row_texts(self):
+        """Full text of each visible data row, with whitespace collapsed."""
+        return [" ".join(text.split()) for text in self.page.locator(self.DATA_ROWS).all_text_contents()]
+
     def is_empty(self):
         return self.page.locator(self.EMPTY_TEXT).count() > 0
 
