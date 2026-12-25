@@ -190,6 +190,16 @@ class ConnectProgramsPage(BasePage):
         self.click(self.VIEW_OPPORTUNITIES_LINK_BY_PROGRAM.format(program=program_name))
         self.page.wait_for_load_state("load")
 
+    def open_program_view_url(self, config, program_id):
+        """Open a program's /view URL in the current org. No menu item is known to link to it.
+        Returns the HTTP status of the page it ends on, after any redirect."""
+        slug = self.page.url.split("/a/")[1].split("/")[0]
+        response = self.page.goto(f"{config.get('connect_url')}/a/{slug}/program/{program_id}/view")
+        self.page.wait_for_load_state("load")
+        status = response.status if response else None
+        self._step(f"Program view URL for org '{slug}' -> HTTP {status} at {self.page.url}")
+        return status
+
     # -- Recent Activities right panel (PLP_12/14/15) --------------------------
 
     def recent_activity_titles(self):
