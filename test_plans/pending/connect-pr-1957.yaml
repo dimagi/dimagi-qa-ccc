@@ -1,0 +1,69 @@
+connect_pr: 1957
+title: Tell OAuth clients whether the user has LLO Directory management access
+jira: [CCCT-3245]
+epic: null                 # the fetched CCCT-3245 text names no parent epic
+feature_plan: null
+classification: feature    # new claim in the OpenID Connect ID token and /o/userinfo/
+qa_plan_from_pr: |
+  On staging, sign in to an OAuth client (for example, Labs) with a user who has `llo_directory_management_access` and with one who doesn't. Call `/o/userinfo/` with each token and check that the claim is `true` and `false` respectively.
+
+# Scenario A: no existing script breaks. The impact check found no disappearing anchors, and the only
+# non-test change is one new claim in users/oauth2_validator.py. The suite's own OAuth sign-in goes the
+# other way (Connect as a client of CommCare HQ), so it never reads these claims.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: every client that signs users in through Connect; the value depends on the user's LLO Directory
+# management permission. Entry points: ID token and /o/userinfo/ only (no web UI, mobile or Celery change).
+# No migration.
+new_cases:
+  - id: TC-LOGIN-NEW-1
+    plan_tab: Login page
+    feature_case: null
+    description: Verify sign-in through Connect tells the client app whether the user has LLO Directory management access
+    steps:
+      - Sign in to an app that uses Connect for login (e.g. Connect Labs) as a user with LLO Directory management access
+      - Call /o/userinfo/ with that user's access token (openid scope), and decode the ID token issued at sign-in
+      - In Connect, open /organizations/ as the same user
+      - Repeat all steps as a user without LLO Directory management access
+    expected: |
+      - Sign-in succeeds for both users
+      - With access - has_llo_directory_management_access is true in both /o/userinfo/ and the ID token, and the LLO Directory opens
+      - Without access - the claim is present and false in both, and the LLO Directory is refused (403)
+      - The value is a boolean, not text or null
+      - sub, name, email and username are still returned with the user's own details
+    automation: blocked
+    automation_note: >-
+      Needs an OAuth application on Connect staging whose tokens QA can read (client id and secret with the
+      openid scope), and a login without the LLO Directory permission (the QA login has it, see LLODir_02).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LOGIN-NEW-2
+    plan_tab: Login page
+    feature_case: null
+    description: Verify granting or revoking LLO Directory management access is reflected in what Connect tells client apps
+    steps:
+      - Sign in to an app that uses Connect for login as a user without LLO Directory management access
+      - In Django admin, grant the user the llo_directory_management_access permission
+      - Call /o/userinfo/ again with the same access token
+      - Sign out of the app, sign in again and decode the new ID token
+      - Revoke the permission in Django admin, then repeat the /o/userinfo/ call and the new sign-in
+    expected: |
+      - After the grant, /o/userinfo/ returns has_llo_directory_management_access as true without a new sign-in
+      - The ID token from the next sign-in also has it as true
+      - After the revoke, /o/userinfo/ returns false straight away; an ID token issued earlier keeps its old value, and the next sign-in issues one with false
+    automation: blocked
+    automation_note: >-
+      Needs a readable OAuth application as in TC-LOGIN-NEW-1, plus Django admin access to grant and revoke
+      the permission on a dedicated user.
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - "users/tests/test_oauth2_provider_flows.py: the PR's own backend tests, run by Connect's CI"
+  - LLO Directory pages and who can open them - the claim reads the existing check and the diff does not change it; covered by test_llo_directory
+  - Showing or hiding features in Connect Labs - the PR says nothing reads the claim yet
+  - Connect sign-in through CommCare HQ and by email/password - not touched by the diff; covered by ordinary runs
+  - "CCCT-3245's organization export, role in opp_org_program_list, merge history, permission rename and slug documentation - not in this PR"
