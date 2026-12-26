@@ -1,0 +1,59 @@
+connect_pr: 1960
+title: Include the caller's role in each organization from opp_org_program_list
+jira: [CCCT-3245]
+epic: null                 # the fetched ticket names no parent epic
+feature_plan: null
+classification: feature    # new field in an export API response; no UI change
+qa_plan_from_pr: |
+  On staging, call `/export/opp_org_program_list/` as a user who is an admin of one organization and a member of another. Check that each organization appears once, with the right `role`.
+
+# Scenario A: nothing to update. The change is to one data export API response, which
+# the Playwright suite does not call, and the impact check finds no locator anchors removed.
+updated_scripts: []
+
+# Scenario B: no feature flag gates the new field, so there is no on/off pair.
+# There is no data-export tab; Programs List page is the closest match for this endpoint.
+new_cases:
+  - id: TC-PROGRAM-NEW-1
+    plan_tab: Programs List page
+    description: Verify the organization list export API shows the user's own role in each organization
+    steps:
+      - Use a user who is an admin of one organization, a member of a second and a viewer of a third, where each organization also has other users with different roles
+      - Get an API token with the export scope for that user
+      - Send GET /export/opp_org_program_list/ with the token
+      - Check the "organizations" list in the response
+      - In the web UI, change the user's role in one of the organizations, then send the same request again
+    expected: |
+      - The request returns 200
+      - Each of the user's organizations is listed exactly once, however many other users it has
+      - "role" is "admin", "member" and "viewer" for the matching organizations, and is the user's own role, not another user's
+      - Organizations the user does not belong to are not listed
+      - After the role change, that organization shows the new role and the others are unchanged
+    automation: blocked
+    automation_note: Needs an OAuth token with the export scope, and a test user with a different role in each of three organizations
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PROGRAM-NEW-2
+    plan_tab: Programs List page
+    description: Verify the organization list export API still returns the user's organizations, programs and opportunities correctly
+    steps:
+      - Use a PM org admin whose organization has a program with an opportunity run by an NM organization the user does not belong to, and an opportunity of its own
+      - Send GET /export/opp_org_program_list/ with that user's export API token
+      - Compare the organizations, programs and opportunities in the response with the web UI
+    expected: |
+      - Each organization still has "id", "slug", "name" and "funder", with values matching the organization
+      - The organization's programs are listed, each once
+      - Both the organization's own opportunity and the NM-run opportunity in its program are listed, each once
+      - The NM organization is not in the "organizations" list
+    automation: blocked
+    automation_note: Needs an OAuth token with the export scope for a PM org admin
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/data_export/tests/test_views.py - the PR's own backend unit test for the role field
+  - Web and mobile UI - the diff changes no template, form, URL or page
+  - Who may call the endpoint - the diff does not change authentication or the export scope
+  - Other CCCT-3245 criteria (/export/organization/, /export/organization_merge/, the renamed permission and the slug documentation) - not in this PR's diff
