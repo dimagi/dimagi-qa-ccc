@@ -1,0 +1,138 @@
+connect_pr: 1959
+title: Record, backfill and export organization merges
+jira: [CCCT-3245]
+epic: null                 # the fetched ticket shows no parent epic
+feature_plan: null
+classification: feature    # new export API endpoint, new merge record, one-off backfill
+qa_plan_from_pr: |
+  - Before deploying, count the merge entries in the admin log so you know how many rows to expect: `LogEntry` rows for organizations whose change message starts with "Merged organization ".
+  - After deploying, check that `OrganizationMerge` has that many rows, and spot-check a few against the admin history.
+  - Merge two test organizations on staging. Check that a new row appears and that `GET /export/organization_merges/` returns it.
+
+# Scenario A: nothing to update. The impact check finds no locator anchors removed, the diff touches no
+# template, form or existing route, and no script merges organizations or calls the export API.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: API clients whose token has the export scope and whose user holds the LLO Directory permission
+# (llo_directory_management_access). No waffle flag or org-type gate. Merges are made only in Django admin.
+# Stacked on Connect PR #1958 (/export/organizations/), which adds the permission class: both must be deployed.
+# plan_tab: neither repo master plan has an LLO Directory tab, so Programs List page is a stand-in.
+# QA may prefer to move these rows to the Google Sheet's LLO Directory tab.
+new_cases:
+  - id: TC-ORGMERGE-NEW-1
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify merging two organizations is recorded and returned by the organization merges export
+    steps:
+      - Create two test organizations, a source and a target, and note each one's id, slug and name
+      - In Django admin >> Organizations, merge the source into the target
+      - "With a token that has the export scope, for a user with LLO Directory access, GET /export/organization_merges/ with the header Accept: application/json; version=2.0"
+      - Login as a user with LLO Directory access >> Navigate to Admin >> LLO Directory >> Organizations and search for both organizations
+    expected: |
+      - The merge succeeds; the source is no longer listed in the directory and the target still is
+      - The export returns 200 with paginated JSON and exactly one row for this merge
+      - The row has only the fields id, source_id, source_slug, source_name, target_id, target_slug and merged_at
+      - The source and target values match those noted before the merge, and merged_at is the time of the merge
+    automation: blocked
+    automation_note: Needs a Django admin login to merge, and an OAuth token with the export scope for a user with LLO Directory access. Each run also uses up a test organization.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-ORGMERGE-NEW-2
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify a chain of merges keeps every step, so a client can follow an organization to its current one
+    steps:
+      - Create three test organizations A, B and C and note their ids and slugs
+      - In Django admin >> Organizations, merge A into B, then merge B into C
+      - GET /export/organization_merges/ (version 2.0) as in the previous case
+    expected: |
+      - Two rows are returned for these merges, A to B first and then B to C
+      - The A to B row still has B's id and slug, although B no longer exists
+      - The target_id of the first row equals the source_id of the second, which leads to C
+    automation: blocked
+    automation_note: Needs a Django admin login to merge, and an OAuth token with the export scope for a user with LLO Directory access.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-ORGMERGE-NEW-3
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify a refused merge records nothing
+    steps:
+      - Note the last row returned by GET /export/organization_merges/ (version 2.0)
+      - In Django admin >> Organizations, try to merge an organization into itself
+      - Call the export again
+    expected: |
+      - The merge is refused and the organization is unchanged
+      - The export returns no new row
+    automation: blocked
+    automation_note: Needs a Django admin login to attempt the merge, and an OAuth token with the export scope for a user with LLO Directory access.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-ORGMERGE-NEW-4
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify a client can read only new merges by passing the last id it processed
+    steps:
+      - GET /export/organization_merges/ (version 2.0), follow the next links to the end, and note the last row's id
+      - Call the export again with ?last_id=<that id>
+      - Merge two more test organizations in Django admin >> Organizations, then repeat the call with the same last_id
+    expected: |
+      - Rows come back in ascending id order, with none repeated or missing across pages
+      - The first call with last_id returns 200 with an empty results list
+      - After the new merge, the same call returns only the new row
+    automation: blocked
+    automation_note: Needs an OAuth token with the export scope for a user with LLO Directory access, and a Django admin login to add a merge.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-ORGMERGE-NEW-5
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify the organization merges export is refused without the export scope or LLO Directory access
+    steps:
+      - GET /export/organization_merges/ (version 2.0) with no token
+      - Repeat with an export-scope token for an org admin who does not have LLO Directory access
+      - Repeat with a token without the export scope, for a user who has LLO Directory access
+      - Repeat with an export-scope token for a user who has LLO Directory access
+    expected: |
+      - No token returns 401
+      - The user without LLO Directory access gets 403
+      - The token without the export scope gets 403
+      - Only the last call returns 200; the refused calls return no merge data
+    automation: blocked
+    automation_note: Needs OAuth tokens with and without the export scope, for one user with LLO Directory access and one without.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-ORGMERGE-NEW-6
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify merges done before the deploy are backfilled correctly from the admin log
+    steps:
+      - Before the deploy, list the admin log entries for organizations whose change message starts with "Merged organization ", with their target, time and source slug
+      - Among them, note any whose target was later merged, any whose target was later deleted without a merge, and any from before 2026-10-22
+      - After the deploy, list the organization merge records (GET /export/organization_merges/, version 2.0) and compare them with the noted entries
+      - Check the admin log for organizations that were deleted without a merge
+    expected: |
+      - Each logged merge has one record, except merges whose target was later deleted without a merge, which are skipped on purpose
+      - source_id, source_slug, target_id and target_slug match the admin log, and merged_at is the logged time, not the deploy time
+      - A target that was itself merged later keeps its own id and slug
+      - source_name is the organization's name, or its slug for merges from before 2026-10-22
+      - Organizations deleted without a merge have no record, and existing organizations are unchanged
+    automation: manual
+    automation_note: One-off deploy check that compares the admin log from before the deploy with the records after it; needs someone with Django admin or database access.
+    regression: false
+    test: null
+    status: ""
+
+skipped:
+  - "GET /export/organizations/, modified_since and the llo_entity/ deprecation - delivered by Connect PR #1958, not this diff."
+  - "What a merge moves (members, opportunities, programs, solicitations, contacts) - that logic is unchanged; this PR only adds one record inside the same transaction."
+  - "Rollback when a merge fails partway - can't be triggered from the UI. The PR's own tests cover a refused merge, not a failure after the record is written."
+  - "Re-running the backfill without duplicates - migrations run once per environment; covered by the PR's own unit tests."
+  - "Other export endpoints, LLO Directory pages and the mobile app - no route, serializer, template or permission they use changes."
+  - "data_export and organization tests - the PR's own backend unit tests."
