@@ -1,0 +1,13 @@
+appId: org.commcare.dalvik
+---
+# Sub-flow only - invoked via runFlow, never listed in TEST_FLOWS.
+#
+# Gives the device a GPS location before the PersonalID phone screen. The app
+# enables that screen's CONTINUE only with a valid phone, consent ticked and a
+# location (PersonalIdPhoneFragment.allowedToContinue). A BrowserStack device
+# sometimes has no location of its own, and then the button stays grey: on
+# 2026-12-28 a stage run lost its first two flows that way, while the later ten
+# passed on the same device. Same point as shared_ldvp_signin.yaml.
+- setLocation:
+    latitude: 28.6139
+    longitude: 77.2090
