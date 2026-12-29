@@ -27,6 +27,7 @@ class InvoiceListPage(BasePage):
     EMPTY_TEXT = locators.get("connect_invoice_list_page", "empty_text")
     ROW_BY_INVOICE_NUMBER = locators.get("connect_invoice_list_page", "row_by_invoice_number")
     ROW_CELLS = locators.get("connect_invoice_list_page", "row_cells")
+    CELL_STATUS_BADGE = locators.get("connect_invoice_list_page", "cell_status_badge")
     ROW_REVIEW_LINK = locators.get("connect_invoice_list_page", "row_review_link")
     ROW_PAY_BUTTON = locators.get("connect_invoice_list_page", "row_pay_button")
     CURRENCY_TOGGLE_LINKS = locators.get("connect_invoice_list_page", "currency_toggle_links")
@@ -146,6 +147,20 @@ class InvoiceListPage(BasePage):
         text = row.locator(self.ROW_CELLS).nth(col).inner_text().strip()
         self._step(f"Invoice {invoice_number} status (list): {text!r}")
         return text
+
+    def row_status_badge(self, invoice_number, status_column):
+        """(text, [css classes]) of the badge in the row's status cell, or (None, [])
+        when the status is not rendered as a badge."""
+        col = self.column_headers().index(status_column)
+        cell = self.row_by_invoice_number(invoice_number).locator(self.ROW_CELLS).nth(col)
+        badge = cell.locator(self.CELL_STATUS_BADGE)
+        if badge.count() == 0:
+            self._step(f"Invoice {invoice_number} has no status badge")
+            return None, []
+        text = badge.first.inner_text().strip()
+        classes = (badge.first.get_attribute("class") or "").split()
+        self._step(f"Invoice {invoice_number} status badge: {text!r} {classes}")
+        return text, classes
 
     def open_review(self, invoice_number):
         row = self.row_by_invoice_number(invoice_number)

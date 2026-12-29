@@ -839,6 +839,15 @@ INVOICE_STATUS:
   rejected_by_pm: "Rejected by Program Manager"
   paid: "Paid"
 
+# Colour class of each status badge (INVOICE_STATUS_BADGE_CLASSES, opportunity/tables/invoices.py).
+INVOICE_STATUS_BADGE_CLASS:
+  pending_nm_review: "badge-amber"
+  pending_pm_review: "badge-amber"
+  ready_to_pay: "badge-indigo"
+  paid: "positive-light"
+  cancelled_by_nm: "negative-light"
+  rejected_by_pm: "negative-light"
+
 INVOICE_CUSTOM:
   amount: "500"
   justification: "Automation custom invoice justification"
