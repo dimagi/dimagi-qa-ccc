@@ -1,0 +1,91 @@
+connect_pr: 1955
+title: "fix(program): redirect opportunity list view to filtered opportunity list"
+jira: []                   # no Jira key in the PR title, body or branch (Sentry COMMCARE-CONNECT-12P)
+epic: null
+feature_plan: null
+classification: bug_fix    # /a/<org>/program/<id>/view returned a server error on every request
+qa_plan_from_pr: ""        # the PR body has no QA Plan section
+
+# Scenario A: no existing script breaks.
+# The impact check hits (anchors "mode" and "text") are generic words in the removed Python code
+# (model, get_context_data), not template elements. No test opens /program/<id>/view, and the diff
+# changes no template, route or message.
+updated_scripts: []
+
+# Scenario B: the /view URL now redirects to the Opportunities List with ?program=<slug>.
+# Entry point: the URL itself. No flag or switch gates it; access is limited by the existing
+# program admin check, which this PR keeps.
+new_cases:
+  - id: TC-PLP-NEW-1
+    plan_tab: Programs List page
+    description: Verify a program's view URL opens the Opportunities List filtered to that program, and only for organizations that manage it
+    steps:
+      - Login as PM org admin >> open the URL /a/<PM org slug>/program/<program id>/view for a program the org manages
+      - Open the filter popup and check the Program field, then close it
+      - Clear the Status and Is Test filters, keep the Program filter, and review the rows
+      - Switch to an NM organization that does not manage the program >> open the same URL with the NM org slug
+    expected: |
+      - The Opportunities List page loads (no server error) and its URL contains program=<program slug>
+      - The Program filter has only that program selected
+      - Every row listed belongs to that program
+      - The NM organization is denied access and is not sent to the program's filtered list
+    automation: automated
+    automation_note: "Runs on staging, where a program id and name are configured (OLP_NM_CREATE); skips on prod until both are added there"
+    regression: true
+    test: playwright_web/tests/test_plp_list_page.py::test_program_view_url_opens_filtered_opportunity_list
+    status: ""
+  - id: TC-PLP-NEW-2
+    plan_tab: Programs List page
+    description: Verify which opportunities a program's view URL shows when the program has inactive, ended or test opportunities
+    steps:
+      - Use a program with an active non-test opportunity, an ended or inactive opportunity, and a test opportunity
+      - Login as PM org admin >> open the URL /a/<PM org slug>/program/<program id>/view
+      - Note the rows and the filters selected in the filter popup
+      - Go to Programs >> View Status >> View Opportunities for the same program and compare
+    expected: |
+      - The Program filter is applied and the active non-test opportunity is listed
+      - Any opportunity left out is explained by a filter shown as selected in the popup (default Status Active, Is Test No)
+      - Clearing the Status and Is Test filters lists all of the program's opportunities
+      - Confirm with the developer whether the default filters should apply here, since the redirect sets only the program filter
+    automation: blocked
+    automation_note: "Needs a seeded program holding active, ended and test opportunities, and a confirmed expected result for the default filters"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PLP-NEW-3
+    plan_tab: Programs List page
+    description: Verify a funder organization's admin can open a program's view URL
+    steps:
+      - Login as an admin of the organization set as the program's funder
+      - Open the URL /a/<funder org slug>/program/<program id>/view
+      - Open the filter popup and check the Program field
+    expected: |
+      - The Opportunities List page loads under the funder organization's slug, with program=<program slug> in the URL
+      - The Program filter has that program selected and the rows belong only to it
+    automation: blocked
+    automation_note: "Needs a login for a funder organization and a program with that funder set; the suites have neither"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-PLP-NEW-4
+    plan_tab: Programs List page
+    description: Verify a program's view URL is handled cleanly for a program that does not exist
+    steps:
+      - Login as PM org admin
+      - Open the URL /a/<PM org slug>/program/<random valid UUID>/view
+    expected: |
+      - No server error; the user gets a Not Found page or is returned to the Programs page
+      - The Opportunities List is not opened with a program filter
+    automation: automatable
+    automation_note: "open_program_view_url in ConnectProgramsPage already drives this; needs a made-up UUID in web_test_data.yaml and a confirmed outcome (Not Found or the Programs page)"
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - "Opportunities List page (columns, sorting, filter popup, paging) - the diff doesn't change it; it is only the redirect target and is covered by test_olp_list_page.py and test_olp_list_behaviour.py."
+  - "Programs page, including View Opportunities - not changed; covered by test_plp_program_manager_list."
+  - "Create/edit program and create opportunity - their views share the file but are not changed."
+  - "?sort= on the old view URL - no longer read, but the page never rendered, so nobody could have used it."
+  - "Mobile app and API - the diff touches only the web view."
+  - "program/tests/test_views.py - the PR's own Django unit tests."
