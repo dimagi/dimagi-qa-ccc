@@ -4,7 +4,7 @@ gap cases LLODir_14-28 added to it from reading commcare_connect/organization).
 The directory (Admin > LLO Directory, /organizations/) lists every Connect organization and
 its contacts for users holding the LLO Directory permission. Add/edit forms open in a modal.
 LLODir_29-33 cover the Solicitations tab (Connect PR #1812), staging only while the
-SOLICITATIONS switch is off on prod.
+SOLICITATIONS switch is off on prod. LLODir_34 covers the contacts export API (Connect PR #1961).
 
 Staging and prod differ: prod matches the sheet, staging is ahead (extra Countries / Regions
 / Test columns, checkbox filters), so column and filter checks are subset / control-type
@@ -862,3 +862,20 @@ def test_llodir_33_directory_access_to_pm_org_solicitations(ctx, dp, data, confi
     non_pm = test_data.get("SOLICITATIONS")["non_pm_org_slug"]
     status = dp.status_of(f"{dp.host()}/a/{non_pm}/solicitations/")
     assert status == 404, f"A non-program-manager org's solicitations must be 404, got {status}"
+
+
+# -- LLO Directory - Contacts export API (Connect PR #1961, CCCT-3245) ---------------------------
+
+
+@pytest.mark.pending_prod(pr=1961)
+def test_llodir_34_contacts_export_api_needs_token(ctx, dp, data, browser):
+    """CCCT-3245: the contacts export API holds every contact's name, email and phone, so a request
+    with no login and no API token is refused. Read-only."""
+    anon = browser.new_context(ignore_https_errors=True)
+    try:
+        response = anon.request.get(dp.host() + data["contacts_api_path_pr1961"],
+                                    headers={"Accept": data["contacts_api_accept_pr1961"]}, max_redirects=0)
+        assert response.status == data["contacts_api_no_token_status_pr1961"], \
+            f"Contacts export returned {response.status} without a token"
+    finally:
+        anon.close()

@@ -1,0 +1,134 @@
+connect_pr: 1961
+title: Export contacts via API
+jira: [CCCT-3245]
+epic: null                 # the fetched ticket names no parent epic
+feature_plan: null
+classification: feature
+qa_plan_from_pr: |
+  On staging, with an `export` token for a user who has `llo_directory_management_access`:
+  - `GET /export/contacts/` returns contacts, archived ones included.
+  - Make a different contact the Main Point of Contact, then call it with `?modified_since=` set just before the change. Both the new and the previous main contact are returned.
+  - Merge two test organizations, then repeat the `modified_since` call. The moved contacts are returned with the target's slug.
+
+# Scenario A: no existing script breaks. The impact check found no locator anchors disappearing, and
+# the PR changes no template, form, route or message. LLODir_10 / 22 (Main POC replaced on add, edit
+# and move) assert which contact is main, which is unchanged; only the old contact's date_modified is new.
+updated_scripts: []
+
+# Scenario B: a new API endpoint, GET /export/contacts/ (API version 2.0 only).
+# Audience: OAuth token with the `export` scope AND a user with llo_directory_management_access. No waffle flag.
+# Entry points that must now set date_modified on contacts they change: Main POC change (web UI) and
+# organization merge. No migration.
+# plan_tab: neither master plan in the repo has an LLO Directory tab; Solicitations is where the other
+# LLO Directory cases (PR 1812) are filed.
+new_cases:
+  - id: TC-LLODIR-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts export API returns every contact, archived ones included, matching the LLO Directory
+    steps:
+      - Navigate to Admin >> LLO Directory >> Contacts; note the values of a Main POC contact with title, phone and notes, and archive another contact
+      - "With an API token that has the export scope, for a user with LLO Directory access, GET /export/contacts/ with header Accept: application/json; version=2.0"
+      - Follow the next link until there are no more pages
+    expected: |
+      - 200 with paginated JSON (next, results)
+      - Each contact has id, contact_id, organization, name, title, email, phone, is_main_poc, notes, is_archived, date_created and date_modified
+      - organization is the organization's slug; the noted contact's values match the directory, with is_main_poc true
+      - The archived contact is listed with is_archived true
+      - No contact is repeated or missing across pages; the total is the directory's active plus archived contacts
+    automation: blocked
+    automation_note: Needs an OAuth token with the export scope for a user with LLO Directory access; the web suite has no export-API client.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts export API refuses a request with no API token
+    steps:
+      - "Logged out and with no token, GET /export/contacts/ with header Accept: application/json; version=2.0"
+    expected: |
+      - 401, and no contact data in the response
+    automation: automated
+    automation_note: Read-only.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_34_contacts_export_api_needs_token
+    status: ""
+  - id: TC-LLODIR-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts export API needs both the export scope and LLO Directory access
+    steps:
+      - GET /export/contacts/ (version 2.0) with an export token for a user without LLO Directory access
+      - Repeat with a token that lacks the export scope, for a user with LLO Directory access
+    expected: |
+      - 403 in both cases, and no contact data in the response
+    automation: blocked
+    automation_note: Needs two OAuth tokens - one with the export scope for a user without LLO Directory access, one without the scope for a user with it.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-4
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify modified_since on the contacts export API returns only contacts changed at or after that time
+    steps:
+      - Note the time, then in Admin >> LLO Directory >> Contacts add one contact, edit another, archive a third and restore a fourth
+      - GET /export/contacts/?modified_since=<noted time> with the time in ISO 8601 with a timezone
+      - Repeat with the same UTC time without a timezone, then with a contact's exact date_modified
+      - Repeat with a future time, then with modified_since=not-a-date
+    expected: |
+      - The added, edited, archived and restored contacts are returned with their current values; contacts not changed since are not
+      - A time without a timezone is read as UTC and gives the same result
+      - A contact whose date_modified equals the given time is included
+      - A future time returns an empty results list
+      - An invalid value returns 400 with an error under modified_since
+    automation: blocked
+    automation_note: Needs an OAuth token with the export scope for a user with LLO Directory access. The directory steps can use the existing page object.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-5
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify replacing an organization's Main Point of Contact marks both contacts as changed for the export API
+    steps:
+      - Navigate to Admin >> LLO Directory >> Contacts and pick an organization with a Main POC and another contact
+      - Note the time, then edit the other contact and set it as Main POC
+      - GET /export/contacts/?modified_since=<noted time>
+      - Repeat, this time adding a new contact as Main POC, then moving a Main POC into an organization that already has one
+    expected: |
+      - Each time both the new and the previous Main POC are returned, with is_main_poc true and false
+      - The moved contact is returned with its new organization's slug
+      - The organization's other contacts are not returned
+    automation: blocked
+    automation_note: Needs an OAuth token with the export scope for a user with LLO Directory access. LLODir_10 / 22 already drive the directory steps.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-6
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify merging organizations marks the moved contacts as changed for the export API
+    steps:
+      - Create two test organizations, each with a Main POC and one more contact
+      - Note the time, then merge one organization (source) into the other (target)
+      - GET /export/contacts/?modified_since=<noted time>
+      - Repeat the merge with a target that has no Main POC
+    expected: |
+      - Both source contacts are returned with the target's slug; none has the source's slug
+      - The source's Main POC now has is_main_poc false, and the target keeps its own Main POC
+      - The target's original contacts are not returned
+      - When the target had no Main POC, the source's Main POC stays main
+    automation: blocked
+    automation_note: Needs an OAuth token with the export scope and a login that can merge organizations; a merge can't be undone, so it uses up test organizations.
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - "LLO Directory pages and the Contacts CSV / Excel export: no template, form, filter or export code in the diff; LLODir_01-28 cover them"
+  - "Other models an organization merge moves (opportunities, payments, programs, solicitations): the diff leaves their updates unchanged"
+  - "/export/organizations/ and the modified_since helper itself: added by Connect PR 1958, which this PR is stacked on"
+  - "Mobile app: not touched"
+  - "The PR's own Django unit tests (data_export/tests, organization/tests)"

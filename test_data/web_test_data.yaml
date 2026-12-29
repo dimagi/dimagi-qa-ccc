@@ -987,6 +987,10 @@ LLO_DIRECTORY:
   new_solicitation_hint_pr1812: "Pick the program manager organization posting it."
   solicitation_create_path_pr1812: "/solicitations/new/"
   solicitation_offsite_next_pr1812: "https://example.com/"
+  # Contacts export API (Connect PR #1961): served in API version 2.0 only
+  contacts_api_path_pr1961: "/export/contacts/"
+  contacts_api_accept_pr1961: "application/json; version=2.0"
+  contacts_api_no_token_status_pr1961: 401
 
 LANDING:
   # Fixture opportunities for test_connect_landing.py (Connect landing page and
