@@ -28,6 +28,7 @@ appId: org.commcare.dalvik
 
 - launchApp:
     clearState: true
+- runFlow: shared_set_location.yaml
 - tapOn:
     text: "Open navigation drawer"
 - assertVisible:

@@ -23,6 +23,7 @@ appId: org.commcare.dalvik
 
 - launchApp:
     clearState: true
+- runFlow: shared_set_location.yaml
 # Google's "Location Accuracy" dialog can block the first screen after a clear.
 - tapOn: { text: "Turn on", optional: true }
 

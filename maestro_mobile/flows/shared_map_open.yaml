@@ -37,6 +37,7 @@ env:
     clearState: true
     permissions:
       all: allow
+- runFlow: shared_set_location.yaml
 # Google "Location Accuracy" device dialog blocks the first sign-in after a
 # fresh install - accept it if it shows.
 - tapOn: { text: "Turn on", optional: true }
