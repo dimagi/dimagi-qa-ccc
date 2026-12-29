@@ -4,11 +4,13 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import yaml
 
 import hq_client
+import run_on_browserstack as bs
 
 # The Maestro suite runs against staging; override with HQ_BASE_URL if needed.
 HQ_BASE_URL = os.getenv("HQ_BASE_URL", "https://staging.commcarehq.org")
@@ -102,24 +104,61 @@ def build_env_args(data):
     return [arg for key, value in data.items() for arg in ("-e", f"{key.upper()}={value}")]
 
 
-def run_flow(case_key):
-    data = load_test_data(case_key)
-    flow_file = FLOWS_DIR / FLOW_BY_CASE[case_key]
-
+def _maestro_test(flow_file, args=()):
     maestro_path = shutil.which("maestro")
     if not maestro_path:
         sys.exit("maestro CLI not found on PATH. See maestro_mobile/README.md for install instructions.")
+    return subprocess.run([maestro_path, "test", str(flow_file), *args]).returncode
 
-    cmd = [maestro_path, "test", str(flow_file), *build_env_args(data)]
-    result = subprocess.run(cmd)
-    return result.returncode
+
+def run_flow(case_key):
+    data = load_test_data(case_key)
+    return _maestro_test(FLOWS_DIR / FLOW_BY_CASE[case_key], build_env_args(data))
+
+
+def run_flow_file(name, app_env=None):
+    """Run any flow with its account from test_data/mobile_workers.yaml.
+
+    The values are written into a temporary copy of the flows folder, the same
+    way run_on_browserstack.py does before upload, so a flow's own env: header
+    cannot win over them. The copy keeps sub-flow paths working.
+    """
+    if not (FLOWS_DIR / name).is_file():
+        sys.exit(f"No flow named {name} in {FLOWS_DIR}")
+    env = bs.env_by_flow([name], app_env).get(name)
+    if env is None:
+        case = next((c for c, f in FLOW_BY_CASE.items() if f == name), None)
+        if case:
+            sys.exit(f"{name} needs its case data; run: python scripts/run_tests.py {case}")
+        print(f"{name} has no WORKER_BY_FLOW entry; running it with its own env: header.")
+    with tempfile.TemporaryDirectory() as tmp:
+        flows = Path(tmp) / "flows"
+        shutil.copytree(FLOWS_DIR, flows)
+        target = flows / name
+        target.write_text(
+            bs.apply_env_overrides(target.read_text(encoding="utf-8"), env), encoding="utf-8"
+        )
+        return _maestro_test(target)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Run Connect Maestro mobile flows locally")
-    parser.add_argument("case", choices=sorted(FLOW_BY_CASE), help="Test case key to run, e.g. PID_48")
+    parser.add_argument(
+        "case",
+        help=f"a flow file name in flows/ (e.g. profile_view.yaml) or a case key: {', '.join(sorted(FLOW_BY_CASE))}",
+    )
+    parser.add_argument(
+        "--app-env",
+        choices=sorted(bs.APK_BY_ENV),
+        default=bs.DEFAULT_APP_ENV,
+        help="which environment's account values a flow file gets (default: %(default)s)",
+    )
     args = parser.parse_args()
 
+    if args.case.endswith(".yaml"):
+        sys.exit(run_flow_file(args.case, args.app_env))
+    if args.case not in FLOW_BY_CASE:
+        parser.error(f"unknown case {args.case!r}")
     sys.exit(run_flow(args.case))
 
 
