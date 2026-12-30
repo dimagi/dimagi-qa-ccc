@@ -846,6 +846,16 @@ INVOICE_CUSTOM:
 INVOICE_VALIDATION:
   future_days_ahead: 5
 
+# Invoicing-guide link on each invoice page: its text and the guide section it opens.
+INVOICE_GUIDE:
+  guide_url_pr1954: "https://dimagi.atlassian.net/wiki/spaces/connectpublic/pages/3146940891/Record+and+Track+Your+Invoice+in+Connect"
+  service_delivery_type_pr1954: "service_delivery"
+  links_pr1954:
+    list: {text: "How invoicing works", section: ""}
+    create_custom: {text: "How to create a custom invoice", section: "#Creating-a-Custom-Invoice"}
+    create_service_delivery: {text: "How service delivery invoices work", section: "#System-Generated-Service-Delivery-Invoices"}
+    review: {text: "How invoice review works", section: "#Reviewing-Invoices"}
+
 # --- Solicitations (Solicitations_01-16) ---
 # Every solicitation a test creates is titled "<title_prefix> <timestamp> ..." so it
 # is recognisable in the (never-cleaned) list. Mutating tests are staging-only.

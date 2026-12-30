@@ -1,0 +1,123 @@
+connect_pr: 1954
+title: Link each invoice page to the invoicing guide
+jira: [CCCT-3142]
+epic: CCCT-2735            # Invoicing with Finance - improvements and changes to workflow
+feature_plan: null         # no test_plans/features/CCCT-2735.yaml
+classification: feature
+qa_plan_from_pr: |
+  No separate QA planned. To check it, open each page in the table and follow its link.
+
+# Scenario A: nothing to update. The PR adds a static link to three templates and wraps two
+# titles in a flex row. The impact check finds no removed anchors, and the titles, badges,
+# buttons and form fields the invoice scripts use are unchanged.
+updated_scripts: []
+
+# Scenario B: the new links. There is no flag, and no role check on the links themselves.
+new_cases:
+  - id: TC-INVOICE-NEW-1
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the invoice list links to the invoicing guide for both NM and PM
+    steps:
+      - Login as NM admin >> Navigate to opp dashboard >> View Invoices
+      - Check the "How invoicing works" link at the top of the All Invoices tab
+      - Repeat as PM org admin on the same opportunity, then click the link
+    expected: |
+      - One "How invoicing works" link is shown to both the NM and the PM
+      - It opens the "Record and Track Your Invoice in Connect" guide in a new tab
+      - The invoice list stays open in the original tab
+    automation: automated
+    automation_note: ""
+    regression: true
+    test: playwright_web/tests/test_invoice_list_page.py::test_invoice_guide_link_on_list_for_nm_and_pm
+    status: ""
+  - id: TC-INVOICE-NEW-2
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify each invoice create page links to the guide section for its invoice type
+    steps:
+      - Login as NM admin >> Navigate to opp dashboard >> View Invoices
+      - Click Create Invoice >> select the custom invoice option and check the link beside "Create New Invoice"
+      - Go back to the list >> Create Invoice >> select the service delivery option and check the link again
+    expected: |
+      - The custom page shows only "How to create a custom invoice", linking to the guide's "Creating a Custom Invoice" section
+      - The service delivery page shows only "How service delivery invoices work", linking to "System-Generated Service Delivery Invoices"
+      - Both links are set to open in a new tab
+    automation: automated
+    automation_note: ""
+    regression: true
+    test: playwright_web/tests/test_invoice_list_page.py::test_invoice_guide_link_matches_create_page_type
+    status: ""
+  - id: TC-INVOICE-NEW-3
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the custom invoice page keeps its guide link after a rejected submit
+    steps:
+      - Login as NM admin >> Navigate to opp dashboard >> View Invoices >> Create Invoice >> select the custom invoice option
+      - Fill in the amount and justification, set a future date of expense and submit
+    expected: |
+      - The form is shown again with the future-date error
+      - The link still reads "How to create a custom invoice", not the service delivery one
+    automation: automated
+    automation_note: ""
+    regression: true
+    test: playwright_web/tests/test_invoice_list_page.py::test_invoice_guide_link_kept_after_rejected_custom_submit
+    status: ""
+  - id: TC-INVOICE-NEW-4
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the invoice review page links to the guide's review section for both NM and PM
+    steps:
+      - Login as NM admin >> Navigate to opp dashboard >> View Invoices >> click Review on a custom invoice
+      - Check the title row
+      - Repeat as PM org admin on the same invoice
+    expected: |
+      - "How invoice review works" is shown to both, linking to the guide's "Reviewing Invoices" section and set to open in a new tab
+      - The "Read Only" badge still shows beside the title
+    automation: automated
+    automation_note: ""
+    regression: true
+    test: playwright_web/tests/test_invoice_list_page.py::test_invoice_guide_link_on_review_for_nm_and_pm
+    status: ""
+  - id: TC-INVOICE-NEW-5
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify each guide link lands on its matching section for a reader with no Atlassian login
+    steps:
+      - Use a browser that is not signed in to Atlassian
+      - Click the guide link on the invoice list, custom create, service delivery create and invoice review pages
+    expected: |
+      - The guide opens without asking for a login
+      - The list link opens the top of the guide
+      - The other links scroll to "Creating a Custom Invoice", "System-Generated Service Delivery Invoices" and "Reviewing Invoices"
+    automation: automatable
+    automation_note: >-
+      Needs a script that opens each link in a clean browser context and checks the matching heading is in view.
+      Confluence's page markup has to be checked first; the current tests only compare the link addresses.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-6
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the guide links fit the invoice pages' layout and match Connect's help-text style
+    steps:
+      - Login as NM admin >> Navigate to opp dashboard >> View Invoices, and look at the row holding the guide link, export and Create Invoice buttons
+      - Open a create page and the review page of a paid invoice (title with "Read Only" and "Paid" badges)
+      - Repeat at a narrow browser width
+    expected: |
+      - The link and its question-mark icon line up with the title or buttons beside them
+      - Nothing overlaps or is cut off at either width
+      - The style is consistent with other help links in Connect
+    automation: manual
+    automation_note: Alignment and style consistency are a visual judgement
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - Links beside specific fields or steps (CCCT-3142 scope item 2) - not in this PR; the PR says they are still to be agreed.
+  - Invoice create, submit, approve, reject, cancel and pay behaviour - no form, view, permission or validation change; existing scripts still apply.
+  - Payment Report tab content - its template is not in the diff.
+  - Content of the guide itself - maintained in Confluence, not in Connect.
+  - Mobile app and API - the change is in web templates only.

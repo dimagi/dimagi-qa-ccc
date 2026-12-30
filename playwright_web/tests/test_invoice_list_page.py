@@ -42,6 +42,7 @@ from flows.invoices_setup import open_invoice_list, open_invoice_opportunity
 from flows.olp_setup import PM_ORG
 from flows.tasking_static import env_value, login_to_connect
 from pages.connect_invoice_form_page import InvoiceFormPage
+from pages.connect_invoice_guide_links import InvoiceGuideLinks
 from pages.connect_invoice_list_page import InvoiceListPage
 from utils.skips import skip_blocked, skip_needs_data, skip_not_applicable
 
@@ -149,6 +150,18 @@ def _create_custom_invoice(ctx, test_data, amount=None):
     return invoice_number
 
 
+def _verify_guide_link(ctx, test_data, key):
+    """The open page shows exactly one invoicing-guide link: the one for `key`."""
+    guide = test_data.get("INVOICE_GUIDE")
+    expected = guide["links_pr1954"][key]
+    links = InvoiceGuideLinks(ctx["connect_page"], guide["guide_url_pr1954"])
+    found = links.visible_links()
+    assert found == [(expected["text"], guide["guide_url_pr1954"] + expected["section"], "_blank")], (
+        f"Unexpected guide link(s) for '{key}': {found}"
+    )
+    return links
+
+
 # -- Invoice_01/02: land, tabs, create-button role gating, columns (read-only) --
 
 
@@ -204,6 +217,53 @@ def test_invoice_04_usd_toggle(ctx, test_data):
     invoices.toggle_to_local()
     after_local = invoices.active_currency()
     assert after_local == before, f"Local-currency pill did not re-activate: {after_local!r} vs {before!r}"
+
+
+# -- Invoicing-guide links on the list and create pages (no invoice ends up created) --
+
+
+@pytest.mark.pending_prod(pr=1954)
+def test_invoice_guide_link_on_list_for_nm_and_pm(ctx, test_data):
+    guide_url = test_data.get("INVOICE_GUIDE")["guide_url_pr1954"]
+    for open_as in (_as_nm, _as_pm):
+        open_as(ctx)
+        InvoiceListPage(ctx["connect_page"]).verify_loaded()
+        links = _verify_guide_link(ctx, test_data, "list")
+    list_url = ctx["connect_page"].url
+    opened = links.open_in_new_tab()
+    assert opened.startswith(guide_url), f"The link did not open the invoicing guide: {opened}"
+    assert ctx["connect_page"].url == list_url, "The invoice list should stay open in its own tab"
+
+
+@pytest.mark.pending_prod(pr=1954)
+def test_invoice_guide_link_matches_create_page_type(ctx, test_data):
+    service_delivery = test_data.get("INVOICE_GUIDE")["service_delivery_type_pr1954"]
+    for invoice_type, key in (
+        (ctx["invoice_types"]["custom"], "create_custom"),
+        (service_delivery, "create_service_delivery"),
+    ):
+        _as_nm(ctx)
+        InvoiceListPage(ctx["connect_page"]).open_create_invoice(invoice_type)
+        assert ctx["create_path"] in ctx["connect_page"].url
+        _verify_guide_link(ctx, test_data, key)
+
+
+@pytest.mark.pending_prod(pr=1954)
+@non_prod_only
+def test_invoice_guide_link_kept_after_rejected_custom_submit(ctx, test_data):
+    """The link is picked from the URL's invoice_type, so a re-rendered form must keep it."""
+    data = test_data.get("INVOICE_CUSTOM")
+    days = test_data.get("INVOICE_VALIDATION")["future_days_ahead"]
+    future = (datetime.date.today() + datetime.timedelta(days=days)).isoformat()
+    _as_nm(ctx)
+    InvoiceListPage(ctx["connect_page"]).open_create_invoice(ctx["invoice_types"]["custom"])
+    form = _form(ctx)
+    form.verify_create_loaded(service_delivery=False)
+    form.fill_custom_invoice(data["amount"], future, data["justification"])
+    form.submit()
+    errors = " | ".join(form.field_errors()).lower()
+    assert test_data.get("INVOICE_LIST")["future_date_error_text"] in errors, f"Submit was not rejected: {errors!r}"
+    _verify_guide_link(ctx, test_data, "create_custom")
 
 
 # -- Invoice_07/17: create-form validation (no invoice ends up created) --------------
@@ -482,3 +542,21 @@ def test_invoice_list30_pm_sees_all_invoices(ctx):
     invoices.verify_loaded()
     missing = {key: number for key, number in created.items() if not invoices.has_invoice(number)}
     assert not missing, f"Invoices created in this run are missing from the PM's list: {missing}"
+
+
+# -- Invoicing-guide link on the review page -----------------------------------------
+
+
+@pytest.mark.pending_prod(pr=1954)
+@non_prod_only
+def test_invoice_guide_link_on_review_for_nm_and_pm(ctx, test_data):
+    number = _require_invoice(ctx, "approve_and_pay")
+    for open_as in (_as_nm, _as_pm):
+        open_as(ctx)
+        invoices = InvoiceListPage(ctx["connect_page"])
+        invoices.verify_loaded()
+        invoices.open_review(number)
+        form = _form(ctx)
+        form.verify_review_loaded()
+        assert form.read_only_badge_present(), "The 'Read Only' badge should still show beside the title"
+        _verify_guide_link(ctx, test_data, "review")
