@@ -1,0 +1,76 @@
+appId: org.commcare.dalvik
+# Sub-flow only - never listed in TEST_FLOWS. For CCCT-2548's sync dialog flows
+# (connect_sync_dialog.yaml and connect_sync_dialog_offline.yaml): signs in from a
+# cleared app, opens OPPORTUNITY, downloads its deliver app (MODULE is its menu's
+# first module), and ends on the Delivery dashboard with delivery_sync_card in
+# view. Env values come from the calling flow - Maestro passes a flow's env down
+# into its runFlow subflows. No labels: setup stays out of the demo video.
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- setAirplaneMode: disabled
+- tapOn:
+    text: "Turn on"
+    optional: true
+- runFlow: shared_login_signup.yaml
+- runFlow: shared_backup_code.yaml
+- runFlow:
+    when:
+      visible:
+        id: "nav_drawer_recycler"
+    commands:
+      - tapOn:
+          point: "92%,50%"
+      - extendedWaitUntil:
+          notVisible:
+            id: "nav_drawer_recycler"
+          timeout: 15000
+
+# Open the opportunity, and install its deliver app on a fresh install: the sync
+# card syncs the app too. Start opens the app's menu; Back returns to the
+# opportunity's Delivery dashboard.
+- extendedWaitUntil:
+    visible:
+      id: "connect_login_button"
+    timeout: 30000
+- tapOn:
+    id: "connect_login_button"
+- runFlow: shared_connect_list_ready.yaml
+- scrollUntilVisible:
+    element:
+      text: "${OPPORTUNITY}"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    text: "${OPPORTUNITY}"
+- extendedWaitUntil:
+    visible:
+      text: "Download App|Start"
+    timeout: 60000
+- tapOn:
+    text: "Download App|Start"
+- repeat:
+    times: 2
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: ".*Couldn.t open the app.*|${MODULE}"
+          timeout: 600000
+      - runFlow:
+          when:
+            visible:
+              text: ".*Couldn.t open the app.*"
+          commands:
+            - tapOn: "RETRY"
+- back
+- extendedWaitUntil:
+    visible:
+      id: "delivery_progress_card"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "delivery_sync_card"
+    direction: DOWN
+    timeout: 20000
