@@ -1,0 +1,178 @@
+connect_pr: 1966
+title: "CCCT-3141: Let PMs set a priority and note when sending an invoice to Finance"
+jira: [CCCT-3141]
+epic: CCCT-2735            # Invoicing with Finance - improvements and changes to workflow
+feature_plan: null         # no test_plans/features/CCCT-2735.yaml
+classification: feature
+qa_plan_from_pr: |
+  Locally, run the server with `JIRA_SERVICE_DESK_DRY_RUN=success` and send a Ready to Pay invoice with each priority. The request that would be sent is logged. On an environment connected to Jira, sending creates a real Finance ticket, so mark any test clearly as a test.
+
+# Scenario A: nothing to update. No existing script opens the Send to Finance form, and the
+# impact check finds no removed anchors; its page-object hits (connect_invoice_form_page.py)
+# are only file references.
+updated_scripts: []
+
+# Scenario B. Sending the form raises a real ticket on Finance's service desk, so no automated
+# test submits it. On a Jira-connected environment, mark every test note clearly as a test.
+new_cases:
+  - id: TC-INVOICE-NEW-1
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the Send to Finance form shows a priority (default Expedited) and an empty note to the PM only
+    steps:
+      - Login as PM org admin >> Navigate to opp dashboard >> View Invoices >> Review a Ready to Pay invoice not yet sent to Finance
+      - Check the Priority and "Note for Finance" fields on the Send to Finance form
+      - Login as NM admin >> open the same invoice
+    expected: |
+      - Priority offers "Urgent (payment within 1 business day)", "Expedited (payment in 3-7 business days)" and "Standard (payment within 30 days of the invoice date)"
+      - Expedited is preselected; the note is empty and limited to 1,000 characters
+      - The NM does not see the priority or note fields
+    automation: automated
+    automation_note: Only reads the form. Skips as needs-data if the environment has no Send to Finance form (service desk not configured).
+    regression: true
+    test: playwright_web/tests/test_invoice_list_page.py::test_invoice_send_to_finance_priority_and_note_defaults
+    status: ""
+  - id: TC-INVOICE-NEW-2
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify sending with the defaults creates an Expedited Finance ticket with no note
+    steps:
+      - Login as PM org admin >> Navigate to opp dashboard >> View Invoices >> Review a Ready to Pay invoice
+      - Leave Priority and Note unchanged, fill in the other Send to Finance fields and send
+      - Wait for the ticket link on the Finance card, then open the ticket in Jira
+    expected: |
+      - The invoice is sent and the card links to the Finance ticket
+      - The card shows "Priority: Expedited" and no note line
+      - The ticket has Expedited priority, with the reason "Connect payments to local organizations are processed as Expedited by default, as agreed with Finance."
+      - Additional information has no "Note from the Program Manager:" line; the vendor, opportunity, invoice and approver details and the invoice attachment are still there
+    automation: blocked
+    automation_note: Sending creates a real Finance ticket. Needs an environment confirmed to use the service desk dry-run mode or a sandbox project, plus a Jira login or API token that can read the ticket.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-3
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify an Urgent request sends the PM's note to Finance as the reason and shows it on the invoice
+    steps:
+      - Login as PM org admin >> Navigate to opp dashboard >> View Invoices >> Review a Ready to Pay invoice
+      - Select Urgent, enter a two-line note that includes characters such as & and <b>, fill in the other fields and send
+      - Check the Finance card while the request is sending and again once the ticket link appears
+      - Open the ticket in Jira
+      - Mark the invoice as paid, then reopen it as the PM and as an NM admin
+    expected: |
+      - The card shows "Priority: Urgent" and "Note for Finance:" with the note, both while sending and after sending
+      - The note keeps its line break and the special characters show as typed text
+      - The ticket has Urgent priority and the note as the reason for urgent payment
+      - Additional information starts with "Note from the Program Manager:" and the note, followed by the usual details
+      - After payment the PM can still see the priority and note on the invoice; the NM never sees them
+    automation: blocked
+    automation_note: Same as TC-INVOICE-NEW-2 (dry-run or sandbox service desk, and Jira access).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-4
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify a Standard request with an optional note reaches Finance as Standard
+    steps:
+      - Login as PM org admin >> Navigate to opp dashboard >> View Invoices >> Review a Ready to Pay invoice
+      - Select Standard, enter a note, fill in the other fields and send
+      - Open the ticket in Jira
+    expected: |
+      - The card shows "Priority: Standard" and the note
+      - The ticket has Standard priority and no reason for faster payment
+      - Additional information starts with "Note from the Program Manager:" and the note
+    automation: blocked
+    automation_note: Same as TC-INVOICE-NEW-2 (dry-run or sandbox service desk, and Jira access).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-5
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify Urgent cannot be sent without a note of at least 5 characters
+    steps:
+      - Login as PM org admin >> Navigate to opp dashboard >> View Invoices >> Review a Ready to Pay invoice
+      - Select Urgent, fill in the other required fields and leave the note empty >> send
+      - Repeat with only spaces in the note, then with a 4-character note
+      - Enter a 5-character note >> send
+    expected: |
+      - The first three attempts show "Tell Finance why this payment is urgent, in at least 5 characters." on the note, and nothing is sent
+      - The priority, note and other answers stay filled in after each error
+      - The 5-character note is accepted and the invoice is sent
+    automation: blocked
+    automation_note: If the validation regresses, or on the last step, a real Finance ticket is created. Needs an environment confirmed to use the service desk dry-run mode.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-6
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify the note's 1,000-character limit, including notes with line breaks
+    steps:
+      - Login as PM org admin >> Navigate to opp dashboard >> View Invoices >> Review a Ready to Pay invoice
+      - Paste a note longer than 1,000 characters
+      - Replace it with a note of exactly 1,000 characters that includes several line breaks, fill in the other fields and send
+    expected: |
+      - The field does not accept more than 1,000 characters
+      - The 1,000-character note is either sent in full or rejected with a clear error on the note; it is never cut short silently
+    automation: blocked
+    automation_note: The send step needs an environment confirmed to use the service desk dry-run mode. The field limit itself is checked in TC-INVOICE-NEW-1.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-7
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify priority and note are not prefilled from the opportunity's previous Finance request
+    steps:
+      - Login as PM org admin >> send one invoice of an opportunity to Finance as Urgent with a note
+      - Open another Ready to Pay invoice of the same opportunity
+    expected: |
+      - Priority is Expedited and the note is empty
+      - Contracted entity, GL account, project name and new vendor are still handled as before (prefilled from the last request)
+    automation: blocked
+    automation_note: Needs a previous request with a note, which means sending one; see TC-INVOICE-NEW-2.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-8
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify resending a failed Finance request keeps that request's own priority and note
+    steps:
+      - On an environment where the Finance request fails, login as PM org admin >> send a Ready to Pay invoice as Urgent with a note
+      - Reopen the invoice once the card shows the failure
+      - Change the priority to Standard and edit the note >> resend with the service desk working again
+    expected: |
+      - The form comes back with Urgent and the original note filled in
+      - After resending, the card and the ticket show the new priority and note, and only one ticket exists
+    automation: blocked
+    automation_note: Needs a way to make the Finance request fail and then succeed on the test environment (service desk settings are server-side).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-INVOICE-NEW-9
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify Finance requests made before the deploy show as Standard with no note
+    steps:
+      - Before the deploy, note an invoice already sent to Finance and, if there is one, an invoice whose request failed
+      - After the deploy, login as PM org admin >> open both invoices
+    expected: |
+      - The sent invoice keeps its ticket link and shows "Priority: Standard" with no note
+      - The failed request can still be resent. Its form opens on Standard, not Expedited, because the old request is recorded as Standard; confirm with product that this is acceptable
+    automation: blocked
+    automation_note: Needs Finance requests created before the migration ran.
+    regression: false
+    test: null
+    status: ""
+
+skipped:
+  - Approve, reject, pay and invoice list behaviour - not changed; covered by test_invoice_list_page.py.
+  - Contracted entity, GL account, project name and new vendor rules - not changed by the diff.
+  - Manually added Finance ticket links - that branch of the card is not changed and shows no priority or note.
+  - API - Send to Finance has no API endpoint, so there is no second entry point to check.
+  - Mobile app - invoices are web only.
+  - Test factories and test_finance_request.py - the PR's own backend unit tests.

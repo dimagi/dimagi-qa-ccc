@@ -846,6 +846,15 @@ INVOICE_CUSTOM:
 INVOICE_VALIDATION:
   future_days_ahead: 5
 
+# Send to Finance form on a Ready to Pay invoice (PM only).
+INVOICE_FINANCE_REQUEST:
+  priority_options:
+    - "Urgent (payment within 1 business day)"
+    - "Expedited (payment in 3-7 business days)"
+    - "Standard (payment within 30 days of the invoice date)"
+  default_priority: "Expedited (payment in 3-7 business days)"
+  note_max_length: "1000"
+
 # --- Solicitations (Solicitations_01-16) ---
 # Every solicitation a test creates is titled "<title_prefix> <timestamp> ..." so it
 # is recognisable in the (never-cleaned) list. Mutating tests are staging-only.

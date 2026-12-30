@@ -373,6 +373,43 @@ def test_invoice_list32_pm_approve_for_payment_processing(ctx, test_data):
 
 
 @non_prod_only
+@pytest.mark.pending_prod(pr=1966)
+def test_invoice_send_to_finance_priority_and_note_defaults(ctx, test_data):
+    """CCCT-3141: the PM's Send to Finance form offers three priorities with Expedited
+    preselected and an empty note; the NM sees neither field. Never submits the form,
+    because sending raises a real ticket with Finance. Ends on the PM review page,
+    which the pay test continues from."""
+    number = _require_invoice(ctx, "approve_and_pay")
+    data = test_data.get("INVOICE_FINANCE_REQUEST")
+    form = _form(ctx)
+
+    _as_nm(ctx)
+    invoices = InvoiceListPage(ctx["connect_page"])
+    invoices.verify_loaded()
+    invoices.open_review(number)
+    form.verify_review_loaded()
+    nm_fields = form.finance_priority_and_note_present()
+
+    _as_pm(ctx)
+    invoices.verify_loaded()
+    invoices.open_review(number)
+    form.verify_review_loaded()
+    assert form.status_field_value() == test_data.get("INVOICE_STATUS")["ready_to_pay"]
+
+    assert nm_fields == (False, False), f"NM should not see the Finance priority/note fields: {nm_fields}"
+    if not form.finance_form_present():
+        skip_needs_data(
+            "No Send to Finance form on a Ready to Pay invoice - check that the Finance service desk "
+            "is configured on this environment"
+        )
+    assert form.finance_priority_and_note_present() == (True, True), "Priority or note field is missing"
+    assert form.finance_priority_options() == data["priority_options"]
+    assert form.finance_selected_priority() == data["default_priority"]
+    assert form.finance_note_value() == "", "The note should start empty"
+    assert form.finance_note_max_length() == data["note_max_length"]
+
+
+@non_prod_only
 def test_invoice_15_list36_pm_pay(ctx, test_data):
     number = _require_invoice(ctx, "approve_and_pay")
     form = _form(ctx)  # on the review page (reopened above)
