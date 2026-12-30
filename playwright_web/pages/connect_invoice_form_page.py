@@ -45,6 +45,11 @@ class InvoiceFormPage(BasePage):
     MODAL_CERTIFY_CHECKBOX = locators.get("connect_invoice_form_page", "modal_certify_checkbox")
     MODAL_CERTIFY_BUTTON = locators.get("connect_invoice_form_page", "modal_certify_button")
     FIELD_ERROR_TEXT = locators.get("connect_invoice_form_page", "field_error_text")
+    FINANCE_CONTRACTED_ENTITY = locators.get("connect_invoice_form_page", "finance_contracted_entity_field")
+    FINANCE_PRIORITY = locators.get("connect_invoice_form_page", "finance_priority_field")
+    FINANCE_PRIORITY_OPTIONS = locators.get("connect_invoice_form_page", "finance_priority_options")
+    FINANCE_PRIORITY_SELECTED = locators.get("connect_invoice_form_page", "finance_priority_selected_option")
+    FINANCE_NOTE = locators.get("connect_invoice_form_page", "finance_note_field")
 
     def __init__(self, page, actions, modals):
         """`actions` / `modals` are INVOICE_LIST.actions / INVOICE_LIST.modals from
@@ -205,6 +210,30 @@ class InvoiceFormPage(BasePage):
     def pay(self):
         self._step("Pay invoice (from review page)")
         self.click_and_await_redirect(self.PAY_BUTTON)
+
+    # -- PM: Send to Finance form (read only - sending raises a real Finance ticket) --
+
+    def finance_form_present(self):
+        return self.page.locator(self.FINANCE_CONTRACTED_ENTITY).count() > 0
+
+    def finance_priority_and_note_present(self):
+        """Which of the (priority, note) fields are on the page."""
+        return (
+            self.page.locator(self.FINANCE_PRIORITY).count() > 0,
+            self.page.locator(self.FINANCE_NOTE).count() > 0,
+        )
+
+    def finance_priority_options(self):
+        return [o.strip() for o in self.page.locator(self.FINANCE_PRIORITY_OPTIONS).all_text_contents()]
+
+    def finance_selected_priority(self):
+        return (self.page.locator(self.FINANCE_PRIORITY_SELECTED).first.text_content() or "").strip()
+
+    def finance_note_value(self):
+        return self.page.locator(self.FINANCE_NOTE).first.input_value()
+
+    def finance_note_max_length(self):
+        return self.page.locator(self.FINANCE_NOTE).first.get_attribute("maxlength")
 
     def modal_message(self, modal_key):
         modal = self.page.locator(self.MODAL_BY_NAME.format(name=self.modals[modal_key])).first

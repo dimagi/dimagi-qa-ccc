@@ -896,6 +896,12 @@ connect_invoice_form_page:
   modal_certify_checkbox: ".//input[@type='checkbox']"
   modal_certify_button: ".//button[contains(normalize-space(),'Certify')]"
   field_error_text: "//*[contains(@class,'invalid-feedback') or contains(@class,'text-red') or contains(@class,'errorlist')]"
+  # Send to Finance form (InvoiceFinanceRequestForm), PM only, on a Ready to Pay invoice.
+  finance_contracted_entity_field: "id_contracted_entity"
+  finance_priority_field: "id_priority"
+  finance_priority_options: "//select[@id='id_priority']/option"
+  finance_priority_selected_option: "//select[@id='id_priority']/option[@selected]"
+  finance_note_field: "id_note"
 
 # --- Solicitations (Solicitations_01-16) ---
 # Source: commcare_connect/solicitation (views/forms/tables) + templates/solicitation/*.
