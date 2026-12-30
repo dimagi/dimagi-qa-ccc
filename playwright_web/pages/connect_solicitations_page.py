@@ -10,7 +10,7 @@ for whichever org the test logged into.
 """
 
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -116,6 +116,88 @@ class SolicitationsPage(BasePage):
             if cells.count() >= col and cells.nth(col - 1).inner_text().strip() == status:
                 titles.append(cells.first.inner_text().strip())
         return titles
+
+    # -- list filters (Connect PR #1947) ----------------------------------------------
+
+    def open_list_filtered(self, params, page_size=100):
+        """Open the list with filter query params (lists repeat, e.g. {"status": ["draft", "active"]})."""
+        query = urlencode({**params, "page_size": page_size}, doseq=True)
+        self.goto(f"{self.url()}?{query}")
+        self.page.locator(_loc("table")).first.wait_for(state="visible", timeout=self.NAV_TIMEOUT_MS)
+
+    def data_rows(self):
+        """Each data row as {header: cell text}; the single-cell empty-text row is left out."""
+        headers = self.list_headers()
+        return [
+            dict(zip(headers, [c.strip() for c in row.locator("td").all_inner_texts()]))
+            for row in self.page.locator(_loc("data_rows_pr1947")).all()
+        ]
+
+    def data_titles(self):
+        return [row["Title"] for row in self.data_rows()]
+
+    def empty_list_text(self):
+        cell = self.page.locator(_loc("empty_cell_pr1947"))
+        return " ".join(cell.first.inner_text().split()) if cell.count() else ""
+
+    def filter_field_names(self):
+        """Names of the inputs in the filter modal's form (the modal is in the DOM while closed)."""
+        return self.page.locator(_loc("filter_form_pr1947")).first.evaluate(
+            "f => [...f.elements].map(e => e.name).filter(Boolean)"
+        )
+
+    def open_filter_modal(self):
+        self._step("Open the solicitation filter modal")
+        self.click(_loc("filter_button_pr1947"))
+        self.page.locator(_loc("filter_field_by_name_pr1947").format(name="search")).first.wait_for(
+            state="visible", timeout=15000
+        )
+
+    def set_filter_search(self, text):
+        self.page.locator(_loc("filter_field_by_name_pr1947").format(name="search")).first.fill(text)
+
+    def set_filter_statuses(self, values):
+        """Pick Status values (query values, e.g. "draft") in the TomSelect multi-select."""
+        self._step(f"Status filter -> {values}")
+        select = self.page.locator(_loc("filter_field_by_name_pr1947").format(name="status")).first
+        select.wait_for(state="attached")
+        # The TomSelect bundle loads deferred, so the select may not be enhanced yet.
+        self.page.wait_for_function("s => !!s.tomselect", arg=select.element_handle())
+        select.evaluate("(s, values) => s.tomselect.setValue(values)", values)
+
+    def apply_filters(self):
+        """Apply swaps the whole list over htmx (no navigation). The old table stays visible until the
+        swap, so wait for htmx to settle the new list before anything reads it."""
+        self._step("Apply solicitation filters")
+        self.page.evaluate(
+            """id => {
+                window.__solListSettled = false;
+                document.body.addEventListener('htmx:afterSettle', function done(event) {
+                    if (event.target.id !== id) return;
+                    window.__solListSettled = true;
+                    document.body.removeEventListener('htmx:afterSettle', done);
+                });
+            }""",
+            _loc("list_container_id_pr1947"),
+        )
+        self.click_without_waiting(_loc("filter_apply_pr1947"))
+        self.page.wait_for_function("() => window.__solListSettled", timeout=self.NAV_TIMEOUT_MS)
+
+    def filter_badge_count(self):
+        badge = self.page.locator(_loc("filter_badge_pr1947"))
+        if badge.count() == 0:
+            return 0
+        text = badge.first.inner_text().strip()
+        return int(text) if text.isdigit() else 0
+
+    def clear_filters_visible(self):
+        return self.page.locator(f"{_loc('clear_filters_pr1947')} >> visible=true").count() > 0
+
+    def click_clear_filters(self):
+        self._step("Clear filters")
+        with self.page.expect_navigation(wait_until="load", timeout=self.NAV_TIMEOUT_MS):
+            self.click_without_waiting(_loc("clear_filters_pr1947"))
+        self.page.locator(_loc("table")).first.wait_for(state="visible", timeout=self.NAV_TIMEOUT_MS)
 
     def click_new_solicitation(self):
         with self.page.expect_navigation(wait_until="load", timeout=self.NAV_TIMEOUT_MS):

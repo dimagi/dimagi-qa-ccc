@@ -1,0 +1,158 @@
+connect_pr: 1947
+title: Add filters to the My solicitations list
+jira: [CCCT-2987]
+epic: CCCT-2449            # Solicitation management
+feature_plan: null        # no features/CCCT-2449.yaml kickoff plan exists
+classification: feature
+qa_plan_from_pr: |
+  QA is required (per the ticket). Run `./manage.py run_scenario solicitations --admin-email <you>` and open "My solicitations" for "Sim Solicitations PM".
+
+# Scenario A: nothing existing breaks. The impact check found no locator anchors disappearing.
+# The list keeps its table, columns, "New solicitation" button and "No solicitations yet." empty text
+# when no filter is applied, and page_size still works (it isn't a filter field, so it doesn't count
+# as one). The header gains a filter icon and a "Clear filters" link; no existing locator matches them.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: PM org admins (org_pm_admin_or_llo_directory_access_required, unchanged) behind the
+# SOLICITATIONS switch (unchanged). No migration, no API (solicitations have no list API), no mobile.
+# The marketplace's type and deadline filters were moved into shared helpers, so the marketplace
+# filters are a regression case.
+new_cases:
+  - id: TC-SOLICITATIONS-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify each My solicitations filter narrows the list and filters combine
+    steps:
+      - Log in as PM org admin
+      - Navigate to My solicitations >> click the filter icon
+      - Filter by Status = Draft, Apply; then Status = Closed and Cancelled together, Apply
+      - Filter by Type = Request for Proposals, then Expression of Interest
+      - Filter by Visibility = Public, then Private
+      - Filter by Deadline = Next 30 days, Next 3 months, Next 6 months, and a custom range
+      - Search by part of a title in a different case (e.g. "MALARIA")
+      - Combine Search with Status and Type
+    expected: |
+      - Each filter lists only matching solicitations, newest first
+      - Status accepts several values at once and lists the union
+      - Type and Visibility each split the list with no row lost or repeated
+      - Deadline presets cover only future ranges and widen in order (30 days within 3 months within 6 months); a custom range ending on a day includes deadlines at any time that day
+      - Search matches the title, ignoring case
+      - Combined filters list only rows that pass all of them
+    automation: automated
+    automation_note: >-
+      Runs read-only on whatever the PM org already has, via the query string. Exact counts are compared only
+      while the org's list fits on one 100-row page; the custom date range is not automated.
+    regression: true
+    test: playwright_web/tests/test_solicitations.py::test_solicitations_19_list_filters_narrow_the_list
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the filter modal applies filters, counts them on the icon, and Clear filters restores the full list
+    steps:
+      - Log in as PM org admin
+      - Navigate to My solicitations >> click the filter icon
+      - Check the fields in the modal
+      - Enter a title search and pick a Status, click Apply
+      - Click Clear filters
+    expected: |
+      - The modal has Search, Status (multi-select), Type, Visibility and Deadline
+      - Nothing changes until Apply; Apply reloads the list in place with the filters
+      - The filter icon shows the number of filters applied (2); "Clear filters" shows next to it
+      - Clear filters shows every solicitation of the organization, newest first; the icon count and the link are gone
+    automation: automated
+    automation_note: ""
+    regression: true
+    test: playwright_web/tests/test_solicitations.py::test_solicitations_20_filter_modal_apply_and_clear
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify an empty filtered list says why
+    steps:
+      - Log in as PM org admin
+      - Navigate to My solicitations >> search for a title no solicitation has, Apply
+      - Open the list URL with an invalid status value in the query string (e.g. ?status=bogus)
+      - Open My solicitations in a PM org with no solicitations
+    expected: |
+      - No match: "No solicitations match these filters."
+      - Invalid filter: "These filters can't be applied." followed by the reason (e.g. the invalid choice)
+      - No solicitations and no filters: "No solicitations yet."
+    automation: automated
+    automation_note: >-
+      The first two are in test_solicitations_19; the empty-org message is covered by Solicitations_01 only when the
+      org is empty.
+    regression: true
+    test: playwright_web/tests/test_solicitations.py::test_solicitations_19_list_filters_narrow_the_list
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-4
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify filtered results stay within the PM's own organization
+    steps:
+      - Have two PM orgs with solicitations whose titles share a word
+      - Log in as PM org admin of the first org >> My solicitations >> search for the shared word
+      - Repeat with every status selected and with no Visibility filter
+    expected: |
+      - Only the first org's solicitations are listed; the other org's matching titles never appear
+    automation: blocked
+    automation_note: >-
+      Needs a second PM org with a known solicitation title that the test login can't see (the suite has one PM
+      org login). Connect's unit test covers the queryset scoping.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-5
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify Status filters Scheduled and Cancelled solicitations
+    steps:
+      - Have a PM org with a scheduled (publish later) and a cancelled solicitation
+      - Log in as PM org admin >> My solicitations >> filter Status = Scheduled, then Cancelled
+    expected: |
+      - Each lists only its solicitation with the matching status badge
+    automation: blocked
+    automation_note: >-
+      Needs a Scheduled and a Cancelled solicitation in the automation PM org. test_solicitations_19 checks every
+      status present, so it covers these once they exist (cancelling and scheduling use up a solicitation).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-6
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the marketplace Type and Deadline filters still work
+    steps:
+      - Log in as any Connect user
+      - Navigate to Solicitations Marketplace >> filter by Type, then by each Deadline preset and a custom range
+    expected: |
+      - Type lists only that type; Deadline offers Next 30 days, Next 3 months, Next 6 months and Custom, and narrows the list as before
+    automation: automatable
+    automation_note: No marketplace page object yet; needs one with the filter modal and the public solicitations already on staging.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-SOLICITATIONS-NEW-7
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify filters work with pagination and row menus after filtering
+    steps:
+      - Log in as PM org admin in an org with more than 20 solicitations
+      - Navigate to My solicitations >> apply a filter that matches more than 20 >> go to page 2
+      - Change page size
+      - Open a row's menu (e.g. Cancel) on the filtered list
+    expected: |
+      - Paging and page size keep the filters applied
+      - The row menu opens its form in the modal and does not replace the list
+    automation: automatable
+    automation_note: Needs pager locators on the solicitations page object; the staging PM org already has more than 20 solicitations from earlier runs.
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - commcare_connect/solicitation/tests/test_solicitation_list.py, the PR's own Django unit tests
+  - "commcare_connect/simulation/*: the local simulation gains a cancel step and a cancelled solicitation; dev tooling only"
+  - "Gate off: the SOLICITATIONS switch and the view's access decorator are unchanged; Solicitations_02 already checks non-PM orgs and non-admin members get 404"
+  - "Invitations, create/edit steps, My reviews: untouched by the diff"

@@ -984,6 +984,18 @@ connect_solicitations_page:
   # --- Reviewer's applications list (Connect PR #1911: /a/<org>/solicitations/reviews/<solicitation>/) ---
   review_applications_hint_pr1911: "//h1[contains(@class,'title')]/following-sibling::p[contains(@class,'hint')]"
   review_applications_empty_pr1911: "(//table)[1]//tbody//td[normalize-space()='No applications yet.']"
+  # --- My solicitations filters (Connect PR #1947: SolicitationFilterSet in components/filter_modal.html) ---
+  # Data rows only: an empty list renders one single-cell row carrying the empty text.
+  data_rows_pr1947: "(//table)[1]//tbody//tr[td[2]]"
+  empty_cell_pr1947: "(//table)[1]//tbody//tr[not(td[2])]/td"
+  # Element id the filter form swaps (hx-target): the header, badge, Clear filters and table.
+  list_container_id_pr1947: "solicitation-list"
+  filter_button_pr1947: "//button[.//i[contains(@class,'fa-sliders')]]"
+  filter_badge_pr1947: "//button[.//i[contains(@class,'fa-sliders')]]//span[normalize-space()!='']"
+  filter_form_pr1947: "//form[@id='solicitationFilterForm']"
+  filter_field_by_name_pr1947: "//form[@id='solicitationFilterForm']//*[@name='{name}']"
+  filter_apply_pr1947: "//button[@type='submit'][@form='solicitationFilterForm' or ancestor::form[@id='solicitationFilterForm']]"
+  clear_filters_pr1947: "//a[normalize-space()='Clear filters']"
 
 # --- LLO Directory (LLODir_01-28) ---
 # Source: commcare_connect/organization (views/forms/filters/tables) + templates/organization/directory/*.
