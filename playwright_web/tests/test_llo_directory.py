@@ -4,7 +4,7 @@ gap cases LLODir_14-28 added to it from reading commcare_connect/organization).
 The directory (Admin > LLO Directory, /organizations/) lists every Connect organization and
 its contacts for users holding the LLO Directory permission. Add/edit forms open in a modal.
 LLODir_29-33 cover the Solicitations tab (Connect PR #1812), staging only while the
-SOLICITATIONS switch is off on prod.
+SOLICITATIONS switch is off on prod. LLODir_34-37 cover the Organizations export (Connect PR #1968).
 
 Staging and prod differ: prod matches the sheet, staging is ahead (extra Countries / Regions
 / Test columns, checkbox filters), so column and filter checks are subset / control-type
@@ -30,6 +30,7 @@ import io
 import re
 from urllib.parse import quote, quote_plus, unquote, urlsplit
 
+import openpyxl
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -862,3 +863,138 @@ def test_llodir_33_directory_access_to_pm_org_solicitations(ctx, dp, data, confi
     non_pm = test_data.get("SOLICITATIONS")["non_pm_org_slug"]
     status = dp.status_of(f"{dp.host()}/a/{non_pm}/solicitations/")
     assert status == 404, f"A non-program-manager org's solicitations must be 404, got {status}"
+
+
+# -- LLO Directory - Organizations export (Connect PR #1968, CCCT-3250) ---------------------------
+# Exports read the directory only. They run on staging, like the contacts export: prod's hold real data.
+
+
+def _export_table(download):
+    """(headers, [{header: text}]) from a CSV or Excel export."""
+    if download.suggested_filename.endswith(".xlsx"):
+        with open(download.path(), "rb") as f:
+            sheet = openpyxl.load_workbook(io.BytesIO(f.read())).active
+        table = [["" if v is None else str(v) for v in row] for row in sheet.iter_rows(values_only=True)]
+    else:
+        with open(download.path(), encoding="utf-8-sig", newline="") as f:
+            table = list(csv.reader(f))
+    return table[0], [dict(zip(table[0], row)) for row in table[1:]]
+
+
+def _as_listed(name):
+    """An exported name as the listing shows it: single spaces, without the quote that disarms formulas."""
+    return " ".join(re.sub(r"^'(?=[=+\-@])", "", name).split())
+
+
+@pytest.mark.pending_prod(pr=1968)
+def test_llodir_34_export_organizations_follows_filters(ctx, dp, data, staging):
+    """CCCT-3250: the Organizations tab exports every page of the filtered listing as CSV and Excel,
+    with all the profile columns; test organizations stay out by default and no match exports only the headers."""
+    export = data["organization_export_pr1968"]
+    dp.open_organizations()
+    total, listed, sample = dp.result_count(), set(dp.column("Name")), dp.first_row_name()
+    download = dp.export_organizations("CSV")
+    assert re.fullmatch(rf"{export['filename_prefix']}\d{{4}}-\d{{2}}-\d{{2}}\.csv", download.suggested_filename), \
+        download.suggested_filename
+    headers, rows = _export_table(download)
+    assert headers == export["columns"], f"Unexpected export columns: {headers}"
+    assert len(rows) == total, f"The export must hold all {total} listed organizations, not one page: {len(rows)}"
+    missing = listed - {_as_listed(r["Name"]) for r in rows}
+    assert not missing, f"Listed organizations missing from the export: {missing}"
+    assert {r["Test Organization?"] for r in rows} == {"No"}, "Test organizations must stay out by default"
+
+    query = f"?search={quote_plus(sample)}&page_size=100"
+    for fmt, extension in (("CSV", ".csv"), ("Excel", ".xlsx")):
+        # After an export the button is replaced by "Download Export", so reopen the filtered list.
+        dp.open_organizations(query)
+        count, names = dp.result_count(), set(dp.column("Name"))
+        download = dp.export_organizations(fmt)
+        assert download.suggested_filename.startswith(export["filename_prefix"])
+        assert download.suggested_filename.endswith(extension), download.suggested_filename
+        assert "search=" in dp.page.url and dp.result_count() == count, "Exporting must keep the listing's filters"
+        headers, rows = _export_table(download)
+        assert headers == export["columns"], f"Unexpected {fmt} columns: {headers}"
+        assert len(rows) == count, f"{fmt} export must hold the {count} matching organizations: {len(rows)}"
+        assert names <= {_as_listed(r["Name"]) for r in rows}, f"{fmt} export must match the search"
+
+    dp.open_organizations()
+    dp.set_filter_multiselect("status", [export["status_filter"]])
+    dp.apply_filters()
+    if not dp.has_text(data["messages"]["no_orgs"], timeout=2000):
+        count = dp.result_count()
+        _, rows = _export_table(dp.export_organizations("CSV"))
+        assert len(rows) == count and {r["Status"] for r in rows} == {export["status_filter"]}, \
+            "Export must follow the Status filter"
+
+    dp.open_organizations(f"?search={export['no_match_search']}")
+    headers, rows = _export_table(dp.export_organizations("CSV"))
+    assert headers == export["columns"] and not rows, "An empty listing must export only the headers"
+
+
+@pytest.mark.pending_prod(pr=1968)
+@pytest.mark.consumes_seed_data
+def test_llodir_35_export_organization_values(ctx, dp, data, staging):
+    """CCCT-3250: the export carries every profile value of an organization, and formula-looking text
+    stays text. Leaves the organization behind (the directory has no delete)."""
+    export = data["organization_export_pr1968"]
+    name, short_name = export["formula_name"].format(stamp=STAMP), _short("exp")
+    emails = [_email("exp1"), _email("exp2")]
+    dp.create_org(name, short_name, data["country"], data["sector_index"], data["regions"],
+                  contact_emails="\n".join(emails), eoi_links=data["eoi_links"], latest_msa_link=data["msa_link"],
+                  latest_work_order_link=data["work_order_link"], notes=export["formula_notes"], **export["fields"])
+    dp.open_organizations(f"?search={quote_plus(name)}")
+    _, rows = _export_table(dp.export_organizations("CSV"))
+    mine = [r for r in rows if _as_listed(r["Name"]) == name]
+    assert len(mine) == 1, f"Expected one exported row for {name}: {[r['Name'] for r in rows]}"
+    row = mine[0]
+    for column in export["formula_columns"]:
+        assert row[column] and not row[column].startswith(("=", "+", "-", "@")), \
+            f"{column} must not start with a formula character: {row[column]!r}"
+    expected = {**export["exported_fields"], "Short Name": short_name, "Countries of Operation": data["country"],
+                "Regions / States of Operation": data["regions"], "Latest MSA Link": data["msa_link"],
+                "Latest Work Order Link": data["work_order_link"]}
+    wrong = {c: (row[c], value) for c, value in expected.items() if row[c] != value}
+    assert not wrong, f"Exported values differ (exported, expected): {wrong}"
+    assert row["Primary Sector(s)"], "Primary sector missing from the export"
+    for column, entries in (("Email Addresses", emails), ("EOI Links", data["eoi_links"].split("\n"))):
+        assert all(entry in row[column] for entry in entries), f"{column} must hold every entry: {row[column]!r}"
+
+
+@pytest.mark.pending_prod(pr=1968)
+def test_llodir_36_organization_export_endpoints(ctx, dp, data, browser):
+    """CCCT-3250: starting an export is POST only and refuses unknown formats; an unknown export has no
+    download; logged-out visitors get 403 on the export URLs. No export is started."""
+    dp.open_organizations()
+    assert dp.status_of(dp.url("export/")) == 405, "GET on the export URL must be refused"
+    assert dp.status_of(dp.url("export/"), "POST", {"format": data["unsupported_export_format"]}) == 400, \
+        "Unsupported format must be 400"
+    ghost = "00000000-0000-0000-0000-000000000000"
+    assert dp.status_of(dp.url(f"exports/{ghost}/download/")) == 404, "An unknown export must have no download"
+    urls = [dp.url(path) for path in ("export/", f"exports/{ghost}/", f"exports/{ghost}/download/")]
+    anon = browser.new_context(ignore_https_errors=True)
+    try:
+        page = anon.new_page()
+        for url in urls:
+            response = page.goto(url)
+            assert response.status == 403, f"{url} returned {response.status} for a logged-out visitor"
+    finally:
+        anon.close()
+
+
+@pytest.mark.pending_prod(pr=1968)
+def test_llodir_37_contact_export_unchanged(ctx, dp, data, staging):
+    """CCCT-3250: the contacts export, now sharing its code with the organizations one, still follows the
+    search and keeps its file name and columns. Uses an existing contact, so unlike LLODir_13 it creates nothing."""
+    dp.open_contacts()
+    if dp.has_text(data["messages"]["no_contacts"], timeout=1500):
+        skip_needs_data("This environment's directory has no contacts to export")
+    name_col = dp.header_matching("Name")
+    _focus(dp, dp.column(name_col)[0])
+    count, names = dp.result_count(), set(dp.column(name_col))
+    download = dp.export("CSV")
+    assert download.suggested_filename.startswith(data["csv_filename_prefix"]), download.suggested_filename
+    headers, rows = _export_table(download)
+    missing = [c for c in data["contact_csv_columns"] if c not in headers]
+    assert not missing, f"Missing contact columns {missing}; present {headers}"
+    assert len(rows) == count and names <= {_as_listed(r["Contact Name"]) for r in rows}, \
+        "Contacts export must match the filtered listing"

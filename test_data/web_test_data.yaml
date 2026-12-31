@@ -987,6 +987,37 @@ LLO_DIRECTORY:
   new_solicitation_hint_pr1812: "Pick the program manager organization posting it."
   solicitation_create_path_pr1812: "/solicitations/new/"
   solicitation_offsite_next_pr1812: "https://example.com/"
+  # Organizations export (Connect PR #1968)
+  organization_export_pr1968:
+    filename_prefix: "organizations_"
+    columns: ["Name", "Short Name", "Status", "Countries of Operation", "Regions / States of Operation",
+              "Primary Sector(s)", "Year of Establishment", "Has Used Connect", "Org Team Size",
+              "No. of FLWs Managed", "Website", "Office Address", "Email Addresses", "EOI Links",
+              "Latest MSA Link", "Latest Work Order Link", "Organization Notes", "Test Organization?"]
+    status_filter: "Active"
+    no_match_search: "zzzz-no-such-organization"
+    formula_name: "=SUM(1+1) é {stamp}"
+    formula_notes: "@automated"
+    formula_columns: ["Name", "Organization Notes"]
+    # Form field -> value for the organization the export is checked against
+    fields:
+      status: "Active"
+      year_of_establishment: "2001"
+      has_used_connect: "Yes"
+      team_size: "11-50"
+      flws_managed: "25"
+      website: "https://example.com/org"
+      office_address: "1 Main Road"
+    # Export column -> the text those fields must export as
+    exported_fields:
+      Status: "Active"
+      Year of Establishment: "2001"
+      Has Used Connect: "Yes"
+      Org Team Size: "11-50"
+      No. of FLWs Managed: "25"
+      Website: "https://example.com/org"
+      Office Address: "1 Main Road"
+      Test Organization?: "No"
 
 LANDING:
   # Fixture opportunities for test_connect_landing.py (Connect landing page and

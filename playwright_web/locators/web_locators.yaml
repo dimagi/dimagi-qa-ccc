@@ -1016,6 +1016,9 @@ connect_llo_directory_page:
   export_format: id_format
   export_submit: "//form[contains(@action,'/contacts/export/')]//button[normalize-space()='Export']"
   export_download_link: "//a[normalize-space()='Download Export']"
+  # Organizations tab export (Connect PR #1968)
+  export_open_button_organizations_pr1968: "//button[@aria-label='Export organizations']"
+  export_submit_organizations_pr1968: "//form[contains(@action,'/organizations/export/')]//button[normalize-space()='Export']"
   modal: "//div[@role='dialog']"
   modal_close_x: "//div[@role='dialog']//button[@aria-label='Close dialog']"
   modal_cancel: "//div[@role='dialog']//button[normalize-space()='Cancel']"
