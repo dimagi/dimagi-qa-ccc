@@ -4,7 +4,7 @@ gap cases LLODir_14-28 added to it from reading commcare_connect/organization).
 The directory (Admin > LLO Directory, /organizations/) lists every Connect organization and
 its contacts for users holding the LLO Directory permission. Add/edit forms open in a modal.
 LLODir_29-33 cover the Solicitations tab (Connect PR #1812), staging only while the
-SOLICITATIONS switch is off on prod.
+SOLICITATIONS switch is off on prod. LLODir_34-36 cover the form and toggle fixes (Connect PR #1967).
 
 Staging and prod differ: prod matches the sheet, staging is ahead (extra Countries / Regions
 / Test columns, checkbox filters), so column and filter checks are subset / control-type
@@ -186,6 +186,7 @@ def test_llodir_04_add_organization(ctx, dp, data, staging):
     dp.close_modal("cancel")
 
 
+@pytest.mark.replaced_by_pr(1967)
 @pytest.mark.consumes_seed_data
 def test_llodir_05_organization_validation(ctx, dp, data, staging):
     """LLODir_05: required fields, duplicate name (any case), invalid email / URL entries."""
@@ -206,6 +207,36 @@ def test_llodir_05_organization_validation(ctx, dp, data, staging):
     dp.fill_modal(name=base.swapcase(), short_name=_short("dup"), regions=data["regions"])
     dp._set_select("countries", [data["country"]])
     dp.select_by_index("primary_sectors", data["sector_index"])
+    dp.modal_save()
+    assert dp.has_text(data["messages"]["dup_name"]), "Duplicate name (different case) must be rejected"
+
+    dp.fill_modal(name=_name(data, "bad-values"), contact_emails="not-an-email\nok@example.com",
+                  eoi_links="not a url", latest_msa_link="nope", latest_work_order_link="nope")
+    dp.modal_save(server_validated=True)
+    text = dp.modal_error_text()
+    for expected in (_msg(data, "invalid_emails", entries="not-an-email"), _msg(data, "invalid_urls", entries="not a url"),
+                     data["messages"]["valid_url"]):
+        assert expected in text, f"Missing '{expected}'"
+
+
+@pytest.mark.pending_prod(pr=1967)
+@pytest.mark.consumes_seed_data
+def test_llodir_05_organization_validation_pr1967(ctx, dp, data, staging):
+    """LLODir_05: only the name is required; duplicate name (any case), invalid email / URL entries."""
+    base = _base_org(ctx, dp, data)
+    dp.open_organizations()
+    dp.open_add_org()
+    dp.modal_save()
+    invalid = set(dp.modal_invalid_fields())
+    assert "name" in invalid, f"name must be required (browser flags: {sorted(invalid)})"
+    still_required = invalid & set(data["org_optional_fields_pr1967"])
+    assert not still_required, f"Only the name is required, but the browser also flags {sorted(still_required)}"
+    dp.modal_save(server_validated=True)
+    assert dp.has_text(data["messages"]["required"], timeout=10000), "Server must flag the missing name"
+
+    dp.close_modal("cancel")
+    dp.open_add_org()
+    dp.fill_modal(name=base.swapcase())
     dp.modal_save()
     assert dp.has_text(data["messages"]["dup_name"]), "Duplicate name (different case) must be rejected"
 
@@ -862,3 +893,70 @@ def test_llodir_33_directory_access_to_pm_org_solicitations(ctx, dp, data, confi
     non_pm = test_data.get("SOLICITATIONS")["non_pm_org_slug"]
     status = dp.status_of(f"{dp.host()}/a/{non_pm}/solicitations/")
     assert status == 404, f"A non-program-manager org's solicitations must be 404, got {status}"
+
+
+# -- LLO Directory - form and toggle fixes (Connect PR #1967, CCCT-3250) -------------------------
+
+
+@pytest.mark.pending_prod(pr=1967)
+def test_llodir_34_test_organization_toggle_label(ctx, dp, data, config):
+    """CCCT-3250: the toggle reads "Test Organization" on every tab. Read-only; the Solicitations
+    tab is checked on staging only (its switch is off on prod)."""
+    label = data["test_toggle_label_pr1967"]
+    dp.open_organizations()
+    assert dp.filter_label("test") == label, "Organizations tab toggle label"
+    dp.open_contacts()
+    assert dp.filter_label("organization_test") == label, "Contacts tab toggle label"
+    if config.env != "prod":
+        dp.open_solicitations()
+        assert dp.filter_label("organization_test") == label, "Solicitations tab toggle label"
+
+
+@pytest.mark.pending_prod(pr=1967)
+@pytest.mark.consumes_seed_data
+def test_llodir_35_name_only_organization_and_multiline_address(ctx, dp, data, staging):
+    """CCCT-3250: an organization saves with only a name, the added message points to the filters, and
+    a multi-line office address survives an edit. The directory has no delete, so the organization stays."""
+    name = _name(data, "name-only")
+    hint = data["messages"]["added_hint_pr1967"]
+    dp.open_organizations()
+    dp.open_add_org()
+    dp.fill_modal(name=name)
+    dp.modal_save()
+    dp.wait_modal_closed()
+    assert dp.has_text(f"{_msg(data, 'org_added', name=name)} {hint}"), "Added message must point to the filters"
+    assert dp.has_row(name), "The name-only organization must be listed"
+
+    address = data["office_address_pr1967"]
+    dp.open_edit(name)
+    dp.fill_modal(office_address=address)
+    dp.modal_save()
+    dp.wait_modal_closed()
+    assert dp.has_text(_msg(data, "org_updated", name=name)), "Editing with only a name and address must save"
+    assert not dp.has_text(hint, timeout=2000), "The filters hint is for added records only"
+    dp.open_edit(name)
+    assert dp.modal_value("office_address") == address, "Office address must keep its line breaks"
+    dp.close_modal("cancel")
+
+
+@pytest.mark.pending_prod(pr=1967)
+@pytest.mark.consumes_seed_data
+def test_llodir_36_records_hidden_by_test_organization_toggle(ctx, dp, data, staging):
+    """CCCT-3250: with Test Organization off, a new test organization and its contact are not listed and the
+    message points to the filters; turning the toggle on lists them. No delete exists, so both records stay."""
+    hint = data["messages"]["added_hint_pr1967"]
+    org = _make_org(dp, data, "test-org", is_test="Yes")
+    assert dp.has_text(f"{_msg(data, 'org_added', name=org)} {hint}"), "Organization message must point to the filters"
+    dp.open_organizations(f"?search={quote_plus(org)}")
+    assert not dp.has_row(org), "A test organization must be hidden while the toggle is off"
+    dp.set_filter_toggle("test", True)
+    dp.apply_filters()
+    assert dp.has_row(org), "Test Organization on must list the test organization"
+
+    contact = _make_contact(dp, data, org, "test-org")
+    assert dp.has_text(f"{_msg(data, 'contact_added', name=contact)} {hint}"), "Contact message must point to the filters"
+    _focus(dp, contact)
+    assert not dp.has_row(contact), "A test organization's contact must be hidden while the toggle is off"
+    dp.set_filter_toggle("organization_test", True)
+    dp.apply_filters()
+    assert dp.has_row(contact), "Test Organization on must list the contact"

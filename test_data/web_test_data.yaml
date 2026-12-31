@@ -972,6 +972,11 @@ LLO_DIRECTORY:
     email_taken: "This email already belongs to {owner}"
     email_taken_archived_marker: "(archived)"
     archive_dialog: "Archive {name}"
+    added_hint_pr1967: "Don't see it in the list? Check the filters and toggles."
+  # Directory form and toggle fixes (Connect PR #1967)
+  org_optional_fields_pr1967: ["short_name", "countries", "regions", "primary_sectors"]
+  office_address_pr1967: "12 Example Street\nFloor 3\nNew Delhi 110001"
+  test_toggle_label_pr1967: "Test Organization"
   # Solicitations tab (Connect PR #1812, staging only while SOLICITATIONS is off on prod)
   solicitation_columns_pr1812: ["Organization", "Program", "Title", "Type", "Status", "Public",
                                 "Expected Start Date", "Expected End Date", "Application Deadline", "Actions"]

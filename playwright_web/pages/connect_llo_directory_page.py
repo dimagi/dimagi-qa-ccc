@@ -224,6 +224,12 @@ class LLODirectoryPage(BasePage):
         elif element.is_checked() != on:
             element.set_checked(on)
 
+    def filter_label(self, field):
+        """Label text of a filter control, read from the <label> the browser ties to it."""
+        return self.page.locator(f"#id_{field}").first.evaluate(
+            "e => [...(e.labels || [])].map(l => l.textContent).join(' ').replace(/\\s+/g, ' ').trim()"
+        )
+
     def filter_toggle_kind(self, field):
         return self.page.locator(f"#id_{field}").first.evaluate("e => e.tagName + ':' + (e.type || '')")
 
