@@ -987,6 +987,22 @@ LLO_DIRECTORY:
   new_solicitation_hint_pr1812: "Pick the program manager organization posting it."
   solicitation_create_path_pr1812: "/solicitations/new/"
   solicitation_offsite_next_pr1812: "https://example.com/"
+  # Programs / Opportunities lists on the Edit Organization screen (Connect PR #1970)
+  associations_pr1970:
+    programs_title: "Programs"
+    opportunities_title: "Opportunities"
+    program_roles: ["Program Manager", "Funder", "Implementer", "Watcher"]
+    application_statuses: ["Invited", "Applied", "Accepted", "Rejected", "Declined"]
+    opportunity_roles: ["Implementer", "Supervising organization"]
+    opportunity_statuses: ["Active", "Ended", "Inactive"]
+    manager_role: "Program Manager"
+    implementer_role: "Implementer"
+    accepted_status: "Accepted"
+    collapsed_rows: 5
+    show_all: "Show all ({count})"
+    show_fewer: "Show fewer"
+    no_programs: "Not part of any program."
+    no_opportunities: "Hasn't run or supervised any opportunity."
 
 LANDING:
   # Fixture opportunities for test_connect_landing.py (Connect landing page and

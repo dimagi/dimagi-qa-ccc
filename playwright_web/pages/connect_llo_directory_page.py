@@ -8,7 +8,7 @@ filters), so the page object reads headers and control types rather than assumin
 """
 
 import re
-from urllib.parse import urlsplit
+from urllib.parse import quote_plus, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -479,6 +479,73 @@ class LLODirectoryPage(BasePage):
             self.page.locator(_vis("modal")).first.wait_for(state="hidden", timeout=5000)
         except PlaywrightTimeoutError:
             pass
+
+    # -- programs / opportunities on the edit screen (Connect PR #1970) ---------------------------
+
+    def open_edit_by_org_name(self, name):
+        """Find an organization by name (any case), open its edit form and return the listed name.
+        Test organizations are hidden by default, so they are searched second."""
+        for test_orgs in (False, True):
+            self.open_organizations(f"?search={quote_plus(name)}&page_size=100")
+            if test_orgs:
+                toggle = self.page.locator(_loc("filter_test_orgs_pr1970")).first
+                if toggle.count() == 0:
+                    break
+                self.set_filter_toggle(toggle.get_attribute("id").removeprefix("id_"), True)
+                self.apply_filters()
+            listed = next((n for n in self.column("Name") if n.lower() == name.lower()), None)
+            if listed:
+                self.open_edit(listed)
+                return listed
+        raise AssertionError(f"Organization '{name}' is not in the LLO Directory listing")
+
+    def association_section(self, title):
+        return self.page.locator(_loc("association_section_pr1970").format(title=title))
+
+    def associations(self, title):
+        """Every row of the Programs / Opportunities list, collapsed ones included:
+        [{name, roles, status, href}], with None for no status or no link."""
+        section = self.association_section(title)
+        section.wait_for(state="visible", timeout=15000)
+        out = []
+        for row in section.locator(_loc("association_rows_pr1970")).all():
+            link = row.locator(_loc("association_link_pr1970"))
+            status = row.locator(_loc("association_status_pr1970"))
+            out.append({
+                "name": " ".join(row.locator(_loc("association_name_pr1970")).text_content().split()),
+                "roles": row.locator(_loc("association_roles_pr1970")).text_content().strip().split(", "),
+                "status": status.text_content().strip() if status.count() else None,
+                "href": link.get_attribute("href") if link.count() else None,
+            })
+        return out
+
+    def association_visible_count(self, title):
+        rows = self.association_section(title).locator(_loc("association_rows_pr1970"))
+        return rows.locator("visible=true").count()
+
+    def association_toggle_text(self, title):
+        """Text of the list's 'Show all (N)' / 'Show fewer' button, or None when it has none."""
+        button = self.association_section(title).locator(_loc("association_toggle_pr1970"))
+        return " ".join(button.inner_text().split()) if button.count() else None
+
+    def toggle_associations(self, title):
+        """Click 'Show all (N)' / 'Show fewer' and wait for its text to change."""
+        before = self.association_toggle_text(title)
+        self._step(f"{title}: {before}")
+        button = self.association_section(title).locator(_loc("association_toggle_pr1970"))
+        button.click()
+        button.get_by_text(before, exact=True).wait_for(state="hidden", timeout=5000)
+
+    def open_association(self, title, href):
+        """Click a list link and return the HTTP status of the page it opens."""
+        section = self.association_section(title)
+        link = section.locator(_loc("association_link_by_href_pr1970").format(href=href)).first
+        if not link.is_visible():
+            self.toggle_associations(title)
+        self._step(f"open {title} link {href}")
+        with self.page.expect_navigation(wait_until="load", timeout=self.NAV_TIMEOUT_MS) as navigation:
+            link.click()
+        return navigation.value.status
 
     # -- export --------------------------------------------------------------------------
 

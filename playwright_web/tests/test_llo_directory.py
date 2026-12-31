@@ -4,7 +4,8 @@ gap cases LLODir_14-28 added to it from reading commcare_connect/organization).
 The directory (Admin > LLO Directory, /organizations/) lists every Connect organization and
 its contacts for users holding the LLO Directory permission. Add/edit forms open in a modal.
 LLODir_29-33 cover the Solicitations tab (Connect PR #1812), staging only while the
-SOLICITATIONS switch is off on prod.
+SOLICITATIONS switch is off on prod. LLODir_34-39 cover the Programs and Opportunities lists
+on the Edit Organization screen (Connect PR #1970).
 
 Staging and prod differ: prod matches the sheet, staging is ahead (extra Countries / Regions
 / Test columns, checkbox filters), so column and filter checks are subset / control-type
@@ -862,3 +863,135 @@ def test_llodir_33_directory_access_to_pm_org_solicitations(ctx, dp, data, confi
     non_pm = test_data.get("SOLICITATIONS")["non_pm_org_slug"]
     status = dp.status_of(f"{dp.host()}/a/{non_pm}/solicitations/")
     assert status == 404, f"A non-program-manager org's solicitations must be 404, got {status}"
+
+
+# -- LLO Directory - an organization's programs and opportunities (Connect PR #1970, CCCT-3250) ------
+# Read-only except LLODir_39, which creates an empty organization.
+
+
+@pytest.mark.pending_prod(pr=1970)
+def test_llodir_34_edit_lists_programs_and_opportunities(ctx, dp, data, test_data):
+    """CCCT-3250: the edit screen lists the organization's programs (role, application status) and
+    opportunities (role, status). The PM org manages programs; the NM org implements them (Accepted)
+    and runs opportunities."""
+    expected = data["associations_pr1970"]
+    manager, implementer = expected["manager_role"], expected["implementer_role"]
+    listed = {}
+    for org in (PM_ORG, test_data.get("OLP_1")["network_manager"]):
+        dp.open_edit_by_org_name(org)
+        programs = dp.associations(expected["programs_title"])
+        opportunities = dp.associations(expected["opportunities_title"])
+        for row in programs:
+            assert row["name"] and set(row["roles"]) <= set(expected["program_roles"]), f"{org}: bad program row {row}"
+            if implementer in row["roles"]:
+                assert row["status"] in expected["application_statuses"], f"{org}: implementer needs a status {row}"
+            else:
+                assert row["status"] is None, f"{org}: only an implementer has an application status {row}"
+        for row in opportunities:
+            assert row["name"] and set(row["roles"]) <= set(expected["opportunity_roles"]), f"{org}: bad row {row}"
+            assert row["status"] in expected["opportunity_statuses"], f"{org}: bad opportunity status {row}"
+        for rows in (programs, opportunities):
+            hrefs = [r["href"] for r in rows if r["href"]]
+            assert len(hrefs) == len(set(hrefs)), f"{org}: each program / opportunity must be listed once"
+        listed[org] = (programs, opportunities)
+
+    pm_programs, _ = listed[PM_ORG]
+    assert any(manager in r["roles"] for r in pm_programs), f"{PM_ORG} must be listed as {manager}"
+    nm_programs, nm_opportunities = listed[test_data.get("OLP_1")["network_manager"]]
+    assert any(implementer in r["roles"] and r["status"] == expected["accepted_status"] for r in nm_programs), \
+        "The NM org must be an Accepted implementer"
+    assert any(implementer in r["roles"] for r in nm_opportunities), "The NM org must be listed as running opportunities"
+
+
+@pytest.mark.pending_prod(pr=1970)
+def test_llodir_35_show_all_and_show_fewer(ctx, dp, data, test_data):
+    """CCCT-3250: each list shows the 5 newest; "Show all (N)" expands it in place, "Show fewer"
+    collapses it, and the other list doesn't move. 5 rows or fewer have no button."""
+    expected = data["associations_pr1970"]
+    limit = expected["collapsed_rows"]
+    titles = (expected["programs_title"], expected["opportunities_title"])
+    dp.open_edit_by_org_name(test_data.get("OLP_1")["network_manager"])
+    totals = {title: len(dp.associations(title)) for title in titles}
+    for title in titles:
+        assert dp.association_visible_count(title) == min(totals[title], limit), f"{title}: only the newest {limit} show"
+        if totals[title] <= limit:
+            assert dp.association_toggle_text(title) is None, f"{title}: no button for {limit} rows or fewer"
+    long_lists = [title for title in titles if totals[title] > limit]
+    if not long_lists:
+        skip_needs_data(f"The NM org has no list longer than {limit} on this environment: {totals}")
+    for title in long_lists:
+        other = next(t for t in titles if t != title)
+        show_all = expected["show_all"].format(count=totals[title])
+        assert dp.association_toggle_text(title) == show_all
+        dp.toggle_associations(title)
+        assert dp.association_visible_count(title) == totals[title], f"{title}: Show all must list every row"
+        assert dp.association_toggle_text(title) == expected["show_fewer"]
+        assert dp.association_visible_count(other) == min(totals[other], limit), f"{other} must stay collapsed"
+        dp.toggle_associations(title)
+        assert dp.association_visible_count(title) == limit and dp.association_toggle_text(title) == show_all
+
+
+@pytest.mark.pending_prod(pr=1970)
+def test_llodir_36_links_open_the_pages(ctx, dp, data, test_data):
+    """CCCT-3250: names link to pages the viewer can open. The QA login is an admin of the PM org, so
+    every program it manages is linked; a program link and an opportunity link both open."""
+    expected = data["associations_pr1970"]
+    programs_title, opportunities_title = expected["programs_title"], expected["opportunities_title"]
+    dp.open_edit_by_org_name(PM_ORG)
+    managed = [r for r in dp.associations(programs_title) if expected["manager_role"] in r["roles"]]
+    assert managed, f"{PM_ORG} must manage at least one program"
+    unlinked = [r["name"] for r in managed if not r["href"]]
+    assert not unlinked, f"A PM org admin can open every program it manages, but these aren't linked: {unlinked[:5]}"
+    assert dp.open_association(programs_title, managed[0]["href"]) == 200
+    assert urlsplit(dp.page.url).path == managed[0]["href"], f"Program link landed on {dp.page.url}"
+
+    dp.open_edit_by_org_name(test_data.get("OLP_1")["network_manager"])
+    linked = [r for r in dp.associations(opportunities_title) if r["href"]]
+    assert linked, "The QA login belongs to the NM org, so its opportunities must be linked"
+    assert dp.open_association(opportunities_title, linked[0]["href"]) == 200
+    assert urlsplit(dp.page.url).path == linked[0]["href"], f"Opportunity link landed on {dp.page.url}"
+    assert dp.has_text(linked[0]["name"]), "The opportunity's own page must open"
+
+
+@pytest.mark.pending_prod(pr=1970)
+def test_llodir_37_add_forms_have_no_lists(ctx, dp, data):
+    """CCCT-3250: Add Organization and Add Contact share the edit form's template but show no
+    Programs / Opportunities lists."""
+    expected = data["associations_pr1970"]
+    for open_listing, open_form in ((dp.open_organizations, dp.open_add_org), (dp.open_contacts, dp.open_add_contact)):
+        open_listing()
+        open_form()
+        for title in (expected["programs_title"], expected["opportunities_title"]):
+            assert dp.association_section(title).count() == 0, f"{open_form.__name__} must not list {title}"
+
+
+@pytest.mark.pending_prod(pr=1970)
+def test_llodir_38_refused_save_keeps_one_copy_of_the_lists(ctx, dp, data, staging):
+    """CCCT-3250: a save the server refuses (blank name) shows the error with each list still there,
+    once. Nothing is saved."""
+    expected = data["associations_pr1970"]
+    titles = (expected["programs_title"], expected["opportunities_title"])
+    name = dp.open_edit_by_org_name(PM_ORG)
+    before = {title: dp.associations(title) for title in titles}
+    dp.fill_modal(name="")
+    dp.modal_save(server_validated=True)
+    assert dp.has_text(data["messages"]["required"], timeout=10000), "A blank name must be refused"
+    for title in titles:
+        assert dp.association_section(title).count() == 1, f"{title} must show exactly once after a refused save"
+        assert dp.associations(title) == before[title], f"{title} must be unchanged after a refused save"
+    dp.close_modal("cancel")
+    assert dp.has_row(name), "The refused save must not rename the organization"
+
+
+@pytest.mark.pending_prod(pr=1970)
+@pytest.mark.consumes_seed_data
+def test_llodir_39_organization_without_programs(ctx, dp, data, staging):
+    """CCCT-3250: an organization with no programs or opportunities shows a message in each list.
+    Creates the shared base organization (the directory has no delete)."""
+    expected = data["associations_pr1970"]
+    dp.open_edit_by_org_name(_base_org(ctx, dp, data))
+    for title, message in ((expected["programs_title"], expected["no_programs"]),
+                           (expected["opportunities_title"], expected["no_opportunities"])):
+        assert dp.associations(title) == [], f"A new organization must have no {title}"
+        assert message in dp.association_section(title).inner_text(), f"{title} empty message missing"
+        assert dp.association_toggle_text(title) is None

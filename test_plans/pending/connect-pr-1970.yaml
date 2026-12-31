@@ -1,0 +1,200 @@
+connect_pr: 1970
+title: List an organization's programs and opportunities in the LLO Directory
+jira: [CCCT-3250]
+epic: CCCT-2725            # User-facing view of LLO Directory in product
+feature_plan: null        # no features/CCCT-2725.yaml kickoff plan exists
+classification: feature
+qa_plan_from_pr: |
+  - Open an organization that manages, funds, applied to and watches programs, and runs and supervises opportunities. Check the roles and statuses.
+  - Click links as a staff user with all-org access and as a member of a managing organization; check names aren't linked for a user without access.
+  - Check "Show all" / "Show fewer" with more than 5 programs.
+
+# Scenario A: no existing script breaks. The impact check found no locator anchors disappearing, and the
+# lists are added below the form without changing its fields, buttons, messages or URLs, so
+# test_llo_directory LLODir_01-33 keep their steps.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: users with the LLO Directory permission; no flag or switch. Entry point: the Edit Organization
+# screen only (no API, mobile or Celery change). No migration.
+# Neither master plan has an LLO Directory tab, so cases are filed under Programs List page and
+# Opportunity List page.
+new_cases:
+  - id: TC-LLODIR-NEW-1
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify the LLO Directory edit screen lists an organization's programs and opportunities with its role and status
+    steps:
+      - Log in as a user with LLO Directory access
+      - Navigate to Admin >> LLO Directory >> Organizations, click Edit on a PM org that manages programs and scroll below the form
+      - Do the same for an NM org that was accepted to a program and runs an opportunity in it
+    expected: |
+      - "Programs" and "Opportunities" lists show below the form, read-only
+      - The PM org's own programs show the role Program Manager and no status
+      - The NM org's program shows the role Implementer and the status Accepted
+      - The NM org's opportunities show the role Implementer and a status of Active, Ended or Inactive
+      - Each program and opportunity is listed once
+    automation: automated
+    automation_note: Read-only; uses the PM and NM orgs the suites already share.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_34_edit_lists_programs_and_opportunities
+    status: ""
+  - id: TC-LLODIR-NEW-2
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify Show all and Show fewer on the edit screen's Programs and Opportunities lists
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations and click Edit on an organization with more than 5 programs
+      - Click "Show all (N)" under Programs
+      - Click "Show fewer"
+      - Repeat for Opportunities, then open an organization with 5 or fewer
+    expected: |
+      - Only the 5 newest rows show at first, newest first
+      - "Show all (N)" gives the total and expands the list in place; the other list doesn't change
+      - "Show fewer" returns to 5 rows
+      - A list of 5 or fewer has no button
+    automation: automated
+    automation_note: Newest-first order is not asserted, since rows show no date. Skips if neither list is longer than 5.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_35_show_all_and_show_fewer
+    status: ""
+  - id: TC-LLODIR-NEW-3
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify program and opportunity names link to pages the viewer can open
+    steps:
+      - Log in as a PM org admin who has LLO Directory access and also belongs to an NM org
+      - Navigate to Admin >> LLO Directory >> Organizations, click Edit on the PM org and click a program it manages
+      - Go back, click Edit on the NM org and click an opportunity
+    expected: |
+      - Every program the PM org manages is a link; it opens that program's opportunity list
+      - The opportunity link opens that opportunity's dashboard
+      - No link ends in an error or access-denied page
+    automation: automated
+    automation_note: Opens one link of each kind.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_36_links_open_the_pages
+    status: ""
+  - id: TC-LLODIR-NEW-4
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify the Add Organization and Add Contact forms show no Programs or Opportunities lists
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations >> Add Organization
+      - Navigate to Admin >> LLO Directory >> Contacts >> Add Contact, then Edit a contact
+    expected: |
+      - None of these forms shows a Programs or Opportunities list
+    automation: automated
+    automation_note: Edit Contact is not scripted; it uses the same template as Add Contact.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_37_add_forms_have_no_lists
+    status: ""
+  - id: TC-LLODIR-NEW-5
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify a refused save on the edit screen keeps the Programs and Opportunities lists, shown once
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations and click Edit on an organization with programs
+      - Enter a value the server refuses (e.g. another organization's name) and save
+      - Click Cancel
+    expected: |
+      - The error shows on the form
+      - Each list still shows once, with the same rows
+      - Nothing is saved
+    automation: automated
+    automation_note: The test submits a blank name with browser validation off, so nothing can be saved. Staging only.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_38_refused_save_keeps_one_copy_of_the_lists
+    status: ""
+  - id: TC-LLODIR-NEW-6
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify the messages for an organization with no programs or opportunities
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations >> Add Organization and save a new organization
+      - Click Edit on it
+    expected: |
+      - Programs shows "Not part of any program."
+      - Opportunities shows "Hasn't run or supervised any opportunity."
+      - Neither list has a Show all button
+    automation: automated
+    automation_note: Creates an organization that can't be deleted, so it is consumes_seed_data and staging only.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_39_organization_without_programs
+    status: ""
+  - id: TC-LLODIR-NEW-7
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify every program role and application status, and several roles in one program
+    steps:
+      - Set up an organization that funds one program, watches another, and has an Invited, an Applied, a Rejected and a Declined application to four more
+      - Make it both the manager and the funder of one program
+      - Navigate to Admin >> LLO Directory >> Organizations and click Edit on it
+    expected: |
+      - Roles read Funder, Watcher and Implementer; only Implementer rows have a status
+      - The four applications show Invited, Applied, Rejected and Declined
+      - The managed and funded program is one row with "Program Manager, Funder"
+    automation: blocked
+    automation_note: Needs a seeded organization with these roles and applications; no fixture sets a funder, a watcher or a rejected/declined application.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-8
+    plan_tab: Opportunity List page
+    feature_case: null
+    description: Verify opportunity roles and the Active, Ended and Inactive statuses on the LLO Directory edit screen
+    steps:
+      - Set up an organization with an active opportunity, one past its end date, one switched off before its end date, one inactive with no end date, and a test opportunity
+      - Make it the supervising organization of another organization's opportunity
+      - Navigate to Admin >> LLO Directory >> Organizations and click Edit on it
+    expected: |
+      - The statuses are Active, Ended, Inactive and Inactive, in that order of setup
+      - The test opportunity is listed too
+      - The supervised opportunity shows the role "Supervising organization"
+    automation: blocked
+    automation_note: Needs a seeded organization with an opportunity in each state and one it supervises.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-9
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify names are plain text when the viewer can't open the page
+    steps:
+      - Log in as a user with LLO Directory access who belongs to no organization, and click Edit on an organization with programs and opportunities
+      - Repeat as a member (not admin) of the program's PM org
+      - Repeat as a user whose organization only watches the program
+    expected: |
+      - No organization - names show with role and status, none is a link
+      - PM org member - program names aren't links
+      - Watching organization - the program name isn't a link; its opportunities are, and they open
+    automation: blocked
+    automation_note: Needs three logins with LLO Directory access - no organization, PM org member, and member of a watching organization. The QA login is a PM org admin.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-10
+    plan_tab: Programs List page
+    feature_case: null
+    description: Verify a user with access to all organizations gets a working link on every program and opportunity
+    steps:
+      - Log in as a user with LLO Directory access and access to all organizations, who belongs to none
+      - Navigate to Admin >> LLO Directory >> Organizations and click Edit on an organization with programs and opportunities
+      - Click a program, then an opportunity
+    expected: |
+      - Every name is a link, including programs the organization only funds, watches or implements
+      - Each opens under the organization that owns it
+    automation: blocked
+    automation_note: Needs a login with the all-organizations access permission, which only Django admin can grant.
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - The PR's own Django unit tests (organization/tests) - not user-facing
+  - Program and opportunity pages' access rules - the links reuse them and the PR doesn't change them
+  - LLO Directory permission on the edit screen - unchanged by this PR; covered by LLODir_02, 14 and 28
+  - Organizations / Contacts / Solicitations listings, filters and exports - not touched by this PR
+  - >-
+    Other CCCT-3250 items (Organizations export, multi-line office address, Test Organization toggle and hidden-record
+    message, optional regions, Interventions column and filter) - no matching change in this diff
