@@ -987,6 +987,9 @@ LLO_DIRECTORY:
   new_solicitation_hint_pr1812: "Pick the program manager organization posting it."
   solicitation_create_path_pr1812: "/solicitations/new/"
   solicitation_offsite_next_pr1812: "https://example.com/"
+  # Interventions column and filter (Connect PR #1969); the column sits between these two.
+  interventions_column_pr1969: "Interventions"
+  interventions_neighbours_pr1969: ["Primary Sectors", "Org Team Size"]
 
 LANDING:
   # Fixture opportunities for test_connect_landing.py (Connect landing page and

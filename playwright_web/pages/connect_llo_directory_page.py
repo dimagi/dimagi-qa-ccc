@@ -142,6 +142,17 @@ class LLODirectoryPage(BasePage):
     def first_row_name(self):
         return self.page.locator(_loc("table_rows")).first.locator("td").first.inner_text().strip()
 
+    def all_organization_rows(self, query=""):
+        """(rows of every page, 'N organizations' total) for the Organizations listing under `query` (e.g. 'test=on')."""
+        size = 100
+        self.open_organizations(f"?page_size={size}&{query}")
+        total = self.result_count()
+        rows = self.rows() if total else []
+        for page_number in range(2, (total + size - 1) // size + 1):
+            self.open_organizations(f"?page_size={size}&page={page_number}&{query}")
+            rows += self.rows()
+        return rows, total
+
     def sort_by(self, header):
         self._step(f"sort by {header}")
         self.click(_loc("header_sort_link").format(header=header))
@@ -200,8 +211,16 @@ class LLODirectoryPage(BasePage):
     def has_reset(self):
         return self.page.locator(_vis("filter_reset")).count() > 0
 
+    def filter_options(self, field):
+        """Labels a multi-select filter offers, in order."""
+        return self.page.evaluate(
+            "id => [...document.querySelector('#' + id).options].filter(o => o.value)"
+            ".map(o => o.text.trim().replace(/\\s+/g, ' '))",
+            f"id_{field}",
+        )
+
     def set_filter_multiselect(self, field, labels):
-        """TomSelect multi-filter (countries / primary_sectors / status / organization_status)."""
+        """TomSelect multi-filter (countries / primary_sectors / interventions / status / organization_status)."""
         self.page.evaluate(
             """([id, labels]) => {
                 const s = document.querySelector('#' + id);
