@@ -1,0 +1,96 @@
+connect_pr: 1969
+title: Show and filter the interventions each organization delivered (LLO Directory)
+jira: [CCCT-3250]
+epic: CCCT-2725            # User-facing view of LLO Directory in product
+feature_plan: null        # no features/CCCT-2725.yaml kickoff plan exists
+classification: feature
+qa_plan_from_pr: |
+  - Check the column for an organization running opportunities in programs of different delivery types.
+  - Filter by one and by several interventions.
+
+# Scenario A: no existing script breaks. The impact check found no locator anchors disappearing.
+# - LLODir_03 checks org_columns as a subset and reads cells by header, so the extra column is fine.
+# - LLODir_04 reads the Status badge as the row's 2nd cell; Interventions is added after Primary Sectors.
+# - LLODir_07 sets the Status filter by its own id and does not depend on the filter order.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: users with the LLO Directory permission; no flag or switch. Entry point: the Organizations tab
+# only (no API, mobile, Celery or export change). Read-only, no migration.
+# Neither master plan in the repo has an LLO Directory tab, so the cases use Solicitations, the tab the
+# directory's Connect PR #1812 cases use. QA may prefer the sheet's own "LLO Directory" tab.
+new_cases:
+  - id: TC-LLODIR-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the LLO Directory Organizations tab shows an Interventions column listing each organization's delivery types
+    steps:
+      - Log in as a user with LLO Directory access
+      - Navigate to Admin >> LLO Directory >> Organizations
+      - Check the Interventions column on every page of the list
+      - Turn on the Test toggle, click Apply and check the column again
+    expected: |
+      - Interventions column shows between Primary Sectors and Org Team Size
+      - Its header is not a sort link
+      - Each cell lists delivery type names separated by commas, in alphabetical order, each name once
+      - Organizations that ran no opportunity show "—"
+      - Every page opens without an error, for real and for test organizations
+    automation: automated
+    automation_note: Read-only; checks whatever organizations the environment has. Whether each value is right for its organization is TC-LLODIR-NEW-3.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_34_interventions_column
+    status: ""
+  - id: TC-LLODIR-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the Interventions filter on the LLO Directory Organizations tab, alone and combined with search
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations
+      - Select one intervention in the Interventions filter and click Apply
+      - Add a second intervention and click Apply
+      - Search for the name of one of the listed organizations
+      - Clear the filters
+    expected: |
+      - With one intervention, only organizations showing it in the Interventions column are listed
+      - With two, organizations showing either one are listed, each once
+      - The column still shows all of an organization's interventions, not only the selected ones
+      - Search narrows the filtered list
+      - The "N organizations" text follows the filters; the Organizations tab count does not
+      - Clearing the filters restores the full list
+    automation: automated
+    automation_note: Compares the filtered list with the column on the unfiltered one. Skips if the environment has fewer than two interventions in use.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_35_interventions_filter
+    status: ""
+  - id: TC-LLODIR-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify an organization's interventions come from the programs whose opportunities it ran
+    steps:
+      - As PM org admin, create two programs with different delivery types and invite the same NM organization to both
+      - As NM admin, apply to both programs; as PM org admin, accept both applications
+      - As a user with LLO Directory access, navigate to Admin >> LLO Directory >> Organizations and check the NM organization's Interventions
+      - As PM org admin, create an opportunity for the NM organization in the first program and check the column again
+      - Create a second opportunity in the first program and a test opportunity in the second program, then check the column again
+      - Check the PM organization's own row
+    expected: |
+      - Being accepted into a program without an opportunity adds nothing to the column
+      - After the first opportunity, the first program's delivery type is listed
+      - After the others, both delivery types are listed, each once; the test opportunity counts
+      - Filtering by the second delivery type lists the NM organization
+      - The PM organization does not get an intervention for opportunities run by the NM organization
+    automation: automatable
+    automation_note: >-
+      ProgramsPage and olp_setup already create the programs, applications and opportunities. Needs a
+      consumes_seed_data test and an NM organization that has not yet delivered the chosen delivery types.
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - "Access control: the listing's permission is unchanged; logged-out access is LLODir_14, users without the permission are LLODir_02 / 28 (need extra logins)"
+  - "Contacts and Solicitations tabs, and the Contacts export: not touched by this PR"
+  - "Add / edit organization forms: interventions are derived, not editable; the forms are unchanged"
+  - "Mobile app, API and opportunity / program pages: no change; the PR only reads their data"
+  - "commcare_connect/organization/tests/test_directory.py: the PR's own Django unit tests"
+  - "Other CCCT-3250 items (Organizations export, multi-line office address, Test Organization toggle and hidden-record notice, optional regions, programs and opportunities on the edit screen): not in this PR's diff"

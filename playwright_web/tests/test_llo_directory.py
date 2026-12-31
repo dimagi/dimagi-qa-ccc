@@ -4,7 +4,8 @@ gap cases LLODir_14-28 added to it from reading commcare_connect/organization).
 The directory (Admin > LLO Directory, /organizations/) lists every Connect organization and
 its contacts for users holding the LLO Directory permission. Add/edit forms open in a modal.
 LLODir_29-33 cover the Solicitations tab (Connect PR #1812), staging only while the
-SOLICITATIONS switch is off on prod.
+SOLICITATIONS switch is off on prod. LLODir_34-35 cover the Interventions column and filter
+(Connect PR #1969).
 
 Staging and prod differ: prod matches the sheet, staging is ahead (extra Countries / Regions
 / Test columns, checkbox filters), so column and filter checks are subset / control-type
@@ -862,3 +863,75 @@ def test_llodir_33_directory_access_to_pm_org_solicitations(ctx, dp, data, confi
     non_pm = test_data.get("SOLICITATIONS")["non_pm_org_slug"]
     status = dp.status_of(f"{dp.host()}/a/{non_pm}/solicitations/")
     assert status == 404, f"A non-program-manager org's solicitations must be 404, got {status}"
+
+
+# -- LLO Directory - Interventions column and filter (Connect PR #1969, CCCT-3250) -----------------
+# Read-only, so these run on prod too once the PR is there.
+
+
+def _interventions(cell, options, data):
+    """The delivery types a cell lists. Matched against the filter's options, so a name holding a comma stays whole."""
+    if cell == data["empty_value"]:
+        return []
+    names = re.findall("|".join(re.escape(o) for o in sorted(options, key=len, reverse=True)), cell) if options else []
+    assert ", ".join(names) == cell, f"'{cell}' is not a comma-separated list of the filter's interventions {options}"
+    return names
+
+
+@pytest.mark.pending_prod(pr=1969)
+def test_llodir_34_interventions_column(ctx, dp, data):
+    """CCCT-3250: the Organizations tab has an unsortable Interventions column after Primary Sectors. On every
+    page, real and test organizations alike, each cell lists distinct delivery types in name order, or "—"."""
+    column = data["interventions_column_pr1969"]
+    before, after = data["interventions_neighbours_pr1969"]
+    dp.open_organizations()
+    headers = dp.headers()
+    assert column in headers, f"{column} column missing; present {headers}"
+    position = headers.index(column)
+    assert headers[position - 1:position + 2] == [before, column, after], f"{column} is out of place: {headers}"
+    assert not dp.sortable(column), f"{column} must not sort"
+    options = dp.filter_options("interventions")
+
+    for query in ("", "test=on"):
+        dp.open_organizations(f"?{query}")
+        if dp.has_text(data["messages"]["no_orgs"], timeout=1500):
+            continue
+        rows, total = dp.all_organization_rows(query)
+        assert len(rows) == total, f"Pages list {len(rows)} organizations, count text says {total} ('{query}')"
+        for row in rows:
+            names = _interventions(row[column], options, data)
+            assert len(names) == len(set(names)), f"{row['Name']} repeats an intervention: {names}"
+            # The database ignores punctuation when ordering, as in LLODir_07.
+            keys = [re.sub(r"[^a-z0-9]", "", n.lower()) for n in names]
+            assert keys == sorted(keys), f"{row['Name']} interventions must be in name order: {names}"
+
+
+@pytest.mark.pending_prod(pr=1969)
+def test_llodir_35_interventions_filter(ctx, dp, data):
+    """CCCT-3250: the Interventions filter lists organizations that delivered any selected intervention, exactly
+    those whose column shows one; it combines with search, and clearing it restores the full list."""
+    column = data["interventions_column_pr1969"]
+    rows, total = dp.all_organization_rows()
+    options = dp.filter_options("interventions")
+    delivered = [(row["Name"], set(_interventions(row[column], options, data))) for row in rows]
+    in_use = sorted(set().union(*(names for _, names in delivered)))
+    if len(in_use) < 2:
+        skip_needs_data(f"Needs organizations that delivered two different interventions; found {in_use}")
+
+    for selected in (in_use[:1], in_use[:2]):
+        expected = sorted(name for name, names in delivered if names & set(selected))
+        dp.open_organizations()
+        dp.set_filter_multiselect("interventions", selected)
+        dp.apply_filters()
+        assert dp.result_count() == len(expected), f"Filter {selected} should list {expected}"
+        for row in dp.rows():
+            assert set(_interventions(row[column], options, data)) & set(selected), \
+                f"{row['Name']} did not deliver {selected}: {row[column]}"
+        assert dp.tab_count("organizations") == total, "Tab count must not follow the filter"
+
+    dp.search(expected[0])
+    names = dp.column("Name")
+    assert expected[0] in names and set(names) <= set(expected), f"Search must combine with the filter: {names}"
+
+    dp.reset_filters()
+    assert dp.result_count() == total, "Clearing the filter must restore the full list"
