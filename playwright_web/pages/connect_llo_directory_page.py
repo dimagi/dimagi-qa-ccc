@@ -482,10 +482,15 @@ class LLODirectoryPage(BasePage):
 
     # -- export --------------------------------------------------------------------------
 
-    def export(self, fmt, timeout=90000):
-        """Run Export contacts in `fmt` ('CSV' / 'Excel') and return the downloaded file's path."""
-        self._step(f"Export contacts as {fmt}")
-        button = self.page.locator(_vis("export_open_button")).first
+    def export_organizations(self, fmt):
+        """Run Export organizations (Connect PR #1968) in `fmt` ('CSV' / 'Excel') and return the download."""
+        return self.export(fmt, open_button="export_open_button_organizations_pr1968",
+                           submit="export_submit_organizations_pr1968")
+
+    def export(self, fmt, timeout=90000, open_button="export_open_button", submit="export_submit"):
+        """Export the open listing (contacts by default) in `fmt` ('CSV' / 'Excel') and return the download."""
+        self._step(f"Export {self.page.url} as {fmt}")
+        button = self.page.locator(_vis(open_button)).first
         try:
             button.wait_for(state="visible", timeout=15000)
         except PlaywrightTimeoutError:
@@ -495,7 +500,7 @@ class LLODirectoryPage(BasePage):
         button.click()
         self.page.locator(f"#{_loc('export_format').lstrip('#')}").wait_for(state="visible")
         self.page.locator(_loc("export_format")).select_option(label=fmt)
-        self.page.locator(_vis("export_submit")).first.click()
+        self.page.locator(_vis(submit)).first.click()
         link = self.page.locator(_vis("export_download_link")).first
         link.wait_for(state="visible", timeout=timeout)
         with self.page.expect_download(timeout=timeout) as dl:

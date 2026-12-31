@@ -1,0 +1,158 @@
+connect_pr: 1968
+title: Export organizations from the LLO Directory
+jira: [CCCT-3250]
+epic: CCCT-2725            # User-facing view of LLO Directory in product
+feature_plan: null         # no features/CCCT-2725.yaml kickoff plan exists
+classification: feature
+qa_plan_from_pr: |
+  - Filter the Organizations tab, export as CSV and Excel, and check the rows match the listing.
+  - Export contacts as before.
+
+# Scenario A: no existing script breaks. The impact check found no locator anchors disappearing.
+# - Contacts tab: the export button keeps its "Export contacts" label, the form still posts to
+#   /organizations/contacts/export/ and the file is still contacts_<date>, so LLODir_13 / 15 / 26 hold.
+# - The contacts export's status and download URLs moved from contacts/export/<id>/ to exports/<id>/;
+#   no script uses them directly.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: users with the LLO Directory permission; no flag or switch. Entry point: web UI (the export itself
+# runs as a Celery task). No API, mobile or migration change.
+# The web master .xlsx has no "LLO Directory" tab, so these go under Solicitations, like the LLO Directory
+# cases of Connect PR #1812.
+new_cases:
+  - id: TC-LLODIR-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the LLO Directory Organizations export follows the current filters, as CSV and Excel
+    steps:
+      - Log in as a user with LLO Directory access and navigate to Admin >> LLO Directory >> Organizations
+      - Click the export icon next to Add Organization, pick CSV, click Export, then Download Export
+      - Search for an organization, then export as CSV; reopen the filtered list and export as Excel
+      - Filter by Status = Active and export
+      - Search for text no organization has and export
+    expected: |
+      - Popup "Export Organizations" with the text "Exports the organizations matching the current filters."
+      - The file is named organizations_<today's date>.csv or .xlsx
+      - The rows are exactly the organizations matching the filters, from every page of the listing
+      - The listing keeps its filters after exporting
+      - Columns: Name, Short Name, Status, Countries of Operation, Regions / States of Operation, Primary Sector(s), Year of Establishment, Has Used Connect, Org Team Size, No. of FLWs Managed, Website, Office Address, Email Addresses, EOI Links, Latest MSA Link, Latest Work Order Link, Organization Notes, Test Organization?
+      - With no matches the file has only the header row
+    automation: automated
+    automation_note: Changes no directory data. Skips on prod, whose directory holds real organizations. The popup text is not asserted.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_34_export_organizations_follows_filters
+    status: ""
+  - id: TC-LLODIR-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the Organizations export carries every profile value and keeps formula-looking text as text
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations >> Add Organization
+      - Fill in every field, with two email addresses, two EOI links, an accented name starting with "=" and notes starting with "@"; save
+      - Search for the organization and export it as CSV, then open the file in a spreadsheet
+    expected: |
+      - Each column shows the value entered in the form; Has Used Connect and Test Organization? read Yes or No
+      - Both email addresses and both EOI links are in the file
+      - Accented characters are intact
+      - The name and notes show as text, not as a calculated formula
+    automation: automated
+    automation_note: >-
+      Creates an organization, which can't be deleted, so it runs only with include_seed_consuming. The CSV
+      content is checked, not how a spreadsheet program displays it.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_35_export_organization_values
+    status: ""
+  - id: TC-LLODIR-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify test organizations are exported only when the Organizations tab is filtered to them
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations and export with no filters
+      - Turn on the Test toggle, apply, and export
+      - With the toggle on, add a Countries and a Primary Sectors filter, apply, and export
+    expected: |
+      - The first file has no test organizations (Test Organization? is No on every row)
+      - The other files match the listing at the time of export, with Test Organization? = Yes on every row
+    automation: automatable
+    automation_note: >-
+      The no-filter half is asserted in TC-LLODIR-NEW-1. The rest needs the Test toggle's field id on the
+      Organizations filter form, which this PR's diff doesn't show, and a test organization in the directory.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-4
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the organization export URLs refuse logged-out visitors, wrong methods, unknown formats and unknown exports
+    steps:
+      - Logged out, open /organizations/export/, /organizations/exports/<id>/ and /organizations/exports/<id>/download/
+      - As a user with LLO Directory access, open /organizations/export/ in the browser
+      - Submit the export form with a format other than CSV or Excel
+      - Open /organizations/exports/<id>/download/ with an id no export has
+    expected: |
+      - Logged-out visitors get 403 on all three
+      - Opening the export URL returns 405 and starts no export
+      - The unknown format returns 400
+      - The unknown export returns 404
+    automation: automated
+    automation_note: Starts no export, so it also runs on prod once the change is there.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_36_organization_export_endpoints
+    status: ""
+  - id: TC-LLODIR-NEW-5
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify a directory export can be seen and downloaded only by the user who started it
+    steps:
+      - As user A with LLO Directory access, export organizations and copy the page URL and the Download Export link
+      - As user B, also with LLO Directory access, open the copied page URL, then the download link
+      - Click Start a new export
+      - Repeat with a contacts export
+    expected: |
+      - User B sees "This export isn't available." with a Start a new export link instead of the download
+      - The download link returns 404 for user B
+      - Start a new export opens the Organizations tab, for a contacts export too
+      - User A can still download the file
+    automation: blocked
+    automation_note: Needs a second login with the LLO Directory permission.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-6
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify users without the LLO Directory permission cannot export organizations
+    steps:
+      - Log in as a user without the LLO Directory permission
+      - Open /organizations/, then submit a POST to /organizations/export/
+      - Open the status and download URLs of an export another user started
+    expected: |
+      - Every request returns 403 and no export starts
+    automation: blocked
+    automation_note: Needs a login without the LLO Directory permission (as LLODir_02 / 28).
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLODIR-NEW-7
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts export still works now that it shares its code with the organizations export
+    steps:
+      - Navigate to Admin >> LLO Directory >> Contacts and search for a contact
+      - Click the export icon, export as CSV and download the file
+    expected: |
+      - The file is named contacts_<today's date>.csv and has the same columns as before
+      - The rows match the filtered listing
+    automation: automated
+    automation_note: One-off check for this release; LLODir_13 and LLODir_26 are the lasting contacts export cases.
+    regression: false
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_37_contact_export_unchanged
+    status: ""
+
+skipped:
+  - "organization/tests/test_directory.py: the PR's own Django unit tests"
+  - Export links opened before the deploy - contacts/export/<id>/ is gone, so a contacts export in progress during the deploy has to be started again
+  - Solicitations tab - it has no export and only shares the list view, whose export code runs only for tabs that set one
+  - Adding, editing, searching and paging organizations and contacts - not touched by this PR; covered by LLODir_03-12
+  - Opportunity and worker exports - they use the same popup and status templates, which this PR doesn't change
