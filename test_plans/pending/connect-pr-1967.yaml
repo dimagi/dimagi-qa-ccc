@@ -1,0 +1,106 @@
+connect_pr: 1967
+title: LLO Directory form, office address and Test Organization toggle
+jira: [CCCT-3250]
+epic: CCCT-2725            # User-facing view of LLO Directory in product
+feature_plan: null        # no features/CCCT-2725.yaml kickoff plan exists
+classification: bug_fix
+qa_plan_from_pr: |
+  - Add an organization with only a name.
+  - Enter a multi-line office address and check it in the edit form.
+  - With "Test Organization" off, add a contact to a test organization: the confirmation points to the filters, and turning the toggle on lists the contact.
+
+# Scenario A: existing scripts this PR breaks.
+# The impact check found no locator anchors disappearing. LLODir_04 and LLODir_08 assert the start of the
+# "added" messages, which is unchanged, so they still hold.
+updated_scripts:
+  - original: playwright_web/tests/test_llo_directory.py::test_llodir_05_organization_validation
+    copy: playwright_web/tests/test_llo_directory.py::test_llodir_05_organization_validation_pr1967
+    reason: Short name, countries, regions and primary sectors are no longer required in the directory form; only the name is (organization/forms.py)
+    locators_added: []
+    master_plan_row: LLODir_05   # "LLO Directory" tab of the Google Sheet master; not in the repo .xlsx
+
+# Scenario B: behaviour no existing script covers.
+# Audience: users with the LLO Directory permission (unchanged); no flag, except that the Solicitations tab
+# itself needs the SOLICITATIONS switch. Entry point: web UI only. No migration.
+# plan_tab: the repo's web master has no "LLO Directory" tab, so directory cases sit under Solicitations, as for
+# Connect PR 1812. QA may prefer to move them to the sheet's "LLO Directory" tab.
+new_cases:
+  - id: TC-LLODIR-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify an organization can be added to the LLO Directory with only a name, and its office address takes several lines
+    steps:
+      - Log in as a user with LLO Directory access
+      - Navigate to Admin >> LLO Directory >> Organizations >> Add Organization
+      - Enter only a Name and save
+      - Click Edit on the new row, enter a three-line Office Address and save
+      - Click Edit on the same row again
+    expected: |
+      - The organization saves and is listed; Short name, Countries, Regions/States and Primary Sectors are not required
+      - The message reads "Organization <name> added. Don't see it in the list? Check the filters and toggles."
+      - Office Address is a multi-line box; the edit saves without filling the other fields
+      - The message after the edit reads "Organization <name> updated." with no hint about filters
+      - The Office Address still shows its three lines
+    automation: automated
+    automation_note: Staging only; the directory has no delete, so the test is consumes_seed_data.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_35_name_only_organization_and_multiline_address
+    status: ""
+  - id: TC-LLODIR-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the test toggle reads "Test Organization" on the Organizations, Contacts and Solicitations tabs
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations and check the toggles beside the filters
+      - Repeat on the Contacts tab, and on the Solicitations tab with the SOLICITATIONS switch on
+    expected: |
+      - Each tab has one toggle labelled "Test Organization", off by default
+      - No tab has a toggle labelled only "Test"
+    automation: automated
+    automation_note: Read-only; the Solicitations tab is checked on staging only.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_34_test_organization_toggle_label
+    status: ""
+  - id: TC-LLODIR-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify a new test organization and its contact are hidden until "Test Organization" is on, and the message points to the filters
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations with "Test Organization" off
+      - Add an organization marked as a test organization
+      - Turn on "Test Organization" and click Apply
+      - Go to the Contacts tab with "Test Organization" off and add a contact to that organization
+      - Turn on "Test Organization" and click Apply
+    expected: |
+      - The messages read "Organization <name> added." and "Contact <name> added.", each followed by "Don't see it in the list? Check the filters and toggles."
+      - Neither record is listed while the toggle is off
+      - Each record is listed once the toggle is on
+    automation: automated
+    automation_note: Staging only; the directory has no delete, so the test is consumes_seed_data.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_36_records_hidden_by_test_organization_toggle
+    status: ""
+  - id: TC-LLODIR-NEW-4
+    plan_tab: Invoices List page
+    feature_case: null
+    description: Verify a multi-line office address prints correctly on the organization's invoice
+    steps:
+      - Navigate to Admin >> LLO Directory >> Organizations and edit an organization that has an invoice
+      - Enter a three-line Office Address and save
+      - As an NM org admin of that organization, open the invoice and its printable or downloaded version
+    expected: |
+      - The full address is shown, with its lines readable and not run together
+      - The rest of the invoice layout is unchanged
+    automation: manual
+    automation_note: The printed layout is a visual judgement. The PR does not change the invoice itself, so any problem here is in how it already shows line breaks.
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - Registration and My organization forms - not in the diff; they already require only the name
+  - "Export, Interventions column and filter, and programs/opportunities on the edit screen (CCCT-3250) - not in this PR's diff"
+  - Directory permissions and contact form validation - not touched, covered by LLODir_08, 09, 14 and 21
+  - Search, sorting, paging and contact export - not touched, covered by LLODir_07, 12, 13 and 25
+  - Existing organizations - no migration, and fewer required fields cannot invalidate saved records
+  - commcare_connect/organization/tests/test_directory.py - the PR's own Django unit tests
