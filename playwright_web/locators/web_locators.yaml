@@ -1035,3 +1035,15 @@ connect_llo_directory_page:
   solicitation_row_by_title_pr1812: "(//table)[1]//tbody//tr[td[normalize-space()=\"{title}\"]]"
   solicitation_row_actions_pr1812: ".//*[(self::a or self::button) and @aria-label]"
   solicitation_action_by_title_pr1812: "(//table)[1]//tbody//*[(self::a or self::button) and @aria-label=\"{label}\"]"
+  # Programs / Opportunities lists under the Edit Organization form (Connect PR #1970,
+  # templates/organization/directory/associations.html). The rest are relative to a section or a row.
+  association_section_pr1970: "//div[@role='dialog']//section[h3[normalize-space()='{title}']]"
+  association_rows_pr1970: ".//ul/li"
+  association_name_pr1970: "./div/*[self::a or self::span]"
+  association_link_pr1970: "./div/a"
+  association_link_by_href_pr1970: ".//ul/li//a[@href='{href}']"
+  association_roles_pr1970: "./div/p"
+  association_status_pr1970: "./span[contains(@class,'badge')]"
+  association_toggle_pr1970: ".//button"
+  # The listing's test-organizations filter; its label is "Test" or "Test Organization" depending on the build.
+  filter_test_orgs_pr1970: "//input[@type='checkbox'][@id=//label[starts-with(normalize-space(),'Test')]/@for]"
