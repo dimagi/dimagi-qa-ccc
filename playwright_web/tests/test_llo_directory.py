@@ -4,7 +4,7 @@ gap cases LLODir_14-28 added to it from reading commcare_connect/organization).
 The directory (Admin > LLO Directory, /organizations/) lists every Connect organization and
 its contacts for users holding the LLO Directory permission. Add/edit forms open in a modal.
 LLODir_29-33 cover the Solicitations tab (Connect PR #1812), staging only while the
-SOLICITATIONS switch is off on prod.
+SOLICITATIONS switch is off on prod. LLODir_34-35 check who the contacts API refuses (Connect PR #1978).
 
 Staging and prod differ: prod matches the sheet, staging is ahead (extra Countries / Regions
 / Test columns, checkbox filters), so column and filter checks are subset / control-type
@@ -862,3 +862,45 @@ def test_llodir_33_directory_access_to_pm_org_solicitations(ctx, dp, data, confi
     non_pm = test_data.get("SOLICITATIONS")["non_pm_org_slug"]
     status = dp.status_of(f"{dp.host()}/a/{non_pm}/solicitations/")
     assert status == 404, f"A non-program-manager org's solicitations must be 404, got {status}"
+
+
+# -- LLO Directory - Contacts API (Connect PR #1978, CCCT-3110) ----------------------------------
+# Only the refusals: calls that succeed need an OAuth token, which the suite doesn't have. Writes
+# send no fields or an unknown contact id, so nothing is saved even if the access check is broken.
+
+
+def _contacts_api_calls(data):
+    """(method, path) of every contacts API endpoint."""
+    listing = data["contacts_api_path_pr1978"]
+    detail = f"{listing}{data['contacts_api_unknown_id_pr1978']}/"
+    return [("GET", listing), ("POST", listing), ("GET", detail), ("PATCH", detail),
+            ("POST", f"{detail}archive/"), ("POST", f"{detail}restore/")]
+
+
+@pytest.mark.pending_prod(pr=1978)
+def test_llodir_34_contacts_api_refuses_browser_session_pr1978(ctx, dp, data):
+    """CCCT-3110: the contacts API takes OAuth tokens only. A signed-in browser session gets 403 even
+    though the same login can open the Contacts tab. PATCH is left to the no-token test: status_of
+    sends the CSRF token on POST only, so a PATCH would be refused for that reason instead."""
+    dp.open_contacts()
+    for method, path in _contacts_api_calls(data):
+        if method == "PATCH":
+            continue
+        status = dp.status_of(dp.host() + path, method)
+        assert status == 403, f"{method} {path} returned {status} for a browser session, expected 403"
+
+
+@pytest.mark.pending_prod(pr=1978)
+def test_llodir_35_contacts_api_needs_valid_token_pr1978(ctx, dp, data, browser):
+    """CCCT-3110: every contacts API endpoint returns 401 with no token and with an invalid one."""
+    dp.open_contacts()
+    base = dp.host()
+    anon = browser.new_context(ignore_https_errors=True)
+    try:
+        for headers in ({}, {"Authorization": f"Bearer {data['contacts_api_bad_token_pr1978']}"}):
+            sent = "an invalid token" if headers else "no token"
+            for method, path in _contacts_api_calls(data):
+                response = anon.request.fetch(base + path, method=method, headers=headers)
+                assert response.status == 401, f"{method} {path} returned {response.status} with {sent}, expected 401"
+    finally:
+        anon.close()

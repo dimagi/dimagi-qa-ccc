@@ -987,6 +987,10 @@ LLO_DIRECTORY:
   new_solicitation_hint_pr1812: "Pick the program manager organization posting it."
   solicitation_create_path_pr1812: "/solicitations/new/"
   solicitation_offsite_next_pr1812: "https://example.com/"
+  # Contacts API (Connect PR #1978). The id matches no contact, so a call that gets past the access check changes nothing.
+  contacts_api_path_pr1978: "/api/contacts/"
+  contacts_api_unknown_id_pr1978: "00000000-0000-0000-0000-000000000000"
+  contacts_api_bad_token_pr1978: "not-a-real-token"
 
 LANDING:
   # Fixture opportunities for test_connect_landing.py (Connect landing page and

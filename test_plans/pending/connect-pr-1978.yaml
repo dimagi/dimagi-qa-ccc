@@ -1,0 +1,239 @@
+connect_pr: 1978
+title: Manage directory contacts through the API
+jira: [CCCT-3110]
+epic: CCCT-2725            # User-facing view of LLO Directory in product
+feature_plan: null        # no features/CCCT-2725.yaml kickoff plan exists
+classification: feature
+qa_plan_from_pr: |
+  On staging, with a token for a user with directory access, add a contact through `POST /api/contacts/`, change it with `PATCH`, archive and restore it, and check the Contacts tab shows each change.
+
+# Scenario A: no existing script is affected. The PR only adds new /api/contacts/ routes; no page, form,
+# message or existing route changes, and the impact check found no disappearing anchors.
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Gates: an OAuth token (browser sessions refused), the LLO Directory permission
+# (llo_directory_management_access), and the token's scope: read or export to read, write to change.
+# No feature flag and no migration. Entry point: API only; the web Contacts tab uses the same rules (#1977).
+# plan_tab: neither master plan has an LLO Directory tab, so these use Solicitations, as the directory
+# cases of #1812 (same epic) do. Move them if an LLO Directory tab is added.
+new_cases:
+  - id: TC-LLOAPI-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts API refuses a signed-in browser session, even for a user with LLO Directory access
+    steps:
+      - Log in to Connect in a browser as a user with LLO Directory access
+      - Navigate to Admin >> LLO Directory >> Contacts and check it opens
+      - In the same browser, open /api/contacts/
+      - From the same session, send a POST to /api/contacts/, and to a contact's /archive/ and /restore/ URLs
+    expected: |
+      - The Contacts tab opens
+      - Every API call returns 403
+      - No contact is added or changed
+    automation: automated
+    automation_note: PATCH with a browser session is not scripted.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_34_contacts_api_refuses_browser_session_pr1978
+    status: ""
+  - id: TC-LLOAPI-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify every contacts API endpoint refuses a call with no token or an invalid token
+    steps:
+      - With no Authorization header, call list, add, get, change (PATCH), archive and restore under /api/contacts/
+      - Repeat with an invalid Bearer token
+    expected: |
+      - Every call returns 401
+      - No contact data is returned
+    automation: automated
+    automation_note: The test checks the status codes only.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_35_contacts_api_needs_valid_token_pr1978
+    status: ""
+  - id: TC-LLOAPI-NEW-3
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify a token for a user without LLO Directory access cannot read or change contacts
+    steps:
+      - Get an OAuth token with read and write scopes for an org admin who does not have the LLO Directory permission
+      - Call list, get, add, change, archive and restore under /api/contacts/, using a real contact's contact_id
+      - Call list again with the same scopes for a user who has the permission
+    expected: |
+      - Without the permission every call returns 403, returns no contact data and changes nothing
+      - With the permission the list returns 200
+    automation: blocked
+    automation_note: Needs an OAuth application and tokens for two users, one without the LLO Directory permission.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-4
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the token's scope limits what a user with LLO Directory access can do through the contacts API
+    steps:
+      - As a user with LLO Directory access, get three tokens, with only the read scope, only the export scope and only the write scope
+      - With each token, list contacts and get one contact
+      - With each token, add, change, archive and restore a contact
+    expected: |
+      - read and export tokens can list and get (200); add, change, archive and restore return 403
+      - The write token can add, change, archive and restore; list and get return 403
+      - Refused calls change nothing
+    automation: blocked
+    automation_note: Needs an OAuth application that can issue tokens with a single scope for a user with LLO Directory access.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-5
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify a contact added, changed, archived and restored through the API shows each change on the Contacts tab
+    steps:
+      - With a read and write token for a user with LLO Directory access, POST /api/contacts/ with organization (id), name, email, title, phone, notes and is_main_poc true
+      - Navigate to Admin >> LLO Directory >> Contacts and search for the contact
+      - PATCH the contact with only a new phone; reload the Contacts tab
+      - POST to the contact's /archive/ URL; check the Contacts tab with the Archived filter off, then on
+      - POST to the contact's /restore/ URL; check the Contacts tab again
+    expected: |
+      - Add returns 201 with a contact_id and the organization's id and slug; the row shows the same values and Main POC Yes
+      - Change returns 200; only the phone differs, and every other field keeps its value
+      - Archive returns is_archived true and is_main_poc false; the row shows only with the Archived filter on
+      - Restore returns is_archived false; the row is back in the active list and is not the Main POC
+    automation: blocked
+    automation_note: Needs an OAuth token with read and write scopes for a user with LLO Directory access. Contacts can't be deleted, so a script would be consumes_seed_data.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-6
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts API keeps one Main Point of Contact per organization and never an archived one
+    steps:
+      - For an organization with a Main POC, add a second contact through the API with is_main_poc true
+      - PATCH the second contact with is_main_poc false
+      - Make it the Main POC again, then PATCH its organization to another organization that has its own Main POC
+      - Archive a contact, then PATCH it with is_main_poc true
+      - Check each result on the Contacts tab
+    expected: |
+      - The new Main POC replaces the first one
+      - Clearing it leaves the organization with no Main POC
+      - The moved contact is the only Main POC of its new organization
+      - The archived contact's PATCH returns 400 with an is_main_poc error "An archived contact can't be the main point of contact. Restore it first."; it stays archived and unmarked
+    automation: blocked
+    automation_note: Needs an OAuth token with read and write scopes for a user with LLO Directory access, and two organizations set up for the test.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-7
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts API refuses a duplicate email and names the contact that has it
+    steps:
+      - Add a contact through the API with the email of an active contact in another organization, in a different letter case
+      - Repeat with the email of an archived contact
+      - PATCH another contact to an email that is already taken
+      - PATCH a contact with its own email in a different letter case
+    expected: |
+      - Active owner - 400 with an email error "This email already belongs to <name> at <organization>."
+      - Archived owner - 400 with "This email already belongs to <name> (archived) at <organization>."
+      - The PATCH to a taken email returns 400 and changes nothing
+      - A contact's own email saves (200)
+    automation: blocked
+    automation_note: Needs an OAuth token with read and write scopes for a user with LLO Directory access.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-8
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts API rejects invalid values, ignores read-only fields and has no delete
+    steps:
+      - POST /api/contacts/ with an empty body, then with an invalid email, then with an organization id that does not exist
+      - PATCH a contact with is_archived true and a different contact_id
+      - GET, PATCH, archive and restore a contact_id that does not exist
+      - Send DELETE to an existing contact's URL
+    expected: |
+      - Each invalid POST returns 400 naming the fields at fault (organization, name and email for the empty body); nothing is added
+      - The PATCH does not archive the contact or change its contact_id
+      - The unknown contact_id returns 404 on every call
+      - DELETE is refused and the contact is still there
+    automation: blocked
+    automation_note: Needs an OAuth token with read and write scopes for a user with LLO Directory access.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-9
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts API list filters match the Contacts tab, with archived and test organizations' contacts hidden by default
+    steps:
+      - Navigate to Admin >> LLO Directory >> Contacts and note the count with no filters
+      - List /api/contacts/ with no filters and follow every next link
+      - List with search (part of a name, an email and an organization name), countries, organization_status and main_poc=on, one at a time, then two together; apply the same filters on the Contacts tab
+      - List with archived=on, then with organization_test=on
+      - List with an organization_status value that does not exist
+    expected: |
+      - With no filters the API returns the contacts the tab lists; none is archived or belongs to a test organization
+      - Each filter and combination returns the same contacts as the tab
+      - archived=on returns only archived contacts; organization_test=on returns test organizations' contacts
+      - The unknown status returns 400 naming the filter
+    automation: blocked
+    automation_note: Needs an OAuth token with the read scope for a user with LLO Directory access, plus an archived contact and a test organization's contact.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-10
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts API list pages through every contact once and keeps its filters
+    steps:
+      - List /api/contacts/ with page_size=2 and follow next until it is empty
+      - Repeat with a search that matches more than two contacts
+      - List with a search that matches nothing
+    expected: |
+      - Each page has at most two contacts; no contact is repeated or missed; next is null on the last page
+      - next keeps page_size and the search, so later pages stay filtered
+      - No match returns 200 with empty results and next null
+    automation: blocked
+    automation_note: Needs an OAuth token with the read scope for a user with LLO Directory access.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-11
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify every change made through the contacts API is recorded in the audit history with the user who made it
+    steps:
+      - Through the API, add, change, archive and restore a contact with a token for a user with LLO Directory access
+      - Open the contact's audit history and look at each event's context
+    expected: |
+      - Each call has an event with the values it set
+      - Each event names the token's user by id, username and email
+    automation: blocked
+    automation_note: Needs an OAuth write token and access to the history records (Django admin or database). Username and email are recorded only once Connect PR 1956 is deployed; until then expect the user id alone.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-LLOAPI-NEW-12
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the contacts API is documented with a correct example for each endpoint
+    steps:
+      - Open /api/docs/ and find the contacts endpoints
+      - Check the description, parameters and examples of list, add, get, change, archive and restore
+    expected: |
+      - All six endpoints are listed, with the list filters described
+      - Add and change show an example request
+      - Each example response matches what the endpoint returns (an archived contact shows is_archived true and is_main_poc false)
+    automation: automatable
+    automation_note: Needs a docs page object, and the QA login must be able to open /api/docs/ (not checked). The archive and restore examples look wrong in the code, so expect the last check to fail.
+    regression: false
+    test: null
+    status: ""
+
+skipped:
+  - organization/tests/test_contact_api.py - Django unit tests
+  - LLO Directory web pages (Organizations and Contacts tabs, add, edit, archive, restore) - not changed here; the move to shared contact services is Connect PR 1977 and the pages are covered by LLODir_08-13 and 21-26
+  - /export/contacts/ and /export/organizations/ - separate endpoints (Connect PRs 1961 and 1958), not changed here
+  - Existing mobile, automation and microplanning API routes - the router only gains four new /api/contacts/ paths
+  - Mobile app - does not use these endpoints
