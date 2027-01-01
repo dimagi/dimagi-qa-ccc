@@ -4,7 +4,7 @@ gap cases LLODir_14-28 added to it from reading commcare_connect/organization).
 The directory (Admin > LLO Directory, /organizations/) lists every Connect organization and
 its contacts for users holding the LLO Directory permission. Add/edit forms open in a modal.
 LLODir_29-33 cover the Solicitations tab (Connect PR #1812), staging only while the
-SOLICITATIONS switch is off on prod.
+SOLICITATIONS switch is off on prod. LLODir_34-35 cover the contact edit rules (Connect PR #1977).
 
 Staging and prod differ: prod matches the sheet, staging is ahead (extra Countries / Regions
 / Test columns, checkbox filters), so column and filter checks are subset / control-type
@@ -681,6 +681,77 @@ def test_llodir_27_html_shown_as_text(ctx, dp, data, staging):
 
 def test_llodir_28_staff_without_permission(ctx):
     skip_needs_data("Needs a staff login without the LLO Directory permission (asked of Anshu/Hemant)")
+
+
+# -- LLO Directory - Contact rules (Connect PR #1977, CCCT-3110) ---------------------------------
+
+
+@pytest.mark.consumes_seed_data
+@pytest.mark.pending_prod(pr=1977)
+def test_llodir_34_archived_contact_cannot_become_main_poc_pr1977(ctx, dp, data, staging):
+    """CCCT-3110: an edit form still open when its contact is archived elsewhere can't make that contact the
+    Main POC; the organization's Main POC stays. Other edits to the archived contact still save.
+    Leaves two contacts behind (the directory has no delete)."""
+    org = _base_org(ctx, dp, data)
+    main = _make_contact(dp, data, org, "archpoc-main", poc=True)
+    target = _make_contact(dp, data, org, "archpoc-target")
+    term = _name(data, "contact-archpoc")
+    _focus(dp, term)
+    dp.open_edit(target)
+
+    # Archived rows have no Edit button, so archive from a second tab while the form is open.
+    other = LLODirectoryPage(ctx["context"].new_page())
+    try:
+        other.goto(dp.page.url)
+        other.archive_contact(target)
+        assert other.has_text(_msg(data, "contact_archived", name=target)), "The second tab must archive the contact"
+    finally:
+        other.page.close()
+
+    dp._set_select("is_main_poc", "Yes")
+    dp.modal_save()
+    assert dp.has_text(_msg(data, "archived_main_poc_pr1977")), \
+        f"An archived contact must be refused as Main POC: {dp.modal_error_text()[-300:] if dp.modal_visible() else 'form closed'}"
+
+    dp._set_select("is_main_poc", "No")
+    dp.fill_modal(title=data["contact_title_edited_pr1977"])
+    dp.modal_save()
+    dp.wait_modal_closed()
+    assert dp.has_text(_msg(data, "contact_updated", name=target)), "Other edits to an archived contact must save"
+
+    _focus(dp, term)
+    poc_col = dp.header_matching("Point of Contact", "POC")
+    assert dp.row_values(main)[poc_col] == "Yes", "The organization's Main POC must not change"
+    assert not dp.has_row(target), "The edited contact must stay archived"
+    dp.set_filter_toggle("archived", True)
+    dp.apply_filters()
+    row = dp.row_values(target)
+    assert row[poc_col] == data["empty_value"], "The archived contact must not be Main POC"
+    assert data["contact_title_edited_pr1977"] in row.values()
+
+
+@pytest.mark.consumes_seed_data
+@pytest.mark.pending_prod(pr=1977)
+def test_llodir_35_edit_contact_email_rules_pr1977(ctx, dp, data, staging):
+    """CCCT-3110: on edit, another contact's email (any case) is refused, and a change of letter case in the
+    contact's own email saves. Leaves two contacts behind (the directory has no delete)."""
+    org = _base_org(ctx, dp, data)
+    owner = _make_contact(dp, data, org, "mailedit-owner")
+    target = _make_contact(dp, data, org, "mailedit-target")
+    _focus(dp, target)
+    dp.open_edit(target)
+    dp.fill_modal(email=_email("mailedit-owner").upper())
+    dp.modal_save()
+    expected = f"{_msg(data, 'email_taken', owner=owner)} at {org}"
+    assert dp.has_text(expected), "Another contact's email must be refused on edit"
+
+    recased = _email("mailedit-target").capitalize()
+    dp.fill_modal(email=recased)
+    dp.modal_save()
+    dp.wait_modal_closed()
+    assert dp.has_text(_msg(data, "contact_updated", name=target)), "Re-casing a contact's own email must save"
+    _focus(dp, target)
+    assert dp.has_mailto_link(target, recased), "The email must be saved as typed"
 
 
 # -- LLO Directory - Solicitations (Connect PR #1812, CCCT-2944) ---------------------------------

@@ -972,6 +972,8 @@ LLO_DIRECTORY:
     email_taken: "This email already belongs to {owner}"
     email_taken_archived_marker: "(archived)"
     archive_dialog: "Archive {name}"
+    archived_main_poc_pr1977: "An archived contact can't be the main point of contact. Restore it first."
+  contact_title_edited_pr1977: "QA Lead (edited)"
   # Solicitations tab (Connect PR #1812, staging only while SOLICITATIONS is off on prod)
   solicitation_columns_pr1812: ["Organization", "Program", "Title", "Type", "Status", "Public",
                                 "Expected Start Date", "Expected End Date", "Application Deadline", "Actions"]
