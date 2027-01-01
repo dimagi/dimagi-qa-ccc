@@ -1,0 +1,72 @@
+connect_pr: 1977
+title: Move the directory's contact rules into services
+jira: [CCCT-3110, CCCT-3076]
+epic: CCCT-2725            # User-facing view of LLO Directory in product
+feature_plan: null        # no features/CCCT-2725.yaml kickoff plan exists
+classification: bug_fix    # a refactor plus one fix: the archived-contact guard
+qa_plan_from_pr: |
+  In the LLO Directory, add, edit, archive and restore a contact, and check it behaves as before.
+
+# Scenario A: no existing script breaks. The impact check found no locator anchors disappearing, and the
+# messages, URLs and form fields the scripts assert on are unchanged. The PR's QA plan is already scripted in
+# test_llo_directory.py: add (LLODir_08), duplicate email (09), edit / Main POC / move (10, 22),
+# archive and restore (11, 23), email format (21).
+updated_scripts: []
+
+# Scenario B: behaviour no existing script covers.
+# Audience: users with the LLO Directory permission (llo_directory_management_access); no flag or switch.
+# Entry point: web UI only (the contacts API comes in a later PR). No migration.
+# plan_tab: the "LLO Directory" tab exists only in the Google Sheet master, not in the repo's .xlsx, and a
+# pending file must name an .xlsx tab. Solicitations is the closest (as for PR #1812); move the rows to the
+# sheet's LLO Directory tab when reviewing.
+new_cases:
+  - id: TC-LLODIR-NEW-1
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify an archived LLO Directory contact cannot be made the Main Point of Contact from an edit form that was already open
+    steps:
+      - Log in as a user with LLO Directory access
+      - Navigate to Admin >> LLO Directory >> Contacts and add two contacts to one organization, the first with Main Point of Contact = Yes
+      - Click Edit on the second contact and leave the form open
+      - In a second browser tab, archive the second contact
+      - Back in the first tab, set Main Point of Contact to Yes and save
+      - Set Main Point of Contact back to No, change the Role / Title and save
+      - Check both contacts in the Contacts list, with the Archived filter off and then on
+    expected: |
+      - Saving with Yes is refused and the form stays open with "An archived contact can't be the main point of contact. Restore it first." on the Main Point of Contact field
+      - Saving with No succeeds and shows "Contact <name> updated."
+      - The first contact is still the organization's Main Point of Contact
+      - The second contact is still archived, is not Main Point of Contact and has the new Role / Title
+    automation: automated
+    automation_note: >-
+      Staging only; runs on a manual dispatch with include_seed_consuming, because directory contacts can't be
+      deleted. Checks that the message shows, not which field it sits on.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_34_archived_contact_cannot_become_main_poc_pr1977
+    status: ""
+  - id: TC-LLODIR-NEW-2
+    plan_tab: Solicitations
+    feature_case: null
+    description: Verify the LLO Directory email rules when editing a contact
+    steps:
+      - Log in as a user with LLO Directory access
+      - Navigate to Admin >> LLO Directory >> Contacts and click Edit on a contact
+      - Change the Email to another contact's email in upper case and save
+      - Change the Email to the contact's own email with different letter case and save
+    expected: |
+      - The other contact's email is refused with "This email already belongs to <name> at <organization>."
+      - The contact's own email in a different letter case saves and the list shows it as typed
+    automation: automated
+    automation_note: >-
+      Staging only; runs on a manual dispatch with include_seed_consuming, because directory contacts can't be
+      deleted. LLODir_09 covers the same rule when adding a contact.
+    regression: true
+    test: playwright_web/tests/test_llo_directory.py::test_llodir_35_edit_contact_email_rules_pr1977
+    status: ""
+
+skipped:
+  - "Add, archive, restore, Main POC swap and move: behaviour unchanged, covered by LLODir_08-11 and 21-23; run those for the PR's QA plan"
+  - "Users without the LLO Directory permission: the pages refused them before this PR and still do; LLODir_02 / 28 wait for such a login"
+  - "Contacts API (the rest of CCCT-3110: endpoints, filters, 400 / 403 responses, audit trail, OpenAPI docs): not in this PR"
+  - "Organizations tab, Solicitations tab and contact export: the shared form's save step was only split out, with the same behaviour for organizations"
+  - "organization/tests: the PR's Django unit tests"
