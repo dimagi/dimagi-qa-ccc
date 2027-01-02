@@ -189,6 +189,36 @@ def test_opd_visit_import_summary_and_id_cap(import_dashboard, test_data):
     assert len(listed) == cap, f"Expected exactly {cap} of the {len(ids)} missing ids listed, got {len(listed)}: {result!r}"
 
 
+@pytest.mark.pending_prod(pr=1975)
+def test_opd_review_import_program_manager_only_pr1975(manual_dashboard, config, test_data):
+    """The program manager can import PM reviews; the same post from the network manager org's
+    URL is 404. The file names only a visit id that doesn't exist, so no review is changed."""
+    opd = test_data.get("OPD")
+    data = opd["review_import_pr1975"]
+    pm_slug = env_value(opd, "manual_verify_org_slug", config)
+    nm_slug = env_value(opd, "nm_view_org_slug", config)
+    if not nm_slug:
+        skip_needs_data("OPD.nm_view_org_slug not set for this env - the NM org of the manual opp")
+    visit_id = data["missing_visit_id"]
+    payload = _csv_payload(data, f"{data['header']}\n{visit_id},{data['review_value']}\n")
+
+    # Program manager: accepted, and the unknown visit is reported.
+    dashboard = manual_dashboard
+    _open_deliver_import(dashboard)
+    pm_url, status = dashboard.import_review_file(payload)
+    assert status == 302, f"PM review import returned {status}, expected a redirect"
+    assert dashboard.page_mentions(visit_id), f"Import result does not list {visit_id!r} as missing"
+
+    # Network manager: can open the opportunity, but the import endpoint is 404.
+    pm_part, nm_part = f"/a/{pm_slug}/", f"/a/{nm_slug}/"
+    assert pm_part in pm_url, f"Import posted to an unexpected URL: {pm_url}"
+    assert dashboard.get_status(dashboard.dashboard_url.replace(pm_part, nm_part)) == 200, (
+        "The account cannot open the opportunity as the NM org, so a 404 below would prove nothing"
+    )
+    status = dashboard.post_import_file(pm_url.replace(pm_part, nm_part), payload)
+    assert status == 404, f"Review import as the NM org returned {status}, expected 404"
+
+
 def test_opd_46_payment_import_rejects_bad_file(dashboard):
     """OD_46: the Payments import rejects a non-csv/xlsx file."""
     dashboard.goto_dashboard()

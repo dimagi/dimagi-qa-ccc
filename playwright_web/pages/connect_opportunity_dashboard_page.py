@@ -664,6 +664,44 @@ class OpportunityDashboardPage(BasePage):
         with self.page.expect_navigation(wait_until="load"):
             self.click(self.MODAL_IMPORT_SUBMIT)
 
+    DELIVER_IMPORT_CSRF = locators.get("opportunity_dashboard_page", "deliver_import_csrf_pr1975")
+
+    def import_review_file(self, payload):
+        """Import `payload` through the PM's Deliver import; return (endpoint URL, HTTP status)
+        of the form post. The URL lets a test post to the same endpoint as another org."""
+        self.open_deliver_import_modal()
+        self.page.locator(self.DELIVER_IMPORT_FILE).first.set_input_files(payload)
+        with self.page.expect_navigation(wait_until="load"):
+            with self.page.expect_response(
+                lambda r: r.request.method == "POST" and r.request.is_navigation_request()
+            ) as posted:
+                self.click(self.MODAL_IMPORT_SUBMIT)
+        response = posted.value
+        self._step(f"Review import POST {response.url} -> {response.status}")
+        return response.url, response.status
+
+    def page_mentions(self, text, timeout=15000):
+        """Whether `text` shows on the page within `timeout`."""
+        try:
+            self.page.get_by_text(text).first.wait_for(state="visible", timeout=timeout)
+            return True
+        except PlaywrightTimeoutError:
+            return False
+
+    def post_import_file(self, url, payload):
+        """Post `payload` straight to an import endpoint with the open page's session and CSRF
+        token; return the HTTP status (redirects not followed)."""
+        token = self.page.locator(self.DELIVER_IMPORT_CSRF).first
+        token.wait_for(state="attached", timeout=15000)
+        response = self.page.request.post(
+            url,
+            headers={"Referer": self.page.url},
+            multipart={"csrfmiddlewaretoken": token.input_value(), "visits": payload},
+            max_redirects=0,
+        )
+        self._step(f"POST {url} -> {response.status}")
+        return response.status
+
     def wait_for_import_status_link(self, done_text, failed_text, timeout=60000):
         """Wait for the import widget to finish polling; return (link text, link class)."""
         done = self.IMPORT_STATUS_LINK.format(text=done_text)
