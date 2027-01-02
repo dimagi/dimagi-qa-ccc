@@ -1,0 +1,100 @@
+connect_pr: 1976
+title: Update work area status when visits are approved by import
+jira: [CCCT-2510]          # the PR has no ticket of its own; it covers the import case left over from CCCT-2510
+epic: null                 # no parent epic in the fetched ticket
+feature_plan: null
+classification: bug_fix    # the visit import now recalculates work area status, as the page's approve action does
+qa_plan_from_pr: |
+  On an opportunity with work areas and manual verification, import enough approved visits to meet an area's expected count and check its status.
+
+# Scenario A: no existing script changes.
+# - The impact check finds no locator anchors disappearing; the PR changes no template or message.
+# - The visit import tests in test_opd_exports.py use bad files or visit ids that don't exist,
+#   so no visit is approved and no work area is recalculated.
+# - The microplanning tests never import visits.
+updated_scripts: []
+
+# Scenario B. The update has no flag or role gate of its own: it applies to any imported approval
+# whose visit is linked to a work area.
+new_cases:
+  - id: TC-MICRO-NEW-1
+    plan_tab: Microplanning
+    description: Verify importing approved visits updates the status of each work area in the file
+    steps:
+      - Use a manual-verification opportunity with two assigned work areas, A and B, each with "Expected Visit Count" 2, status "Visited" and two pending visits
+      - Login as NM admin and navigate to opp dashboard >> Connect Workers >> Deliver tab >> Export the User Visits sheet
+      - In the file, set both visits of area A and one visit of area B to "approved" (fill "Justification" for any flagged visit)
+      - Deliver tab >> Import >> upload the file >> wait for "All done! View status."
+      - Login as PM org admin, navigate to opp dashboard >> Microplanning and select each work area on the map
+      - Import a second file that approves the remaining visit of area B, then reload the map
+    expected: |
+      - After the first import, area A is "Expected Visit Count Reached" and area B is still "Visited"
+      - After the second import, area B is also "Expected Visit Count Reached"
+      - Work areas with no visit in the files keep their status
+    automation: blocked
+    automation_note: >-
+      Needs a manual-verification opportunity with assigned work areas and pending visits linked to them.
+      The suites' manual-verification opp has no known work areas, and the visit seeding flow doesn't link
+      visits to one. Once seeded, import_visit_file and wait_for_work_area_status cover the steps.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-MICRO-NEW-2
+    plan_tab: Microplanning
+    description: Verify rejecting visits by import does not change the work area status, and a later approval recalculates it
+    steps:
+      - Use a manual-verification opportunity with a work area that has "Expected Visit Count" 2, status "Expected Visit Count Reached", two approved visits the PM has not agreed yet, and one pending visit
+      - Login as NM admin and navigate to opp dashboard >> Connect Workers >> Deliver tab >> Import
+      - Upload a file that sets both approved visits to "rejected" with a "Rejected Reason", and check the import result reports 2 visits rejected
+      - Login as PM org admin, open Microplanning and select the work area
+      - Import a second file that sets the pending visit to "approved", then reload the map
+    expected: |
+      - After the rejections, the work area is still "Expected Visit Count Reached"
+      - After the approval, it moves back to "Visited", because only one of the two expected visits is approved
+    automation: blocked
+    automation_note: "Needs the same seeded opportunity as TC-MICRO-NEW-1, plus a third visit in the work area"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-MICRO-NEW-3
+    plan_tab: Microplanning
+    description: Verify a failed visit import leaves work area statuses unchanged
+    steps:
+      - Use a manual-verification opportunity with a "Visited" work area that needs one more approved visit to reach its expected count, and at least two pending visits
+      - Login as NM admin and navigate to opp dashboard >> Connect Workers >> Deliver tab >> Import
+      - Upload a file that sets one visit of the work area to "approved" and another pending visit to "rejected" with an empty "Rejected Reason"
+      - Open the import status link, then login as PM org admin and check the work area in Microplanning
+    expected: |
+      - The import fails because the rejected reason is missing
+      - Both visits are still pending
+      - The work area is still "Visited"
+    automation: blocked
+    automation_note: "Needs the same seeded opportunity as TC-MICRO-NEW-1. A failed import changes nothing, so the test could be rerun without new data"
+    regression: true
+    test: null
+    status: ""
+  - id: TC-MICRO-NEW-4
+    plan_tab: Microplanning
+    description: Verify importing approved visits does not change an excluded, inaccessible or requested-inaccessible work area
+    steps:
+      - Use a manual-verification opportunity with three work areas in status "Excluded", "Inaccessible" and "Request for Inaccessible", each with enough pending visits to meet its expected count
+      - Login as NM admin and navigate to opp dashboard >> Connect Workers >> Deliver tab >> Import
+      - Upload a file that sets those visits to "approved" and wait for "All done! View status."
+      - Login as PM org admin, open Microplanning and select each work area
+    expected: |
+      - The visits are approved
+      - Each work area keeps its status; none becomes "Visited" or "Expected Visit Count Reached"
+    automation: blocked
+    automation_note: "Needs work areas in those three statuses with pending visits linked to them; no seeded opportunity has any"
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - "Approve and reject actions on the visits page: not changed by this PR (added by Connect PR #1256)."
+  - "Counting approved visits from every worker after a reassignment: existing WorkArea.update_status() rule from Connect PR #1760, reused unchanged."
+  - "Import messages, approved/rejected counts and required reasons: not changed here; see connect-pr-1902.yaml. Its TC-OD-NEW-2 also covers importing approvals where visits have no work area."
+  - "Program manager review import (viewed from the PM's org): a separate import that this PR doesn't touch."
+  - "Areas left out of date by earlier imports: the PR says they stay as they are until something recalculates them, so there is no after-deploy check."
+  - "Locking against an exclusion or form submission during the import: needs exact timing that a tester can't reproduce. The PR says it has no automated test either."
+  - "form_receiver/README.md and the PR's own unit tests: no product change."
