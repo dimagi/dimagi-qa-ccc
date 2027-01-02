@@ -665,6 +665,13 @@ OPD:
     missing_message: "12 visits were not found:"
     more_suffix: "and 2 more"
     listed_visits_cap: 10
+  # Program manager review import (Connect PR #1975). The visit id doesn't exist, so no
+  # review is changed.
+  review_import_pr1975:
+    file_name: "qa-review-import.csv"
+    header: "Visit ID,Program Manager Review"
+    missing_visit_id: "qa-agent-missing-review-visit"
+    review_value: "agree"
 
 # Opportunity Dashboard OD_8 / OD_15 device halves (CCCT-2797), run by
 # playwright_web/tests/test_opd_mobile_hybrid.py. Web sends a message / raises the

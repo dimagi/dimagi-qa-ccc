@@ -247,6 +247,8 @@ opportunity_dashboard_page:
   export_from_date: "id_from_date"
   deliver_import_btn: "//button[contains(@class,'button-icon')][.//i[contains(@class,'fa-upload')]]"
   deliver_import_file: "//input[@type='file' and @name='visits']"
+  # CSRF token of the Deliver import form, for posting to the same endpoint directly.
+  deliver_import_csrf_pr1975: "//form[.//input[@type='file' and @name='visits']]//input[@name='csrfmiddlewaretoken']"
   # Payments tab import (payments.html).
   payment_import_btn: "//button[contains(@class,'button-icon')][.//i[contains(@class,'fa-upload')]]"
   payment_import_file: "//input[@type='file' and @name='payments']"

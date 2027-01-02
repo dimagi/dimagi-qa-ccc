@@ -1,0 +1,111 @@
+connect_pr: 1975
+title: "Limit PM reviews to the opportunity's program manager and visits"
+jira: []
+epic: null
+feature_plan: null
+classification: bug_fix     # permission check and opportunity filter added to PM reviews
+qa_plan_from_pr: |
+  As a program manager on an opportunity with manual verification, agree and disagree with visits on the page and by import. As a delivery organization member, check that importing verified visits still works.
+
+# Scenario A: no existing script changes.
+# - The impact check found no locator that disappears.
+# - test_opd_46_visit_import_rejects_bad_file posts to the review import, but as an admin of
+#   the program manager org, which is still allowed.
+# - test_vv_33 / 34 / 35 review visits of the opportunity they are on, as the program manager.
+updated_scripts: []
+
+# Scenario B
+new_cases:
+  - id: TC-OD-NEW-1
+    plan_tab: Opportunity dashboard
+    description: Verify only the program manager can import PM reviews
+    steps:
+      - Login as PM org admin and open a manual-verification opportunity run by an NM org
+      - Navigate to opp dashboard >> Connect Workers >> Deliver tab >> Import
+      - Upload a CSV with the columns "Visit ID" and "Program Manager Review" and one visit id that doesn't exist, set to "agree"
+      - Login as NM admin and send the same file to the same import URL, with the NM org in place of the PM org
+    expected: |
+      - As the PM, the import is accepted and the result lists the unknown visit id as not found
+      - As the NM, the request returns 404
+    automation: automated
+    automation_note: "One QA account is admin on both orgs; the org in the URL decides the role"
+    regression: true
+    test: playwright_web/tests/test_opd_exports.py::test_opd_review_import_program_manager_only_pr1975
+    status: ""
+  - id: TC-OD-NEW-2
+    plan_tab: Opportunity dashboard
+    description: Verify a PM org member without admin access cannot import PM reviews
+    steps:
+      - Login as a PM org member (not an admin) and open a manual-verification opportunity of that org's program
+      - Navigate to opp dashboard >> Connect Workers >> Deliver tab and check the Import option
+      - Send a PM review file to the review import URL of that opportunity
+    expected: |
+      - No option to import PM reviews is offered
+      - The request returns 404 and no review changes
+    automation: blocked
+    automation_note: >-
+      Needs a non-admin member login on the PM org that owns the manual-verification opportunity.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-3
+    plan_tab: Opportunity dashboard
+    description: Verify the PM can agree and disagree with visits by import
+    steps:
+      - Login as NM admin and approve two pending visits on a manual-verification opportunity, so they wait for PM review
+      - Login as PM org admin and Navigate to opp dashboard >> Connect Workers >> Deliver tab >> Export the PM Review Sheet
+      - In the file, set "Program Manager Review" to "agree" for one visit and "disagree" for the other
+      - Deliver tab >> Import >> upload the file
+      - Open both visits on the visit verification page
+    expected: |
+      - The import succeeds and lists no missing visits
+      - The first visit shows as agreed and the second as disagreed
+      - Payment accrues only for the agreed visit
+    automation: automatable
+    automation_note: >-
+      The review_pool fixture already seeds NM-approved visits. Still needs a way to read their
+      visit ids for the file. An agreed review can't be undone, so mark it consumes_seed_data.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-OD-NEW-4
+    plan_tab: Opportunity dashboard
+    description: Verify a PM review import ignores another opportunity's visits and lists them as missing
+    steps:
+      - Login as PM org admin with two manual-verification opportunities, A and B, each with a visit waiting for PM review
+      - Create a PM review file with one visit id from A and one from B, both set to "agree"
+      - Navigate to opp A dashboard >> Connect Workers >> Deliver tab >> Import >> upload the file
+      - Open both visits on the visit verification page of their own opportunity
+    expected: |
+      - The result lists only B's visit as not found
+      - A's visit is agreed
+      - B's visit is still pending PM review and its payment accrued is unchanged
+    automation: blocked
+    automation_note: >-
+      Needs a second manual-verification opportunity with a visit waiting for PM review; only one exists.
+    regression: true
+    test: null
+    status: ""
+  - id: TC-VV-NEW-1
+    plan_tab: Visit verification page
+    description: Verify a PM review sent from one opportunity's page cannot change another opportunity's visit
+    steps:
+      - Login as PM org admin with two manual-verification opportunities, A and B, each with a visit waiting for PM review
+      - Open A's visit on the visit verification page and, in the browser dev tools, change the visit id in the Agree request to B's visit
+      - Send the request, then open B's visit from opportunity B
+    expected: |
+      - B's visit is still pending PM review and its payment accrued is unchanged
+      - A's visit is still pending PM review
+    automation: blocked
+    automation_note: >-
+      Needs a second manual-verification opportunity with a visit waiting for PM review; only one exists.
+    regression: true
+    test: null
+    status: ""
+
+skipped:
+  - "Agree / Disagree on the page for the opportunity's own visits: already covered by test_vv_33, test_vv_34 and test_vv_35 (run them with the seed-consuming tests included)."
+  - "NM import of verified visits (from the PR's QA plan): a different view this PR doesn't change. Already covered by the test_opd_visit_import_* tests and the cases in connect-pr-1902.yaml."
+  - "Review import on an auto-verify opportunity (403) and GET requests (405): the guards are unchanged and the PR's own unit tests cover them."
+  - "PM Review Sheet export, payments, invoices and the mobile app: not touched by this PR."
+  - "Existing reviews: no migration, and the PR doesn't change saved reviews."
